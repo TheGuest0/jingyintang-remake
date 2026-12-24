@@ -1,0 +1,4 @@
+shots/
+*.patch
+space-*.html
+.DS_Store
