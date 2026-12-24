@@ -1,0 +1,38 @@
+# v0.10.43 Sculta hard-surface: guardrail (replaces Blender street/guardrail)
+# Z-up metres, origin at SEGMENT START (x 0..3), rails face +Y (y~0.09),
+# top z~0.82. Repeat every 3m in JS exactly as v42.
+guardrail__posts = box(0.11, 0.11, 0.76,
+    at=[(0.15, 0, 0.38), (1.5, 0, 0.38), (2.85, 0, 0.38)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("guardrail")
+guardrail__feet = box(0.24, 0.24, 0.03,
+    at=[(0.15, 0, 0.015), (1.5, 0, 0.015), (2.85, 0, 0.015)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("guardrail")
+guardrail__caps = box(0.14, 0.14, 0.035,
+    at=[(0.15, 0, 0.78), (1.5, 0, 0.78), (2.85, 0, 0.78)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("guardrail")
+def guard_rail(z) = box(3.0, 0.05, 0.16) | bevel(vertical, 0.015)
+  | move(1.5, 0.09, z)
+  | mat("s43_galv_light", color=(0.72, 0.74, 0.76), metallic=0.8, roughness=0.42)
+guardrail__rail_top = guard_rail(0.72) | group("guardrail")
+guardrail__rail_low = guard_rail(0.42) | group("guardrail")
+def guard_rib(z) = box(3.0, 0.04, 0.10) | bevel(vertical, 0.01)
+  | move(1.5, 0.05, z)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+guardrail__rib_top = guard_rib(0.72) | group("guardrail")
+guardrail__rib_low = guard_rib(0.42) | group("guardrail")
+guardrail__top_tube = cyl(0.026, 3.0, segs=14, axis=x) | move(1.5, 0.09, 0.815)
+  | mat("s43_galv_light", color=(0.72, 0.74, 0.76), metallic=0.8, roughness=0.42)
+  | group("guardrail")
+guardrail__bolts = cyl(0.022, 0.025, segs=6, axis=y,
+    at=[(x, 0.125, z) for x in [0.15, 1.5, 2.85] for z in [0.42, 0.72]])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("guardrail")
+guardrail__reflectors = box(0.09, 0.018, 0.09,
+    at=[(0.15, 0.125, 0.57), (1.5, 0.125, 0.57), (2.85, 0.125, 0.57)])
+  | mat("s43_reflector_red", color=(0.85, 0.20, 0.16), roughness=0.35, emissive=(0.85, 0.15, 0.10), emissive_strength=0.6)
+  | group("guardrail")
+assert size_x(guardrail__rail_top) > 2.99
+assert size_z(guardrail__posts) > 0.75

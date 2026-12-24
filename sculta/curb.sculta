@@ -1,0 +1,15 @@
+# v0.10.43 Sculta hard-surface: curb (replaces Blender street/curb)
+# Z-up metres, origin at SEGMENT START (x 0..2), painted face +Y, height 0.15.
+curb__body = box(2.0, 0.18, 0.15) | bevel(top_rim, 0.02)
+  | cut(box(0.018, 0.20, 0.16, at=[(-0.5, 0, 0), (0.0, 0, 0), (0.5, 0, 0)]))
+  | move(1.0, 0, 0.075)
+  | mat("s43_concrete", color=(0.58, 0.56, 0.52), roughness=0.92)
+  | group("curb")
+curb__paint = box(2.0, 0.012, 0.09) | move(1.0, 0.092, 0.10)
+  | mat("s43_curb_paint", color=(0.88, 0.86, 0.80), roughness=0.6)
+  | group("curb")
+curb__top_stripe = box(2.0, 0.05, 0.008) | move(1.0, 0.055, 0.152)
+  | mat("s43_paint_yellow", color=(0.88, 0.72, 0.22), roughness=0.6)
+  | group("curb")
+assert size_x(curb__body) > 1.99
+assert size_z(curb__body) > 0.14

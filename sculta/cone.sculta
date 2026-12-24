@@ -1,0 +1,31 @@
+# v0.10.43 Sculta hard-surface: cone (replaces Blender street/cone)
+# Z-up metres, origin ground centre. Base 0.38 sq, height 0.78.
+cone__base = box(0.38, 0.38, 0.05) | bevel(vertical, 0.03)
+  | move(0, 0, 0.025)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__lower = revolve([(0.170, 0.04), (0.150, 0.20), (0.132, 0.34),
+    (0.0, 0.34)], segs=28)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__band = revolve([(0.134, 0.34), (0.112, 0.52), (0.0, 0.52)], segs=28)
+  | mat("s43_paint_white", color=(0.93, 0.94, 0.92), roughness=0.45)
+  | group("cone")
+cone__upper = revolve([(0.110, 0.52), (0.088, 0.64), (0.048, 0.75),
+    (0.045, 0.78), (0.0, 0.78)], segs=28)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__rim = torus(0.046, 0.012, segs=20, rings=8) | move(0, 0, 0.78)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__grip = torus(0.152, 0.014, segs=28, rings=8) | move(0, 0, 0.17)
+  | mat("s43_orange_dark", color=(0.78, 0.29, 0.08), roughness=0.6)
+  | group("cone")
+cone__holes = cyl(0.028, 0.012, segs=14,
+    at=[(0.135, 0.135, 0.052), (-0.135, 0.135, 0.052),
+        (0.135, -0.135, 0.052), (-0.135, -0.135, 0.052)])
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("cone")
+assert size_x(cone__base) > 0.37
+assert size_z(cone__upper) > 0.25
+assert grounded(cone__base)

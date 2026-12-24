@@ -1,0 +1,57 @@
+# v0.10.43 Sculta hard-surface: street_lamp (replaces Blender street/street_lamp)
+# Z-up metres, same authoring coords as blender/outdoor42.py (y = -gameZ);
+# GLB export converts to Y-up, so v42 collect() placements apply unchanged.
+# Origin: ground centre of base. Arm reaches +X, head centre x=1.95, top z~5.60.
+street_lamp__base = revolve([(0.30, 0.0), (0.30, 0.06), (0.26, 0.12),
+    (0.17, 0.30), (0.13, 0.55), (0.11, 0.70), (0.0, 0.70)], segs=24)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__flange = cyl(0.32, 0.05, segs=24, at=(0, 0, 0.025))
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__anchors = cyl(0.025, 0.07, segs=6,
+    at=[(0.19, 0.19, 0.06), (-0.19, 0.19, 0.06),
+        (0.19, -0.19, 0.06), (-0.19, -0.19, 0.06)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__pole = revolve([(0.085, 0.35), (0.072, 1.8), (0.062, 3.4),
+    (0.052, 5.02), (0.0, 5.02)], segs=20)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__collars = cyl(0.098, 0.07, segs=20, at=(0, 0, 0.78))
+  | add(cyl(0.075, 0.06, segs=20, at=(0, 0, 3.40)))
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__arm = tube([(0, 0, 4.90), (0.50, 0, 5.38),
+    (1.25, 0, 5.52), (1.80, 0, 5.48)], r=0.040)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__brace = tube([(0, 0, 4.52), (0.88, 0, 5.44)], r=0.018)
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__head = box(0.78, 0.30, 0.13) | bevel(vertical, 0.03)
+  | move(1.95, 0, 5.46)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__fins = box(0.03, 0.26, 0.07,
+    at=[(1.68 + i * 0.11, 0, 5.56) for i in range(6)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__lens = box(0.66, 0.22, 0.03) | bevel(vertical, 0.008)
+  | move(1.95, 0, 5.39)
+  | mat("s43_lamp_lens", color=(1.0, 0.93, 0.78), roughness=0.4, emissive=(1.0, 0.85, 0.60), emissive_strength=2.2)
+  | group("street_lamp")
+street_lamp__photocell = cyl(0.035, 0.05, segs=12, at=(1.70, 0, 5.55))
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("street_lamp")
+street_lamp__door = box(0.16, 0.03, 0.42) | bevel(vertical, 0.008)
+  | move(0, 0.115, 0.95)
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+  | group("street_lamp")
+street_lamp__pegs = cyl(0.014, 0.12, segs=8, axis=x,
+    at=[(-0.08, 0, 1.5 + i * 0.55) for i in range(6)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+assert size_z(street_lamp__pole) > 4.66
+assert size_x(street_lamp__head) > 0.77
+assert grounded(street_lamp__flange)

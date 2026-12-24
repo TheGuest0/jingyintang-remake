@@ -1,0 +1,38 @@
+# v0.10.43 Sculta hard-surface: ramp_rail (handrails only; concrete wedge +
+# anti-slip strips stay with Blender facade/ramp -- integration must split
+# that node or keep wedge separately, see report).
+# Z-up metres, same origin as Blender ramp: y=0 top (door) end z=0.30,
+# extends +Y 3.4 to z=0. Rails x=+-0.95.
+def ramp_toprail(sx) = tube([(sx, -0.10, 1.15), (sx, 1.7, 1.00),
+    (sx, 3.5, 0.85)], r=0.030)
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+def ramp_midrail(sx) = tube([(sx, -0.05, 0.73), (sx, 1.7, 0.58),
+    (sx, 3.45, 0.43)], r=0.020)
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+ramp_rail__top_l = ramp_toprail(-0.95) | group("ramp_rail")
+ramp_rail__top_r = ramp_toprail(0.95) | group("ramp_rail")
+ramp_rail__mid_l = ramp_midrail(-0.95) | group("ramp_rail")
+ramp_rail__mid_r = ramp_midrail(0.95) | group("ramp_rail")
+def ramp_post(sx, y) = tube([(sx, y, 0.30 * (1 - y / 3.4)),
+    (sx, y, 0.30 * (1 - y / 3.4) + 0.88)], r=0.025)
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+ramp_rail__posts = union([ramp_post(sx, y) for sx in [-0.95, 0.95]
+    for y in [0.1, 1.7, 3.3]]) | group("ramp_rail")
+ramp_rail__plates = union([box(0.14, 0.14, 0.025) | rot(5, 0, 0)
+    | move(sx, y, 0.30 * (1 - y / 3.4) + 0.012)
+    for sx in [-0.95, 0.95] for y in [0.1, 1.7, 3.3]])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("ramp_rail")
+ramp_rail__returns = union([tube([(sx, -0.10, 1.15), (sx, -0.22, 1.02),
+    (sx, -0.22, 0.78)], r=0.026) for sx in [-0.95, 0.95]])
+  | add(union([tube([(sx, 3.5, 0.85), (sx, 3.62, 0.72),
+    (sx, 3.62, 0.48)], r=0.026) for sx in [-0.95, 0.95]]))
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+  | group("ramp_rail")
+ramp_rail__caps = sphere(0.034, segs=14, rings=10,
+    at=[(sx, y, 0.30 * (1 - y / 3.4) + 0.89)
+        for sx in [-0.95, 0.95] for y in [0.1, 1.7, 3.3]])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("ramp_rail")
+assert size_y(ramp_rail__top_l) > 3.59
+assert size_z(ramp_rail__top_l) > 0.35

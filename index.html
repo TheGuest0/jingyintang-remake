@@ -2240,7 +2240,11 @@ VEHICLES.push(buildCar(),buildBike());
    「水坑採過去要向月台一樣」(踩過去要像月台一樣)
    Procedural v0.10.42 was deleted at user request
    (「你剛剛做的都先刪掉」) and redone as Blender models
-   (blender/outdoor42.py -> assets/outdoor/*.glb: sculpted
+   (v0.10.43 tool split (「可以分工」): hard-surface props
+   by Sculta (sculta/*.sculta -> assets/outdoor/sculta.glb),
+   organic terrain/rocks/vegetation by Blender sculpt
+   (blender/outdoor43.py -> terrain/vegetation/facade_soft).
+   v0.10.42 base: blender/outdoor42.py sculpted
    island terrain, trees/palm/bush/flowerbed/grass, facade
    kit, street props, vending machine). All static pieces
    are merged per material in JS: ~8 draw calls total.
@@ -2266,7 +2270,7 @@ function outdoorApplyDetail(){
   function fail(file,err){
     console.warn('outdoor kit failed',file,err&&err.message||err);
     if(--pending===0)build();}
-  ['terrain','vegetation','facade','street','vending'].forEach(function(name){
+  ['terrain','vegetation','facade_soft','sculta','vending'].forEach(function(name){
     var file=OUTDOOR_BASE+name+'.glb';
     var embedded=window.__OUTDOOR_B64&&window.__OUTDOOR_B64[name];
     var load=embedded?new Promise(function(resolve,reject){
@@ -2401,58 +2405,60 @@ function outdoorApplyDetail(){
       collect('grass','vegetation','grass_tuft',gx,0.0,gz,
         wxHash(gi)*6.28,0.8+wxHash(gi*11)*0.9);}
     /* facade kit */
-    collect('core','facade','awning',-2.2,2.78,13.92,Math.PI,1);
-    collect('core','facade','sign_frame',0,3.08,14.22,Math.PI,1);
-    collect('core','facade','ramp',1.35,0,13.95,Math.PI,1);
+    collect('core','facade_soft','awning_canvas',-2.2,2.78,13.92,Math.PI,1);
+    collect('core','sculta','awning_frame',-2.2,2.78,13.92,Math.PI,1);
+    collect('core','sculta','sign_frame',0,3.08,14.22,Math.PI,1);
+    collect('core','facade_soft','ramp_wedge',1.35,0,13.95,Math.PI,1);
+    collect('core','sculta','ramp_rail',1.35,0,13.95,Math.PI,1);
     [[-13.85,-8,-Math.PI/2],[-13.85,1,-Math.PI/2],
      [13.85,-4,Math.PI/2],[13.85,6,Math.PI/2],
      [-7,-14.75,Math.PI],[7,-14.75,Math.PI]].forEach(function(p){
-      collect('core','facade','ac_unit',p[0],0.55,p[1],p[2],1);});
-    collect('core','facade','water_tank',-8.5,4.02,-8,0.4,1);
-    collect('core','facade','vent_pipe',6,4.02,-6,0,1);
-    collect('core','facade','vent_pipe',10.5,4.02,5,0,0.8);
-    collect('core','facade','vent_pipe',-11,4.02,7,0,0.9);
+      collect('core','sculta','ac_unit',p[0],0.55,p[1],p[2],1);});
+    collect('core','sculta','water_tank',-8.5,4.02,-8,0.4,1);
+    collect('core','sculta','vent_pipe',6,4.02,-6,0,1);
+    collect('core','sculta','vent_pipe',10.5,4.02,5,0,0.8);
+    collect('core','sculta','vent_pipe',-11,4.02,7,0,0.9);
     for(var px2=-9;px2<=9;px2+=6){
-      collect('core','facade','parapet',px2,4.02,13.55,0,1);
-      collect('core','facade','parapet',px2,4.02,-14.15,0,1);}
+      collect('core','facade_soft','parapet',px2,4.02,13.55,0,1);
+      collect('core','facade_soft','parapet',px2,4.02,-14.15,0,1);}
     for(var pz2=-11;pz2<=11;pz2+=6){
-      collect('core','facade','parapet',-13.35,4.02,pz2,Math.PI/2,1);
-      collect('core','facade','parapet',13.35,4.02,pz2,Math.PI/2,1);}
+      collect('core','facade_soft','parapet',-13.35,4.02,pz2,Math.PI/2,1);
+      collect('core','facade_soft','parapet',13.35,4.02,pz2,Math.PI/2,1);}
     for(var mx=-12;mx<12;mx+=1.5){
       if(mx>-5.2&&mx<-0.2)continue; /* door clear */
-      collect('hi','facade','mullion',mx,0.12,13.86,0,1);}
+      collect('hi','facade_soft','mullion',mx,0.12,13.86,0,1);}
     /* street props */
-    collect('core','street','street_lamp',-9.37,0,16.0,-Math.PI/2,1);
-    collect('core','street','street_lamp',8.82,0,16.0,-Math.PI/2,1);
-    collect('core','street','street_lamp',-0.28,0,28.57,Math.PI/2,1);
-    collect('core','street','bench',-10.5,0,15.35,Math.PI,1);
-    collect('core','street','bench',9.8,0,15.35,Math.PI,1);
-    collect('core','street','bench',-4,0,29.9,Math.PI,1);
-    collect('core','street','bench',5.5,0,29.9,Math.PI,1);
+    collect('core','sculta','street_lamp',-9.37,0,16.0,-Math.PI/2,1);
+    collect('core','sculta','street_lamp',8.82,0,16.0,-Math.PI/2,1);
+    collect('core','sculta','street_lamp',-0.28,0,28.57,Math.PI/2,1);
+    collect('core','sculta','bench',-10.5,0,15.35,Math.PI,1);
+    collect('core','sculta','bench',9.8,0,15.35,Math.PI,1);
+    collect('core','sculta','bench',-4,0,29.9,Math.PI,1);
+    collect('core','sculta','bench',5.5,0,29.9,Math.PI,1);
     [[-12.6,20.9],[12.6,20.9],[-12.6,15.9],[12.6,15.9],
      [-3,28.9],[8,28.9]].forEach(function(p){
-      collect('hi','street','cone',p[0],0,p[1],wxHash(p[0])*3,1);});
-    collect('core','street','bin',0.9,0,14.75,0,1);
-    collect('core','street','bin',-6.2,0,14.75,1.2,1);
-    collect('core','street','bin',12.8,0,29.6,0.4,1);
-    collect('core','street','bike_rack',11.6,0,15.1,0,1);
-    collect('core','street','bicycle',11.2,0,15.15,0.06,1);
-    collect('core','street','bicycle',12.0,0,15.05,-0.05,1);
-    collect('core','street','signboard',-13.2,0,15.6,0.25,1);
-    collect('core','street','signboard',13.4,0,28.9,2.85,1);
+      collect('hi','sculta','cone',p[0],0,p[1],wxHash(p[0])*3,1);});
+    collect('core','sculta','bin',0.9,0,14.75,0,1);
+    collect('core','sculta','bin',-6.2,0,14.75,1.2,1);
+    collect('core','sculta','bin',12.8,0,29.6,0.4,1);
+    collect('core','sculta','bike_rack',11.6,0,15.1,0,1);
+    collect('core','sculta','bicycle',11.2,0,15.15,0.06,1);
+    collect('core','sculta','bicycle',12.0,0,15.05,-0.05,1);
+    collect('core','sculta','signboard',-13.2,0,15.6,0.25,1);
+    collect('core','sculta','signboard',13.4,0,28.9,2.85,1);
     for(var gx2=-15;gx2<15;gx2+=3)
-      collect('core','street','guardrail',gx2,0,30.55,0,1);
+      collect('core','sculta','guardrail',gx2,0,30.55,0,1);
     for(var gz2=16;gz2<29;gz2+=3){
-      collect('core','street','guardrail',-16.75,0,gz2+3,Math.PI/2,1);
-      collect('core','street','guardrail',16.75,0,gz2,-Math.PI/2,1);}
+      collect('core','sculta','guardrail',-16.75,0,gz2+3,Math.PI/2,1);
+      collect('core','sculta','guardrail',16.75,0,gz2,-Math.PI/2,1);}
     for(var cx2=-16;cx2<16;cx2+=2){
       if(cx2>-5&&cx2<1)continue; /* entrance crossing */
-      collect('core','street','curb',cx2,0,15.78,0,1);}
-    collect('hi','street','drain',-8,0.005,20.65,0,1);
-    collect('hi','street','drain',6,0.005,20.65,0,1);
-    collect('hi','street','drain',-2,0.005,28.35,0,1);
+      collect('core','sculta','curb',cx2,0,15.78,0,1);}
+    collect('hi','sculta','drain',-8,0.005,20.65,0,1);
+    collect('hi','sculta','drain',6,0.005,20.65,0,1);
+    collect('hi','sculta','drain',-2,0.005,28.35,0,1);
     for(var bx2=0;bx2<8;bx2++)
-      collect('hi','street','parking_stop',
+      collect('hi','sculta','parking_stop',
         -9.92+bx2*3.3,0,16.15,0,1);
     flush('core',scene,true);
     flush('hi',outdoorHiGroup,true);
@@ -14235,7 +14241,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.42',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.43',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

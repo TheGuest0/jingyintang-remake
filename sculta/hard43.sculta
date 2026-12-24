@@ -1,0 +1,849 @@
+# v0.10.43 Sculta hard-surface kit: combined script (concatenation of the
+# per-item scripts in this folder, in alphabetical order). Build:
+#   sculta eval --strict --scene --out sculta/out/hard43.glb sculta/hard43.sculta
+# Top-level group nodes = item names, origins match Blender v42 kit.
+
+# ===== sculta/ac_unit.sculta =====
+# v0.10.43 Sculta hard-surface: ac_unit (replaces Blender facade/ac_unit)
+# Z-up metres, origin ground centre under body, fan faces +Y.
+# Body 0.92 x 0.34 x 0.72 centre z=0.42; pipes rise to z=1.15 at back.
+ac_unit__body = box(0.92, 0.34, 0.72) | bevel(vertical, 0.03)
+  | move(0, 0, 0.42)
+  | mat("s43_ac_body", color=(0.78, 0.79, 0.77), roughness=0.5)
+  | group("ac_unit")
+ac_unit__front = box(0.84, 0.025, 0.64) | bevel(vertical, 0.015)
+  | move(0, 0.175, 0.42)
+  | mat("s43_ac_front", color=(0.83, 0.84, 0.82), roughness=0.5)
+  | group("ac_unit")
+ac_unit__fanwell = cyl(0.27, 0.03, segs=32, axis=y, at=(-0.08, 0.19, 0.44))
+  | mat("s43_dark_cavity", color=(0.08, 0.09, 0.10), roughness=0.95)
+  | group("ac_unit")
+ac_unit__blades = union([box(0.20, 0.015, 0.11) | bevel(vertical, 0.008)
+    | rot(0, -i * 72, 0) | rot(28, 0, 0)
+    | move(-0.08 + cos(i * 72 * pi / 180) * 0.14, 0.205,
+           0.44 + sin(i * 72 * pi / 180) * 0.14) for i in range(5)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("ac_unit")
+ac_unit__hub = cyl(0.055, 0.04, segs=16, axis=y, at=(-0.08, 0.21, 0.44))
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("ac_unit")
+ac_unit__grille = union([torus(r, 0.006, segs=36, rings=6) | rot(90, 0, 0)
+    | move(-0.08, 0.225, 0.44) for r in [0.09, 0.15, 0.21, 0.26]])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("ac_unit")
+ac_unit__spokes = union([box(0.52, 0.008, 0.012) | rot(0, i * 30, 0)
+    | move(-0.08, 0.225, 0.44) for i in range(6)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("ac_unit")
+ac_unit__vents = box(0.015, 0.26, 0.035,
+    at=[(0.465, 0, 0.20 + i * 0.09) for i in range(6)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("ac_unit")
+ac_unit__plate = box(0.16, 0.012, 0.10) | move(0.33, 0.195, 0.62)
+  | mat("s43_teal", color=(0.08, 0.35, 0.42), roughness=0.5)
+  | group("ac_unit")
+ac_unit__screws = cyl(0.012, 0.012, segs=6, axis=y,
+    at=[(-0.42, 0.195, 0.12), (0.42, 0.195, 0.12),
+        (-0.42, 0.195, 0.72), (0.42, 0.195, 0.72)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("ac_unit")
+ac_unit__pipe_cu = tube([(0.34, -0.10, 0.30), (0.44, -0.22, 0.30),
+    (0.44, -0.22, 1.15)], r=0.028)
+  | mat("s43_copper", color=(0.62, 0.42, 0.28), metallic=0.85, roughness=0.35)
+  | group("ac_unit")
+ac_unit__pipe_ins = tube([(0.26, -0.10, 0.22), (0.38, -0.24, 0.22),
+    (0.38, -0.24, 1.15)], r=0.020)
+  | mat("s43_pipe_insul", color=(0.75, 0.72, 0.68), roughness=0.6)
+  | group("ac_unit")
+ac_unit__valves = cyl(0.035, 0.06, segs=6, axis=y,
+    at=[(0.34, -0.20, 0.30), (0.26, -0.20, 0.22)])
+  | mat("s43_brass", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+  | group("ac_unit")
+ac_unit__feet = box(0.10, 0.30, 0.06, at=[(-0.36, 0, 0.03), (0.36, 0, 0.03)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("ac_unit")
+ac_unit__pads = box(0.14, 0.34, 0.025, at=[(-0.36, 0, 0.012), (0.36, 0, 0.012)])
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("ac_unit")
+assert size_x(ac_unit__body) > 0.91
+assert size_z(ac_unit__body) > 0.71
+
+# ===== sculta/awning_frame.sculta =====
+# v0.10.43 Sculta hard-surface: awning_frame (frame only; canvas + valance
+# fabric stay with Blender facade/awning -- integration must split that node
+# or keep canvas separately, see report).
+# Z-up metres, origin at wall line centre, extends +Y 1.72, width x -6..6.
+# Rib line matches Blender awning: (y=0,z=0.24) -> (0.9,0.08) -> (1.7,-0.16).
+def awn_rib(x) = tube([(x, 0, 0.24), (x, 0.9, 0.08), (x, 1.7, -0.16)], r=0.028)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+def awn_brace(x) = tube([(x, 0, -0.75), (x, 1.55, -0.12)], r=0.022)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+awning_frame__ribs = union([awn_rib(-6 + i * 1.5) for i in range(9)])
+  | group("awning_frame")
+awning_frame__braces = union([awn_brace(-6 + i * 1.5) for i in range(9)])
+  | group("awning_frame")
+awning_frame__front_bar = cyl(0.035, 12.0, segs=16, axis=x)
+  | move(0, 1.70, -0.16)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("awning_frame")
+awning_frame__purlin = cyl(0.022, 12.0, segs=12, axis=x) | move(0, 0.90, 0.08)
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("awning_frame")
+awning_frame__wall_rail = box(12.0, 0.06, 0.09) | move(0, 0, 0.27)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("awning_frame")
+awning_frame__plates = box(0.14, 0.04, 0.30,
+    at=[(-6 + i * 1.5, -0.02, 0.10) for i in range(9)]
+     + [(-6 + i * 1.5, -0.02, -0.75) for i in range(9)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("awning_frame")
+awning_frame__bolts = cyl(0.016, 0.03, segs=6, axis=y,
+    at=[(-6 + i * 1.5, 0.01, z) for i in range(9) for z in [0.20, 0.0, -0.65, -0.85]])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("awning_frame")
+awning_frame__valance_bar = cyl(0.020, 12.0, segs=12, axis=x)
+  | move(0, 1.72, -0.46)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("awning_frame")
+awning_frame__droppers = union([tube([(-6 + i * 1.5, 1.70, -0.16),
+    (-6 + i * 1.5, 1.72, -0.46)], r=0.014) for i in range(9)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("awning_frame")
+awning_frame__endcaps = sphere(0.045, segs=14, rings=10,
+    at=[(-6.02, 1.70, -0.16), (6.02, 1.70, -0.16)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("awning_frame")
+assert size_x(awning_frame__front_bar) > 11.99
+assert size_y(awning_frame__ribs) > 1.69
+
+# ===== sculta/bench.sculta =====
+# v0.10.43 Sculta hard-surface: bench (upgrade of v0.10.42 trial;
+# replaces Blender street/bench). Z-up metres, faces +Y,
+# origin at ground centre. Seat 1.9 x 0.54 at z=0.45, back top z~1.09.
+def bench_slat(y, z) = box(1.9, 0.115, 0.045) | bevel(vertical, 0.012)
+  | move(0, y, z) | mat("s43_wood", color=(0.48, 0.33, 0.20), roughness=0.62)
+def bench_backslat(y, z) = box(1.9, 0.04, 0.13) | bevel(vertical, 0.012)
+  | rot(-10, 0, 0) | move(0, y, z)
+  | mat("s43_wood", color=(0.48, 0.33, 0.20), roughness=0.62)
+bench__seat = bench_slat(-0.21, 0.45) | add(bench_slat(-0.07, 0.45))
+  | add(bench_slat(0.07, 0.45)) | add(bench_slat(0.21, 0.45))
+  | group("bench")
+bench__back = bench_backslat(-0.30, 0.68) | add(bench_backslat(-0.335, 0.85))
+  | add(bench_backslat(-0.37, 1.02)) | group("bench")
+# cast-iron side frames: extruded profile (foot, front leg, seat bearer,
+# back upright) with lightening hole; centre frame added in v43.
+def bench_side(x) = extrude2d([(-0.42, 0.0), (0.42, 0.0), (0.42, 0.07),
+    (0.30, 0.07), (0.27, 0.43), (-0.24, 0.43), (-0.36, 1.06),
+    (-0.45, 1.06), (-0.34, 0.40), (-0.34, 0.07), (-0.42, 0.07)],
+    -0.035, 0.035,
+    holes=[[(-0.27, 0.13), (0.21, 0.13), (0.19, 0.35), (-0.25, 0.35)]])
+  | rot(90, 0, 0) | rot(0, 0, 90) | move(x, 0, 0)
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+bench__frame_l = bench_side(-0.82) | group("bench")
+bench__frame_r = bench_side(0.82) | group("bench")
+bench__frame_c = bench_side(0) | scale(0.7, 1, 1) | group("bench")
+def bench_arm(x) = tube([(x, -0.34, 0.84), (x, -0.05, 0.72),
+    (x, 0.28, 0.68)], r=0.028)
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+bench__arm_l = bench_arm(-0.82) | group("bench")
+bench__arm_r = bench_arm(0.82) | group("bench")
+def bench_armpad(x) = box(0.09, 0.55, 0.03) | bevel(vertical, 0.012)
+  | rot(-9, 0, 0) | move(x, -0.02, 0.755)
+  | mat("s43_wood_dark", color=(0.38, 0.25, 0.15), roughness=0.62)
+bench__armpad_l = bench_armpad(-0.82) | group("bench")
+bench__armpad_r = bench_armpad(0.82) | group("bench")
+bench__stretcher = cyl(0.022, 1.64, segs=16, axis=x) | move(0, 0.05, 0.18)
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("bench")
+bench__bolts = cyl(0.02, 0.02, segs=6, axis=x,
+    at=[(-0.87, -0.21, 0.45), (-0.87, -0.07, 0.45),
+        (-0.87, 0.07, 0.45), (-0.87, 0.21, 0.45),
+        (0.87, -0.21, 0.45), (0.87, -0.07, 0.45),
+        (0.87, 0.07, 0.45), (0.87, 0.21, 0.45),
+        (-0.87, -0.30, 0.68), (0.87, -0.30, 0.68),
+        (-0.87, -0.335, 0.85), (0.87, -0.335, 0.85),
+        (-0.87, -0.37, 1.02), (0.87, -0.37, 1.02)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("bench")
+bench__pads = box(0.16, 0.20, 0.025, at=[(-0.82, -0.30, 0.012),
+    (-0.82, 0.30, 0.012), (0.82, -0.30, 0.012), (0.82, 0.30, 0.012),
+    (0, -0.30, 0.012), (0, 0.30, 0.012)])
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("bench")
+assert size_x(bench__seat) > 1.89
+assert size_z(bench__back) > 0.45
+assert size_y(bench__frame_l) > 0.86
+
+# ===== sculta/bicycle.sculta =====
+# v0.10.43 Sculta hard-surface: bicycle (tube feasibility build;
+# replaces Blender street/bicycle if accepted -- see report).
+# Z-up metres, origin ground centre between wheels, front wheel +X.
+# Wheels r=0.368 outer at x=-0.55 (rear) / +0.58 (front), axle z=0.36.
+# Frame points match Blender: BB(-0.08,0,0.34) ST(-0.24,0,0.92) HT(0.42,0,0.95).
+def bike_tube(a, b, r) = tube([a, b], r=r)
+  | mat("s43_bike_red", color=(0.75, 0.22, 0.20), roughness=0.42)
+def bike_steel(a, b, r) = tube([a, b], r=r)
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+bicycle__tyre_r = torus(0.34, 0.028, segs=40, rings=12) | rot(90, 0, 0)
+  | move(-0.55, 0, 0.36)
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9) | group("bicycle")
+bicycle__tyre_f = torus(0.34, 0.028, segs=40, rings=12) | rot(90, 0, 0)
+  | move(0.58, 0, 0.36)
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9) | group("bicycle")
+bicycle__rim_r = torus(0.315, 0.012, segs=40, rings=8) | rot(90, 0, 0)
+  | move(-0.55, 0, 0.36)
+  | mat("s43_rim", color=(0.75, 0.76, 0.78), metallic=0.85, roughness=0.3)
+  | group("bicycle")
+bicycle__rim_f = torus(0.315, 0.012, segs=40, rings=8) | rot(90, 0, 0)
+  | move(0.58, 0, 0.36)
+  | mat("s43_rim", color=(0.75, 0.76, 0.78), metallic=0.85, roughness=0.3)
+  | group("bicycle")
+bicycle__spoke_r0 = tube([(-0.240, -0.012, 0.360), (-0.860, 0.012, 0.360)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r1 = tube([(-0.264, 0.012, 0.479), (-0.836, -0.012, 0.241)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r2 = tube([(-0.331, -0.012, 0.579), (-0.769, 0.012, 0.141)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r3 = tube([(-0.431, 0.012, 0.646), (-0.669, -0.012, 0.074)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r4 = tube([(-0.550, -0.012, 0.670), (-0.550, 0.012, 0.050)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r5 = tube([(-0.669, 0.012, 0.646), (-0.431, -0.012, 0.074)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r6 = tube([(-0.769, -0.012, 0.579), (-0.331, 0.012, 0.141)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_r7 = tube([(-0.836, 0.012, 0.479), (-0.264, -0.012, 0.241)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f0 = tube([(0.890, -0.012, 0.360), (0.270, 0.012, 0.360)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f1 = tube([(0.866, 0.012, 0.479), (0.294, -0.012, 0.241)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f2 = tube([(0.799, -0.012, 0.579), (0.361, 0.012, 0.141)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f3 = tube([(0.699, 0.012, 0.646), (0.461, -0.012, 0.074)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f4 = tube([(0.580, -0.012, 0.670), (0.580, 0.012, 0.050)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f5 = tube([(0.461, 0.012, 0.646), (0.699, -0.012, 0.074)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f6 = tube([(0.361, -0.012, 0.579), (0.799, 0.012, 0.141)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__spoke_f7 = tube([(0.294, 0.012, 0.479), (0.866, -0.012, 0.241)], r=0.0035)
+  | mat("s43_spoke", color=(0.80, 0.80, 0.82), metallic=0.85, roughness=0.3) | group("bicycle")
+bicycle__hubs = cyl(0.030, 0.09, segs=14, axis=y,
+    at=[(-0.55, 0, 0.36), (0.58, 0, 0.36)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("bicycle")
+bicycle__frame_down = bike_tube((-0.08, 0, 0.34), (0.42, 0, 0.95), 0.026) | group("bicycle")
+bicycle__frame_top = bike_tube((-0.24, 0, 0.92), (0.42, 0, 0.95), 0.024) | group("bicycle")
+bicycle__frame_seat = bike_tube((-0.08, 0, 0.34), (-0.24, 0, 0.92), 0.024) | group("bicycle")
+bicycle__head_tube = bike_tube((0.395, 0, 1.00), (0.45, 0, 0.88), 0.030) | group("bicycle")
+bicycle__fork_l = bike_tube((0.44, -0.045, 0.90), (0.58, -0.045, 0.36), 0.016) | group("bicycle")
+bicycle__fork_r = bike_tube((0.44, 0.045, 0.90), (0.58, 0.045, 0.36), 0.016) | group("bicycle")
+bicycle__seatstay_l = bike_tube((-0.24, -0.04, 0.90), (-0.55, -0.045, 0.36), 0.013) | group("bicycle")
+bicycle__seatstay_r = bike_tube((-0.24, 0.04, 0.90), (-0.55, 0.045, 0.36), 0.013) | group("bicycle")
+bicycle__chainstay_l = bike_tube((-0.08, -0.05, 0.34), (-0.55, -0.045, 0.36), 0.015) | group("bicycle")
+bicycle__chainstay_r = bike_tube((-0.08, 0.05, 0.34), (-0.55, 0.045, 0.36), 0.015) | group("bicycle")
+bicycle__seatpost = bike_steel((-0.24, 0, 0.90), (-0.265, 0, 1.00), 0.016) | group("bicycle")
+bicycle__saddle = extrude2d([(-0.14, -0.075), (0.02, -0.055), (0.15, -0.018),
+    (0.16, 0.0), (0.15, 0.018), (0.02, 0.055), (-0.14, 0.075), (-0.155, 0.0)],
+    0.0, 0.05)
+  | bevel(vertical, 0.015) | move(-0.27, 0, 0.99)
+  | mat("s43_leather", color=(0.25, 0.16, 0.10), roughness=0.65) | group("bicycle")
+bicycle__stem = bike_steel((0.41, 0, 0.97), (0.40, 0, 1.09), 0.020) | group("bicycle")
+bicycle__handlebar = tube([(0.33, -0.27, 1.11), (0.38, -0.14, 1.10),
+    (0.40, 0, 1.09), (0.38, 0.14, 1.10), (0.33, 0.27, 1.11)], r=0.016)
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+  | group("bicycle")
+bicycle__grips = cyl(0.022, 0.11, segs=12, axis=y,
+    at=[(0.33, -0.28, 1.11), (0.33, 0.28, 1.11)])
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9) | group("bicycle")
+bicycle__bell = sphere(0.028, segs=14, rings=10, at=(0.39, 0.09, 1.13))
+  | mat("s43_brass", color=(0.72, 0.58, 0.28), metallic=0.85, roughness=0.35)
+  | group("bicycle")
+bicycle__crank = cyl(0.09, 0.025, segs=24, axis=y, at=(-0.08, 0.035, 0.34))
+  | mat("s43_crank", color=(0.30, 0.30, 0.32), metallic=0.8, roughness=0.4)
+  | group("bicycle")
+bicycle__chainring = torus(0.095, 0.010, segs=28, rings=8) | rot(90, 0, 0)
+  | move(-0.08, 0.05, 0.34)
+  | mat("s43_crank", color=(0.30, 0.30, 0.32), metallic=0.8, roughness=0.4)
+  | group("bicycle")
+bicycle__chain = tube([(-0.08, 0.05, 0.435), (-0.55, 0.05, 0.405)], r=0.008)
+  | add(tube([(-0.08, 0.05, 0.245), (-0.55, 0.05, 0.315)], r=0.008))
+  | mat("s43_chain", color=(0.12, 0.12, 0.13), roughness=0.7) | group("bicycle")
+bicycle__pedals = box(0.16, 0.07, 0.025, at=[(0.02, 0.14, 0.26), (-0.18, -0.14, 0.42)])
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9) | group("bicycle")
+bicycle__crankarms = union([box(0.17, 0.02, 0.035) | rot(0, 38, 0)
+    | move(-0.03, 0.09, 0.30),
+  box(0.17, 0.02, 0.035) | rot(0, 38, 0) | move(-0.13, -0.09, 0.38)])
+  | mat("s43_crank", color=(0.30, 0.30, 0.32), metallic=0.8, roughness=0.4)
+  | group("bicycle")
+bicycle__guard_r = arc_tube(center=(-0.55, 0, 0.36), rx=0.395, rz=0.395,
+    start=8, end=172, r=0.020)
+  | mat("s43_bike_red", color=(0.75, 0.22, 0.20), roughness=0.42) | group("bicycle")
+bicycle__guard_f = arc_tube(center=(0.58, 0, 0.36), rx=0.395, rz=0.395,
+    start=12, end=168, r=0.020)
+  | mat("s43_bike_red", color=(0.75, 0.22, 0.20), roughness=0.42) | group("bicycle")
+bicycle__rack = box(0.34, 0.03, 0.015,
+    at=[(-0.58, -0.09 + i * 0.06, 0.80) for i in range(4)])
+  | mat("s43_bike_steel_dark", color=(0.35, 0.37, 0.40), metallic=0.8, roughness=0.4)
+  | group("bicycle")
+bicycle__rack_legs = union([bike_steel((-0.70, s * 0.09, 0.80),
+    (-0.55, s * 0.05, 0.38), 0.010) for s in [-1, 1]])
+  | group("bicycle")
+bicycle__basket_wires = union([tube([(0.46 + i * 0.064, -0.17, 0.69),
+    (0.46 + i * 0.064, -0.17, 0.95), (0.46 + i * 0.064, 0.17, 0.95),
+    (0.46 + i * 0.064, 0.17, 0.69)], r=0.006) for i in range(6)])
+  | mat("s43_bike_steel_dark", color=(0.35, 0.37, 0.40), metallic=0.8, roughness=0.4)
+  | group("bicycle")
+bicycle__basket_rims = union([box(0.36, 0.015, 0.015) | move(0.62, s * 0.17, z)
+    for s in [-1, 1] for z in [0.69, 0.82, 0.95]])
+  | add(union([box(0.015, 0.36, 0.015) | move(x, 0, z)
+    for x in [0.44, 0.80] for z in [0.69, 0.82, 0.95]]))
+  | mat("s43_bike_steel_dark", color=(0.35, 0.37, 0.40), metallic=0.8, roughness=0.4)
+  | group("bicycle")
+bicycle__basket_struts = union([bike_steel((0.48, s * 0.12, 0.70),
+    (0.58, s * 0.045, 0.38), 0.010) for s in [-1, 1]])
+  | group("bicycle")
+bicycle__lamp = cyl(0.045, 0.07, segs=16, axis=x, at=(0.52, 0, 0.98))
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+  | group("bicycle")
+bicycle__lamp_lens = cyl(0.038, 0.015, segs=16, axis=x, at=(0.56, 0, 0.98))
+  | mat("s43_bike_lens", color=(1.0, 0.93, 0.78), roughness=0.4, emissive=(1.0, 0.85, 0.60), emissive_strength=1.2) | group("bicycle")
+bicycle__stand = bike_steel((-0.42, 0.05, 0.30), (-0.52, 0.22, 0.0), 0.014)
+  | group("bicycle")
+bicycle__reflector = box(0.02, 0.09, 0.05) | move(-0.93, 0, 0.55)
+  | mat("s43_reflector_red", color=(0.85, 0.20, 0.16), roughness=0.35, emissive=(0.85, 0.15, 0.10), emissive_strength=0.6) | group("bicycle")
+assert size_x(bicycle__tyre_f) > 0.73
+assert size_z(bicycle__tyre_f) > 0.73
+assert size_x(bicycle__frame_top) > 0.65
+
+# ===== sculta/bike_rack.sculta =====
+# v0.10.43 Sculta hard-surface: bike_rack (replaces Blender street/bike_rack)
+# Z-up metres, origin ground centre. 4 inverted-U stands x=-1.2..1.2,
+# legs y=+-0.40, top z=0.72 (+tube r 0.03).
+def rack_u(x) = tube([(x, -0.40, 0.0), (x, -0.40, 0.66), (x, -0.34, 0.72),
+    (x, 0.34, 0.72), (x, 0.40, 0.66), (x, 0.40, 0.0)], r=0.030)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+bike_rack__u0 = rack_u(-1.2) | group("bike_rack")
+bike_rack__u1 = rack_u(-0.4) | group("bike_rack")
+bike_rack__u2 = rack_u(0.4) | group("bike_rack")
+bike_rack__u3 = rack_u(1.2) | group("bike_rack")
+bike_rack__feet = box(0.17, 0.17, 0.025,
+    at=[(x, y, 0.012) for x in [-1.2, -0.4, 0.4, 1.2] for y in [-0.40, 0.40]])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("bike_rack")
+bike_rack__bolts = cyl(0.016, 0.03, segs=6,
+    at=[(x + dx, y + dy, 0.03) for x in [-1.2, -0.4, 0.4, 1.2]
+        for y in [-0.40, 0.40] for dx in [-0.055, 0.055]
+        for dy in [-0.055, 0.055]])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("bike_rack")
+bike_rack__collars = cyl(0.042, 0.09, segs=16,
+    at=[(x, y, 0.10) for x in [-1.2, -0.4, 0.4, 1.2] for y in [-0.40, 0.40]])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("bike_rack")
+bike_rack__reflectors = box(0.10, 0.02, 0.05,
+    at=[(x, 0.435, 0.55) for x in [-1.2, -0.4, 0.4, 1.2]])
+  | mat("s43_reflector_red", color=(0.85, 0.20, 0.16), roughness=0.35, emissive=(0.85, 0.15, 0.10), emissive_strength=0.6)
+  | group("bike_rack")
+assert size_z(bike_rack__u0) > 0.74
+assert size_y(bike_rack__u0) > 0.85
+
+# ===== sculta/bin.sculta =====
+# v0.10.43 Sculta hard-surface: bin (replaces Blender street/bin)
+# Z-up metres, origin ground centre. Diameter 0.72, height 0.88.
+bin__body = revolve([(0.0, 0.0), (0.26, 0.0), (0.30, 0.06), (0.32, 0.55),
+    (0.34, 0.78), (0.36, 0.84), (0.30, 0.88), (0.28, 0.82),
+    (0.27, 0.70), (0.0, 0.70)], segs=32)
+  | mat("s43_bin_green", color=(0.20, 0.38, 0.34), roughness=0.55)
+  | group("bin")
+bin__ribs = union([box(0.030, 0.026, 0.62) | rot(0, 0, i * 22.5)
+    | move(cos(i * pi / 8) * 0.325, sin(i * pi / 8) * 0.325, 0.45)
+    for i in range(16)])
+  | mat("s43_bin_dark", color=(0.16, 0.32, 0.29), roughness=0.55)
+  | group("bin")
+bin__rim = torus(0.335, 0.028, segs=36, rings=10) | move(0, 0, 0.855)
+  | mat("s43_bin_dark", color=(0.16, 0.32, 0.29), roughness=0.55)
+  | group("bin")
+bin__bands = torus(0.322, 0.016, segs=36, rings=8) | move(0, 0, 0.18)
+  | add(torus(0.342, 0.016, segs=36, rings=8) | move(0, 0, 0.72))
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("bin")
+bin__liner = cyl(0.27, 0.10, segs=28, at=(0, 0, 0.79))
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("bin")
+bin__plinth = cyl(0.31, 0.06, segs=32, at=(0, 0, 0.03))
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+  | group("bin")
+bin__plaque = box(0.24, 0.02, 0.18) | bevel(vertical, 0.008)
+  | move(0, 0.335, 0.58)
+  | mat("s43_paint_white", color=(0.93, 0.94, 0.92), roughness=0.45)
+  | group("bin")
+bin__disc = cyl(0.055, 0.014, segs=20, axis=y, at=(0, 0.35, 0.58))
+  | mat("s43_teal", color=(0.08, 0.35, 0.42), roughness=0.5)
+  | group("bin")
+bin__handles = union([torus(0.07, 0.014, segs=20, rings=8)
+    | rot(0, 90, 0) | move(s * 0.36, 0, 0.66) for s in [-1, 1]])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("bin")
+assert size_x(bin__body) > 0.71
+assert size_z(bin__body) > 0.87
+assert grounded(bin__body)
+
+# ===== sculta/cone.sculta =====
+# v0.10.43 Sculta hard-surface: cone (replaces Blender street/cone)
+# Z-up metres, origin ground centre. Base 0.38 sq, height 0.78.
+cone__base = box(0.38, 0.38, 0.05) | bevel(vertical, 0.03)
+  | move(0, 0, 0.025)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__lower = revolve([(0.170, 0.04), (0.150, 0.20), (0.132, 0.34),
+    (0.0, 0.34)], segs=28)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__band = revolve([(0.134, 0.34), (0.112, 0.52), (0.0, 0.52)], segs=28)
+  | mat("s43_paint_white", color=(0.93, 0.94, 0.92), roughness=0.45)
+  | group("cone")
+cone__upper = revolve([(0.110, 0.52), (0.088, 0.64), (0.048, 0.75),
+    (0.045, 0.78), (0.0, 0.78)], segs=28)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__rim = torus(0.046, 0.012, segs=20, rings=8) | move(0, 0, 0.78)
+  | mat("s43_orange", color=(0.90, 0.36, 0.10), roughness=0.55)
+  | group("cone")
+cone__grip = torus(0.152, 0.014, segs=28, rings=8) | move(0, 0, 0.17)
+  | mat("s43_orange_dark", color=(0.78, 0.29, 0.08), roughness=0.6)
+  | group("cone")
+cone__holes = cyl(0.028, 0.012, segs=14,
+    at=[(0.135, 0.135, 0.052), (-0.135, 0.135, 0.052),
+        (0.135, -0.135, 0.052), (-0.135, -0.135, 0.052)])
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("cone")
+assert size_x(cone__base) > 0.37
+assert size_z(cone__upper) > 0.25
+assert grounded(cone__base)
+
+# ===== sculta/curb.sculta =====
+# v0.10.43 Sculta hard-surface: curb (replaces Blender street/curb)
+# Z-up metres, origin at SEGMENT START (x 0..2), painted face +Y, height 0.15.
+curb__body = box(2.0, 0.18, 0.15) | bevel(top_rim, 0.02)
+  | cut(box(0.018, 0.20, 0.16, at=[(-0.5, 0, 0), (0.0, 0, 0), (0.5, 0, 0)]))
+  | move(1.0, 0, 0.075)
+  | mat("s43_concrete", color=(0.58, 0.56, 0.52), roughness=0.92)
+  | group("curb")
+curb__paint = box(2.0, 0.012, 0.09) | move(1.0, 0.092, 0.10)
+  | mat("s43_curb_paint", color=(0.88, 0.86, 0.80), roughness=0.6)
+  | group("curb")
+curb__top_stripe = box(2.0, 0.05, 0.008) | move(1.0, 0.055, 0.152)
+  | mat("s43_paint_yellow", color=(0.88, 0.72, 0.22), roughness=0.6)
+  | group("curb")
+assert size_x(curb__body) > 1.99
+assert size_z(curb__body) > 0.14
+
+# ===== sculta/drain.sculta =====
+# v0.10.43 Sculta hard-surface: drain (replaces Blender street/drain)
+# Z-up metres, origin centre of grate. 0.9 x 0.5, top z~0.06.
+drain__frame = box(0.9, 0.5, 0.04) | bevel(vertical, 0.008)
+  | move(0, 0, 0.02)
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+  | group("drain")
+drain__well = box(0.80, 0.40, 0.025) | move(0, 0, 0.033)
+  | mat("s43_dark_cavity", color=(0.08, 0.09, 0.10), roughness=0.95)
+  | group("drain")
+drain__slats = box(0.045, 0.42, 0.022,
+    at=[(-0.36 + i * 0.09, 0, 0.050) for i in range(9)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("drain")
+drain__crossbars = box(0.80, 0.04, 0.018, at=[(0, -0.14, 0.042), (0, 0.14, 0.042)])
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+  | group("drain")
+drain__hinges = cyl(0.022, 0.12, segs=12, axis=y,
+    at=[(-0.46, -0.15, 0.035), (-0.46, 0.15, 0.035)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("drain")
+drain__bolts = cyl(0.018, 0.016, segs=6,
+    at=[(0.40, 0.20, 0.045), (0.40, -0.20, 0.045),
+        (-0.40, 0.20, 0.045), (-0.40, -0.20, 0.045)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("drain")
+assert size_x(drain__frame) > 0.89
+assert size_y(drain__frame) > 0.49
+assert grounded(drain__frame)
+
+# ===== sculta/guardrail.sculta =====
+# v0.10.43 Sculta hard-surface: guardrail (replaces Blender street/guardrail)
+# Z-up metres, origin at SEGMENT START (x 0..3), rails face +Y (y~0.09),
+# top z~0.82. Repeat every 3m in JS exactly as v42.
+guardrail__posts = box(0.11, 0.11, 0.76,
+    at=[(0.15, 0, 0.38), (1.5, 0, 0.38), (2.85, 0, 0.38)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("guardrail")
+guardrail__feet = box(0.24, 0.24, 0.03,
+    at=[(0.15, 0, 0.015), (1.5, 0, 0.015), (2.85, 0, 0.015)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("guardrail")
+guardrail__caps = box(0.14, 0.14, 0.035,
+    at=[(0.15, 0, 0.78), (1.5, 0, 0.78), (2.85, 0, 0.78)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("guardrail")
+def guard_rail(z) = box(3.0, 0.05, 0.16) | bevel(vertical, 0.015)
+  | move(1.5, 0.09, z)
+  | mat("s43_galv_light", color=(0.72, 0.74, 0.76), metallic=0.8, roughness=0.42)
+guardrail__rail_top = guard_rail(0.72) | group("guardrail")
+guardrail__rail_low = guard_rail(0.42) | group("guardrail")
+def guard_rib(z) = box(3.0, 0.04, 0.10) | bevel(vertical, 0.01)
+  | move(1.5, 0.05, z)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+guardrail__rib_top = guard_rib(0.72) | group("guardrail")
+guardrail__rib_low = guard_rib(0.42) | group("guardrail")
+guardrail__top_tube = cyl(0.026, 3.0, segs=14, axis=x) | move(1.5, 0.09, 0.815)
+  | mat("s43_galv_light", color=(0.72, 0.74, 0.76), metallic=0.8, roughness=0.42)
+  | group("guardrail")
+guardrail__bolts = cyl(0.022, 0.025, segs=6, axis=y,
+    at=[(x, 0.125, z) for x in [0.15, 1.5, 2.85] for z in [0.42, 0.72]])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("guardrail")
+guardrail__reflectors = box(0.09, 0.018, 0.09,
+    at=[(0.15, 0.125, 0.57), (1.5, 0.125, 0.57), (2.85, 0.125, 0.57)])
+  | mat("s43_reflector_red", color=(0.85, 0.20, 0.16), roughness=0.35, emissive=(0.85, 0.15, 0.10), emissive_strength=0.6)
+  | group("guardrail")
+assert size_x(guardrail__rail_top) > 2.99
+assert size_z(guardrail__posts) > 0.75
+
+# ===== sculta/parking_stop.sculta =====
+# v0.10.43 Sculta hard-surface: parking_stop (replaces Blender street/parking_stop)
+# Z-up metres, origin ground centre. 1.7 long (X) x 0.18 x 0.14 high.
+parking_stop__body = facets(
+    [(-0.85, -0.09, 0), (0.85, -0.09, 0), (0.85, 0.09, 0), (-0.85, 0.09, 0),
+     (-0.78, -0.045, 0.14), (0.78, -0.045, 0.14),
+     (0.78, 0.045, 0.14), (-0.78, 0.045, 0.14)],
+    [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
+     (4, 5, 6, 7), (3, 2, 1, 0)])
+  | mat("s43_concrete", color=(0.58, 0.56, 0.52), roughness=0.92)
+  | group("parking_stop")
+parking_stop__groove = box(1.44, 0.03, 0.012) | move(0, 0, 0.142)
+  | mat("s43_concrete_dark", color=(0.40, 0.39, 0.36), roughness=0.92)
+  | group("parking_stop")
+def stop_refl(x, s) = box(0.16, 0.015, 0.05) | rot(s * 18, 0, 0)
+  | move(x, s * 0.066, 0.085)
+  | mat("s43_reflector_yellow", color=(0.90, 0.75, 0.20), roughness=0.35, emissive=(0.90, 0.70, 0.15), emissive_strength=0.6)
+parking_stop__refl_f = stop_refl(-0.5, 1) | add(stop_refl(0.5, 1))
+  | group("parking_stop")
+parking_stop__refl_b = stop_refl(-0.5, -1) | add(stop_refl(0.5, -1))
+  | group("parking_stop")
+parking_stop__bolts = cyl(0.028, 0.014, segs=6,
+    at=[(-0.68, 0, 0.143), (0.68, 0, 0.143)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("parking_stop")
+assert size_x(parking_stop__body) > 1.69
+assert size_z(parking_stop__body) > 0.13
+assert grounded(parking_stop__body)
+
+# ===== sculta/ramp_rail.sculta =====
+# v0.10.43 Sculta hard-surface: ramp_rail (handrails only; concrete wedge +
+# anti-slip strips stay with Blender facade/ramp -- integration must split
+# that node or keep wedge separately, see report).
+# Z-up metres, same origin as Blender ramp: y=0 top (door) end z=0.30,
+# extends +Y 3.4 to z=0. Rails x=+-0.95.
+def ramp_toprail(sx) = tube([(sx, -0.10, 1.15), (sx, 1.7, 1.00),
+    (sx, 3.5, 0.85)], r=0.030)
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+def ramp_midrail(sx) = tube([(sx, -0.05, 0.73), (sx, 1.7, 0.58),
+    (sx, 3.45, 0.43)], r=0.020)
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+ramp_rail__top_l = ramp_toprail(-0.95) | group("ramp_rail")
+ramp_rail__top_r = ramp_toprail(0.95) | group("ramp_rail")
+ramp_rail__mid_l = ramp_midrail(-0.95) | group("ramp_rail")
+ramp_rail__mid_r = ramp_midrail(0.95) | group("ramp_rail")
+def ramp_post(sx, y) = tube([(sx, y, 0.30 * (1 - y / 3.4)),
+    (sx, y, 0.30 * (1 - y / 3.4) + 0.88)], r=0.025)
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+ramp_rail__posts = union([ramp_post(sx, y) for sx in [-0.95, 0.95]
+    for y in [0.1, 1.7, 3.3]]) | group("ramp_rail")
+ramp_rail__plates = union([box(0.14, 0.14, 0.025) | rot(5, 0, 0)
+    | move(sx, y, 0.30 * (1 - y / 3.4) + 0.012)
+    for sx in [-0.95, 0.95] for y in [0.1, 1.7, 3.3]])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("ramp_rail")
+ramp_rail__returns = union([tube([(sx, -0.10, 1.15), (sx, -0.22, 1.02),
+    (sx, -0.22, 0.78)], r=0.026) for sx in [-0.95, 0.95]])
+  | add(union([tube([(sx, 3.5, 0.85), (sx, 3.62, 0.72),
+    (sx, 3.62, 0.48)], r=0.026) for sx in [-0.95, 0.95]]))
+  | mat("s43_steel_bright", color=(0.62, 0.64, 0.66), metallic=0.85, roughness=0.32)
+  | group("ramp_rail")
+ramp_rail__caps = sphere(0.034, segs=14, rings=10,
+    at=[(sx, y, 0.30 * (1 - y / 3.4) + 0.89)
+        for sx in [-0.95, 0.95] for y in [0.1, 1.7, 3.3]])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("ramp_rail")
+assert size_y(ramp_rail__top_l) > 3.59
+assert size_z(ramp_rail__top_l) > 0.35
+
+# ===== sculta/sign_frame.sculta =====
+# v0.10.43 Sculta hard-surface: sign_frame (replaces Blender facade/sign_frame)
+# Z-up metres, origin centre of bottom rail, face +Y, wall brackets -Y.
+# 14m wide, rails z=0 and z=1.15, lamps on top.
+sign_frame__rail_b = box(14.0, 0.10, 0.12) | bevel(vertical, 0.015)
+  | move(0, 0, 0)
+  | mat("s43_sign_dark", color=(0.16, 0.20, 0.24), metallic=0.6, roughness=0.45)
+  | group("sign_frame")
+sign_frame__rail_t = box(14.0, 0.10, 0.12) | bevel(vertical, 0.015)
+  | move(0, 0, 1.15)
+  | mat("s43_sign_dark", color=(0.16, 0.20, 0.24), metallic=0.6, roughness=0.45)
+  | group("sign_frame")
+sign_frame__sides = box(0.12, 0.10, 1.27, at=[(-7, 0, 0.575), (7, 0, 0.575)])
+  | mat("s43_sign_dark", color=(0.16, 0.20, 0.24), metallic=0.6, roughness=0.45)
+  | group("sign_frame")
+sign_frame__trim = box(13.9, 0.03, 0.045, at=[(0, 0.06, 0.09), (0, 0.06, 1.06)])
+  | add(box(0.045, 0.03, 1.02, at=[(-6.91, 0.06, 0.575), (6.91, 0.06, 0.575)]))
+  | mat("s43_teal", color=(0.08, 0.35, 0.42), roughness=0.5)
+  | group("sign_frame")
+sign_frame__mullions = box(0.06, 0.07, 1.03,
+    at=[(-5 + i * 2, -0.01, 0.575) for i in range(6)])
+  | mat("s43_sign_dark", color=(0.16, 0.20, 0.24), metallic=0.6, roughness=0.45)
+  | group("sign_frame")
+sign_frame__brackets = union([tube([(-6 + i * 2, -0.05, 0.10),
+    (-6 + i * 2, -0.55, 0.55)], r=0.030) for i in range(7)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("sign_frame")
+sign_frame__brackets2 = union([tube([(-6 + i * 2, -0.05, 1.05),
+    (-6 + i * 2, -0.55, 0.55)], r=0.030) for i in range(7)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("sign_frame")
+sign_frame__wall_plates = box(0.18, 0.04, 0.34,
+    at=[(-6 + i * 2, -0.57, 0.55) for i in range(7)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("sign_frame")
+sign_frame__lamps = box(0.34, 0.10, 0.08,
+    at=[(-6 + i * 2, 0.16, 1.28) for i in range(7)])
+  | mat("s43_sign_dark", color=(0.16, 0.20, 0.24), metallic=0.6, roughness=0.45)
+  | group("sign_frame")
+sign_frame__lenses = box(0.30, 0.08, 0.02,
+    at=[(-6 + i * 2, 0.16, 1.23) for i in range(7)])
+  | mat("s43_sign_lens", color=(1.0, 0.90, 0.70), roughness=0.4, emissive=(1.0, 0.82, 0.55), emissive_strength=2.0)
+  | group("sign_frame")
+sign_frame__lamp_arms = union([tube([(-6 + i * 2, 0.0, 1.18),
+    (-6 + i * 2, 0.16, 1.28)], r=0.016) for i in range(7)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("sign_frame")
+sign_frame__cable = tube([(-6.9, -0.09, 1.22), (0, -0.11, 1.18),
+    (6.9, -0.09, 1.22)], r=0.012)
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("sign_frame")
+assert size_x(sign_frame__rail_b) > 13.99
+assert size_y(sign_frame__brackets) > 0.49
+
+# ===== sculta/signboard.sculta =====
+# v0.10.43 Sculta hard-surface: signboard (replaces Blender street/signboard)
+# Z-up metres, origin ground centre, face toward +Y.
+# Panel 1.5 x 0.95 centre z=1.55, posts x=+-0.55.
+signboard__posts = cyl(0.045, 1.70, segs=16, at=[(-0.55, 0, 0.85), (0.55, 0, 0.85)])
+  | mat("s43_post_grey", color=(0.35, 0.38, 0.41), metallic=0.75, roughness=0.45)
+  | group("signboard")
+signboard__caps = sphere(0.058, segs=16, rings=10,
+    at=[(-0.55, 0, 1.72), (0.55, 0, 1.72)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("signboard")
+signboard__feet = box(0.22, 0.22, 0.03, at=[(-0.55, 0, 0.015), (0.55, 0, 0.015)])
+  | mat("s43_post_grey", color=(0.35, 0.38, 0.41), metallic=0.75, roughness=0.45)
+  | group("signboard")
+signboard__panel = box(1.5, 0.06, 0.95) | bevel(vertical, 0.02)
+  | move(0, 0, 1.55)
+  | mat("s43_teal", color=(0.08, 0.35, 0.42), roughness=0.5)
+  | group("signboard")
+signboard__face = box(1.36, 0.02, 0.81) | bevel(vertical, 0.008)
+  | move(0, 0.04, 1.55)
+  | mat("s43_paint_white", color=(0.93, 0.94, 0.92), roughness=0.45)
+  | group("signboard")
+signboard__trim = box(1.44, 0.025, 0.05, at=[(0, 0.045, 1.99), (0, 0.045, 1.11)])
+  | add(box(0.05, 0.025, 0.93, at=[(-0.72, 0.045, 1.55), (0.72, 0.045, 1.55)]))
+  | mat("s43_teal_dark", color=(0.05, 0.24, 0.30), roughness=0.5)
+  | group("signboard")
+signboard__lines = box(1.10, 0.012, 0.09) | move(-0.13, 0.055, 1.82)
+  | add(box(0.90, 0.012, 0.07) | move(-0.23, 0.055, 1.58))
+  | add(box(1.00, 0.012, 0.07) | move(-0.18, 0.055, 1.36))
+  | mat("s43_teal", color=(0.08, 0.35, 0.42), roughness=0.5)
+  | group("signboard")
+signboard__disc = cyl(0.11, 0.015, segs=24, axis=y, at=(0.52, 0.055, 1.82))
+  | mat("s43_red_paint", color=(0.85, 0.30, 0.22), roughness=0.5)
+  | group("signboard")
+signboard__arrow = box(0.30, 0.012, 0.07) | move(0.38, 0.055, 1.28)
+  | add(box(0.13, 0.012, 0.13) | rot(0, 45, 0) | move(0.55, 0.055, 1.28))
+  | mat("s43_red_paint", color=(0.85, 0.30, 0.22), roughness=0.5)
+  | group("signboard")
+signboard__stiffeners = box(1.30, 0.04, 0.07,
+    at=[(0, -0.055, 1.82), (0, -0.055, 1.28)])
+  | mat("s43_post_grey", color=(0.35, 0.38, 0.41), metallic=0.75, roughness=0.45)
+  | group("signboard")
+signboard__clamps = cyl(0.058, 0.09, segs=16,
+    at=[(-0.55, 0, 1.82), (0.55, 0, 1.82), (-0.55, 0, 1.28), (0.55, 0, 1.28)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("signboard")
+assert size_x(signboard__panel) > 1.49
+assert size_z(signboard__panel) > 0.94
+assert grounded(signboard__feet)
+
+# ===== sculta/street_lamp.sculta =====
+# v0.10.43 Sculta hard-surface: street_lamp (replaces Blender street/street_lamp)
+# Z-up metres, same authoring coords as blender/outdoor42.py (y = -gameZ);
+# GLB export converts to Y-up, so v42 collect() placements apply unchanged.
+# Origin: ground centre of base. Arm reaches +X, head centre x=1.95, top z~5.60.
+street_lamp__base = revolve([(0.30, 0.0), (0.30, 0.06), (0.26, 0.12),
+    (0.17, 0.30), (0.13, 0.55), (0.11, 0.70), (0.0, 0.70)], segs=24)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__flange = cyl(0.32, 0.05, segs=24, at=(0, 0, 0.025))
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__anchors = cyl(0.025, 0.07, segs=6,
+    at=[(0.19, 0.19, 0.06), (-0.19, 0.19, 0.06),
+        (0.19, -0.19, 0.06), (-0.19, -0.19, 0.06)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__pole = revolve([(0.085, 0.35), (0.072, 1.8), (0.062, 3.4),
+    (0.052, 5.02), (0.0, 5.02)], segs=20)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__collars = cyl(0.098, 0.07, segs=20, at=(0, 0, 0.78))
+  | add(cyl(0.075, 0.06, segs=20, at=(0, 0, 3.40)))
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__arm = tube([(0, 0, 4.90), (0.50, 0, 5.38),
+    (1.25, 0, 5.52), (1.80, 0, 5.48)], r=0.040)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__brace = tube([(0, 0, 4.52), (0.88, 0, 5.44)], r=0.018)
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__head = box(0.78, 0.30, 0.13) | bevel(vertical, 0.03)
+  | move(1.95, 0, 5.46)
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("street_lamp")
+street_lamp__fins = box(0.03, 0.26, 0.07,
+    at=[(1.68 + i * 0.11, 0, 5.56) for i in range(6)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+street_lamp__lens = box(0.66, 0.22, 0.03) | bevel(vertical, 0.008)
+  | move(1.95, 0, 5.39)
+  | mat("s43_lamp_lens", color=(1.0, 0.93, 0.78), roughness=0.4, emissive=(1.0, 0.85, 0.60), emissive_strength=2.2)
+  | group("street_lamp")
+street_lamp__photocell = cyl(0.035, 0.05, segs=12, at=(1.70, 0, 5.55))
+  | mat("s43_rubber", color=(0.10, 0.10, 0.11), roughness=0.9)
+  | group("street_lamp")
+street_lamp__door = box(0.16, 0.03, 0.42) | bevel(vertical, 0.008)
+  | move(0, 0.115, 0.95)
+  | mat("s43_cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+  | group("street_lamp")
+street_lamp__pegs = cyl(0.014, 0.12, segs=8, axis=x,
+    at=[(-0.08, 0, 1.5 + i * 0.55) for i in range(6)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("street_lamp")
+assert size_z(street_lamp__pole) > 4.66
+assert size_x(street_lamp__head) > 0.77
+assert grounded(street_lamp__flange)
+
+# ===== sculta/vent_pipe.sculta =====
+# v0.10.43 Sculta hard-surface: vent_pipe (replaces Blender facade/vent_pipe)
+# Z-up metres, origin ground centre. Stack r=0.21, cap top z=1.47.
+vent_pipe__base = cyl(0.32, 0.10, segs=28, at=(0, 0, 0.05))
+  | mat("s43_concrete_light", color=(0.55, 0.56, 0.55), roughness=0.85)
+  | group("vent_pipe")
+vent_pipe__stack = cyl(0.21, 1.10, segs=28, at=(0, 0, 0.55))
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("vent_pipe")
+vent_pipe__flange = cyl(0.27, 0.05, segs=28, at=(0, 0, 0.13))
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("vent_pipe")
+vent_pipe__seam = torus(0.215, 0.016, segs=32, rings=8) | move(0, 0, 0.72)
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("vent_pipe")
+vent_pipe__mouth = cyl(0.19, 0.03, segs=28, at=(0, 0, 1.09))
+  | mat("s43_dark_cavity", color=(0.08, 0.09, 0.10), roughness=0.95)
+  | group("vent_pipe")
+vent_pipe__cap = cone(0.34, 0.06, 0.30, segs=28) | move(0, 0, 1.32)
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("vent_pipe")
+vent_pipe__cap_rim = torus(0.335, 0.018, segs=36, rings=8) | move(0, 0, 1.175)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("vent_pipe")
+vent_pipe__struts = box(0.03, 0.03, 0.22,
+    at=[(cos(i * 2 * pi / 3) * 0.24, sin(i * 2 * pi / 3) * 0.24, 1.16)
+        for i in range(3)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("vent_pipe")
+vent_pipe__bolts = cyl(0.018, 0.03, segs=6,
+    at=[(cos(i * pi / 3) * 0.27, sin(i * pi / 3) * 0.27, 0.11)
+        for i in range(6)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("vent_pipe")
+assert size_z(vent_pipe__stack) > 1.09
+assert size_x(vent_pipe__cap) > 0.67
+assert grounded(vent_pipe__base)
+
+# ===== sculta/water_tank.sculta =====
+# v0.10.43 Sculta hard-surface: water_tank (replaces Blender facade/water_tank)
+# Z-up metres, origin ground centre. Tank r=1.05 z 0.90..2.60, lid to z~2.78,
+# ladder on +Y at y=1.12.
+water_tank__tank = cyl(1.05, 1.70, segs=40, at=(0, 0, 1.75))
+  | mat("s43_tank", color=(0.72, 0.74, 0.73), roughness=0.5)
+  | group("water_tank")
+water_tank__lid = cone(1.08, 0.25, 0.18, segs=40) | move(0, 0, 2.69)
+  | mat("s43_tank_lid", color=(0.60, 0.62, 0.61), roughness=0.5)
+  | group("water_tank")
+water_tank__hatch = cyl(0.25, 0.09, segs=24, at=(0, 0, 2.80))
+  | add(torus(0.10, 0.018, segs=20, rings=8) | move(0, 0, 2.87))
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("water_tank")
+water_tank__rings = union([torus(1.06, 0.025, segs=44, rings=8)
+    | move(0, 0, 1.15 + i * 0.42) for i in range(4)])
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("water_tank")
+water_tank__seams = union([box(0.025, 0.02, 1.66) | rot(0, 0, i * 45)
+    | move(cos(i * pi / 4) * 1.055, sin(i * pi / 4) * 1.055, 1.75)
+    for i in range(8)])
+  | mat("s43_tank_seam", color=(0.62, 0.64, 0.63), roughness=0.55)
+  | group("water_tank")
+water_tank__legs = box(0.09, 0.09, 0.90,
+    at=[(cos(0.4 + i * pi / 2) * 0.82, sin(0.4 + i * pi / 2) * 0.82, 0.45)
+        for i in range(4)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("water_tank")
+water_tank__feet = box(0.20, 0.20, 0.03,
+    at=[(cos(0.4 + i * pi / 2) * 0.82, sin(0.4 + i * pi / 2) * 0.82, 0.015)
+        for i in range(4)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("water_tank")
+water_tank__braces = union([tube(
+    [(cos(0.4 + i * pi / 2) * 0.82, sin(0.4 + i * pi / 2) * 0.82, 0.12),
+     (cos(0.4 + (i + 1) * pi / 2) * 0.82,
+      sin(0.4 + (i + 1) * pi / 2) * 0.82, 0.82)], r=0.022)
+    for i in range(4)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("water_tank")
+water_tank__ladder_rails = box(0.035, 0.035, 2.50,
+    at=[(-0.19, 1.12, 1.35), (0.19, 1.12, 1.35)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("water_tank")
+water_tank__rungs = cyl(0.016, 0.38, segs=10, axis=x,
+    at=[(0, 1.12, 0.25 + i * 0.36) for i in range(7)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("water_tank")
+water_tank__standoffs = cyl(0.014, 0.14, segs=8, axis=y,
+    at=[(-0.19, 1.05, 0.9), (0.19, 1.05, 0.9),
+        (-0.19, 1.05, 2.2), (0.19, 1.05, 2.2)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("water_tank")
+water_tank__downpipe = tube([(0.70, -0.70, 1.05), (0.70, -0.70, 0.0)], r=0.05)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("water_tank")
+water_tank__valve = torus(0.09, 0.016, segs=20, rings=8) | rot(90, 0, 0)
+  | move(0.70, -0.82, 0.55)
+  | mat("s43_red_paint", color=(0.85, 0.30, 0.22), roughness=0.5)
+  | group("water_tank")
+water_tank__overflow = tube([(-0.95, -0.45, 2.45), (-1.12, -0.45, 2.45),
+    (-1.12, -0.45, 1.90)], r=0.032)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("water_tank")
+assert size_x(water_tank__tank) > 2.09
+assert size_z(water_tank__tank) > 1.69

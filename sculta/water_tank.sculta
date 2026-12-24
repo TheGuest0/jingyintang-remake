@@ -1,0 +1,65 @@
+# v0.10.43 Sculta hard-surface: water_tank (replaces Blender facade/water_tank)
+# Z-up metres, origin ground centre. Tank r=1.05 z 0.90..2.60, lid to z~2.78,
+# ladder on +Y at y=1.12.
+water_tank__tank = cyl(1.05, 1.70, segs=40, at=(0, 0, 1.75))
+  | mat("s43_tank", color=(0.72, 0.74, 0.73), roughness=0.5)
+  | group("water_tank")
+water_tank__lid = cone(1.08, 0.25, 0.18, segs=40) | move(0, 0, 2.69)
+  | mat("s43_tank_lid", color=(0.60, 0.62, 0.61), roughness=0.5)
+  | group("water_tank")
+water_tank__hatch = cyl(0.25, 0.09, segs=24, at=(0, 0, 2.80))
+  | add(torus(0.10, 0.018, segs=20, rings=8) | move(0, 0, 2.87))
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("water_tank")
+water_tank__rings = union([torus(1.06, 0.025, segs=44, rings=8)
+    | move(0, 0, 1.15 + i * 0.42) for i in range(4)])
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("water_tank")
+water_tank__seams = union([box(0.025, 0.02, 1.66) | rot(0, 0, i * 45)
+    | move(cos(i * pi / 4) * 1.055, sin(i * pi / 4) * 1.055, 1.75)
+    for i in range(8)])
+  | mat("s43_tank_seam", color=(0.62, 0.64, 0.63), roughness=0.55)
+  | group("water_tank")
+water_tank__legs = box(0.09, 0.09, 0.90,
+    at=[(cos(0.4 + i * pi / 2) * 0.82, sin(0.4 + i * pi / 2) * 0.82, 0.45)
+        for i in range(4)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("water_tank")
+water_tank__feet = box(0.20, 0.20, 0.03,
+    at=[(cos(0.4 + i * pi / 2) * 0.82, sin(0.4 + i * pi / 2) * 0.82, 0.015)
+        for i in range(4)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("water_tank")
+water_tank__braces = union([tube(
+    [(cos(0.4 + i * pi / 2) * 0.82, sin(0.4 + i * pi / 2) * 0.82, 0.12),
+     (cos(0.4 + (i + 1) * pi / 2) * 0.82,
+      sin(0.4 + (i + 1) * pi / 2) * 0.82, 0.82)], r=0.022)
+    for i in range(4)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("water_tank")
+water_tank__ladder_rails = box(0.035, 0.035, 2.50,
+    at=[(-0.19, 1.12, 1.35), (0.19, 1.12, 1.35)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("water_tank")
+water_tank__rungs = cyl(0.016, 0.38, segs=10, axis=x,
+    at=[(0, 1.12, 0.25 + i * 0.36) for i in range(7)])
+  | mat("s43_galv_dark", color=(0.45, 0.47, 0.48), metallic=0.8, roughness=0.45)
+  | group("water_tank")
+water_tank__standoffs = cyl(0.014, 0.14, segs=8, axis=y,
+    at=[(-0.19, 1.05, 0.9), (0.19, 1.05, 0.9),
+        (-0.19, 1.05, 2.2), (0.19, 1.05, 2.2)])
+  | mat("s43_steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+  | group("water_tank")
+water_tank__downpipe = tube([(0.70, -0.70, 1.05), (0.70, -0.70, 0.0)], r=0.05)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("water_tank")
+water_tank__valve = torus(0.09, 0.016, segs=20, rings=8) | rot(90, 0, 0)
+  | move(0.70, -0.82, 0.55)
+  | mat("s43_red_paint", color=(0.85, 0.30, 0.22), roughness=0.5)
+  | group("water_tank")
+water_tank__overflow = tube([(-0.95, -0.45, 2.45), (-1.12, -0.45, 2.45),
+    (-1.12, -0.45, 1.90)], r=0.032)
+  | mat("s43_galv", color=(0.62, 0.65, 0.68), metallic=0.8, roughness=0.42)
+  | group("water_tank")
+assert size_x(water_tank__tank) > 2.09
+assert size_z(water_tank__tank) > 1.69

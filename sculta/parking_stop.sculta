@@ -1,0 +1,27 @@
+# v0.10.43 Sculta hard-surface: parking_stop (replaces Blender street/parking_stop)
+# Z-up metres, origin ground centre. 1.7 long (X) x 0.18 x 0.14 high.
+parking_stop__body = facets(
+    [(-0.85, -0.09, 0), (0.85, -0.09, 0), (0.85, 0.09, 0), (-0.85, 0.09, 0),
+     (-0.78, -0.045, 0.14), (0.78, -0.045, 0.14),
+     (0.78, 0.045, 0.14), (-0.78, 0.045, 0.14)],
+    [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
+     (4, 5, 6, 7), (3, 2, 1, 0)])
+  | mat("s43_concrete", color=(0.58, 0.56, 0.52), roughness=0.92)
+  | group("parking_stop")
+parking_stop__groove = box(1.44, 0.03, 0.012) | move(0, 0, 0.142)
+  | mat("s43_concrete_dark", color=(0.40, 0.39, 0.36), roughness=0.92)
+  | group("parking_stop")
+def stop_refl(x, s) = box(0.16, 0.015, 0.05) | rot(s * 18, 0, 0)
+  | move(x, s * 0.066, 0.085)
+  | mat("s43_reflector_yellow", color=(0.90, 0.75, 0.20), roughness=0.35, emissive=(0.90, 0.70, 0.15), emissive_strength=0.6)
+parking_stop__refl_f = stop_refl(-0.5, 1) | add(stop_refl(0.5, 1))
+  | group("parking_stop")
+parking_stop__refl_b = stop_refl(-0.5, -1) | add(stop_refl(0.5, -1))
+  | group("parking_stop")
+parking_stop__bolts = cyl(0.028, 0.014, segs=6,
+    at=[(-0.68, 0, 0.143), (0.68, 0, 0.143)])
+  | mat("s43_steel_dark", color=(0.24, 0.27, 0.29), metallic=0.75, roughness=0.45)
+  | group("parking_stop")
+assert size_x(parking_stop__body) > 1.69
+assert size_z(parking_stop__body) > 0.13
+assert grounded(parking_stop__body)
