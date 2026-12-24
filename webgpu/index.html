@@ -314,6 +314,8 @@
     <label><input id="gfxFilm" type="checkbox"> Film 調色</label></div>
     <div class="gfxRow"><label for="gfxRes">解析度</label>
     <select id="gfxRes"><option value="auto">自動</option><option value="high">高</option><option value="eco">省電</option></select></div>
+    <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
+    <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
     <div class="gfxRow"><label for="gfxWeather">天氣</label>
     <select id="gfxWeather"><option value="auto">自動</option><option value="clear">晴</option><option value="cloudy">陰</option><option value="rain">雨</option><option value="snow">雪</option></select></div>
   </div>
@@ -571,7 +573,9 @@ var GFX={
   /* ?shadow=0&bloom=0 together = near-original look, env off */
   env:gfxOpt('env',!(QS.get('shadow')==='0'&&
     QS.get('bloom')==='0')),
-  res:QS.get('res')||gfxSaved.res||'auto'};
+  res:QS.get('res')||gfxSaved.res||'auto',
+  outdoor:QS.get('outdoor')||gfxSaved.outdoor||
+    (IS_TOUCH?'low':'high')}; /* v0.10.42 Blender kit detail */
 /* v0.10.38 adaptive resolution default ON (was ?adaptive=1
    opt-in); ?adaptive=0 or res=high turns it off, res=eco
    starts lower. Touch DPR cap 1.5 (was 2). */
@@ -1462,6 +1466,7 @@ var puddleMat=(function(){
 (function(){
   var geo=new THREE.CircleGeometry(1,26);
   var pud=new THREE.InstancedMesh(geo,puddleMat,26);
+  window.__PUDDLES=[]; /* v0.10.42 puddle stepping registry */
   var dummy=new THREE.Object3D();
   for(var i=0;i<26;i++){
     var px=-14.5+wxHash(i*11)*29,
@@ -1470,7 +1475,9 @@ var puddleMat=(function(){
     dummy.rotation.set(-Math.PI/2,0,wxHash(i)*3);
     var sc=0.65+wxHash(i*3)*1.15;
     dummy.scale.set(sc,sc*(0.55+wxHash(i*5)*0.6),1);
-    dummy.updateMatrix();pud.setMatrixAt(i,dummy.matrix);}
+    dummy.updateMatrix();pud.setMatrixAt(i,dummy.matrix);
+    window.__PUDDLES.push({x:px,z:pz,rx:sc,
+      rz:sc*(0.55+wxHash(i*5)*0.6),rot:dummy.rotation.z});}
   pud.instanceMatrix.needsUpdate=true;
   pud.renderOrder=2;pud.frustumCulled=false;scene.add(pud);
 })();
@@ -1648,6 +1655,7 @@ var _wxTime=0;
 function updateWeatherFx(dt,modelsGone){
   _wxTime+=dt;
   skyUni.uTime.value=_wxTime;
+  if(window.__outdoorTick)__outdoorTick(dt);
   var show=!modelsGone;
   var raining=show&&WX.rain>0.02;
   rainMesh.visible=raining;
@@ -2155,6 +2163,481 @@ VEHICLES.push(buildCar(),buildBike());
   });
   });
 })();
+/* ============ v0.10.42 BLENDER OUTDOOR + PUDDLE STEPS ============
+   User: 「室外場景更真實 面數更高」「用blender捏」
+   「室外地形、植被、店面細節、街道道具」
+   「水坑採過去要向月台一樣」(踩過去要像月台一樣)
+   Procedural v0.10.42 was deleted at user request
+   (「你剛剛做的都先刪掉」) and redone as Blender models
+   (blender/outdoor42.py -> assets/outdoor/*.glb: sculpted
+   island terrain, trees/palm/bush/flowerbed/grass, facade
+   kit, street props, vending machine). All static pieces
+   are merged per material in JS: ~8 draw calls total.
+   Upstream synced to TheGuest0/jingyintang 113be8b
+   (「要和jingyintang同步更新」): NPC full-bone cabinet
+   actions + gait v2 kept alongside rain-hurry/blob shadows.
+   Puddle stepping follows norio/tokyo-platform: footfall
+   ripple rings (uniform-age shader, cf. ripples.ts ring()),
+   splash particles, CC0 puddle footsteps by j1987
+   (freesound 106395, nine slots, speed-scaled), wet
+   footprints that dry out, vehicle spray. Local visuals
+   only; judgement/multiplayer untouched. */
+var OUTDOOR_BASE=window.__OUTDOOR_BASE||'../assets/outdoor/';
+var outdoorHiGroup=new THREE.Group();scene.add(outdoorHiGroup);
+var outdoorGrassUni={value:0};
+window.__outdoorTick=function(dt){
+  outdoorGrassUni.value+=dt;
+  if(window.__puddleStep)window.__puddleStep(dt);};
+function outdoorApplyDetail(){
+  outdoorHiGroup.visible=GFX.outdoor!=='low';}
+(function loadBlenderOutdoor(){
+  var kits={};var pending=5;
+  function fail(file,err){
+    console.warn('outdoor kit failed',file,err&&err.message||err);
+    if(--pending===0)build();}
+  ['terrain','vegetation','facade','street','vending'].forEach(function(name){
+    var file=OUTDOOR_BASE+name+'.glb';
+    var embedded=window.__OUTDOOR_B64&&window.__OUTDOOR_B64[name];
+    var load=embedded?new Promise(function(resolve,reject){
+      var bin=atob(embedded),buf=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+      new THREE.GLTFLoader().parse(buf.buffer,'',resolve,reject);
+    }):fetchGlb(file);
+    load.then(function(gltf){
+      kits[name]=gltf.scene;
+      if(--pending===0)build();
+    }).catch(function(err){fail(file,err);});});
+  function kitObj(kit,name){
+    var found=null;
+    if(kits[kit])kits[kit].traverse(function(o){
+      if(o.name===name)found=o;});
+    return found;}
+  /* merge collector: geometry baked to world, grouped by
+     material name so the whole kit is a handful of draws */
+  var buckets={core:{},hi:{},grass:{}};
+  function collect(bucket,kit,name,x,y,z,ry,s){
+    var src=kitObj(kit,name);if(!src)return;
+    s=s||1;
+    var m=new THREE.Matrix4().compose(
+      new THREE.Vector3(x,y,z),
+      new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0,1,0),ry||0),
+      new THREE.Vector3(s,s,s));
+    src.updateMatrixWorld(true);
+    src.traverse(function(o){
+      if(!o.isMesh)return;
+      var mats=Array.isArray(o.material)?o.material:[o.material];
+      var groups=o.geometry.groups&&o.geometry.groups.length?
+        o.geometry.groups:[{start:0,count:Infinity,materialIndex:0}];
+      groups.forEach(function(g){
+        var mat=mats[g.materialIndex||0];if(!mat)return;
+        var geo=o.geometry.clone();
+        if(g.count!==Infinity&&geo.index){
+          var idx=geo.index.array.slice(g.start,g.start+g.count);
+          geo.setIndex(new THREE.BufferAttribute(idx,1));}
+        ['uv','uv1','tangent'].forEach(function(a){
+          if(geo.attributes[a])geo.deleteAttribute(a);});
+        if(!geo.attributes.color){
+          var n=geo.attributes.position.count;
+          var col=new Float32Array(n*3).fill(1);
+          geo.setAttribute('color',
+            new THREE.BufferAttribute(col,3));}
+        geo.applyMatrix4(new THREE.Matrix4()
+          .multiplyMatrices(m,o.matrixWorld));
+        geo.clearGroups();
+        var key=mat.name||'vc';
+        (buckets[bucket][key]=buckets[bucket][key]||
+          {mat:mat,geos:[]}).geos.push(geo);});});}
+  function flush(bucket,parent,cast){
+    Object.keys(buckets[bucket]).forEach(function(key){
+      var b=buckets[bucket][key];
+      var merged=THREE.BufferGeometryUtils
+        .mergeGeometries(b.geos,false);
+      if(!merged)return;
+      var mat=b.mat.clone();
+      mat.vertexColors=true;
+      if(mat.name==='leaf')mat.side=THREE.DoubleSide;
+      if(bucket==='grass'){
+        mat.side=THREE.DoubleSide;
+        mat.onBeforeCompile=function(sh){
+          sh.uniforms.uWindT=outdoorGrassUni;
+          sh.vertexShader='uniform float uWindT;\n'+
+            sh.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n'+
+            'float sway=sin(uWindT*1.9+position.x*0.8+'+
+            'position.z*0.63)*0.045*max(position.y,0.0);\n'+
+            'transformed.x+=sway;transformed.z+=sway*0.6;');};}
+      var mesh=new THREE.Mesh(merged,mat);
+      mesh.castShadow=!!cast;mesh.receiveShadow=true;
+      mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
+      parent.add(mesh);});}
+  function build(){
+    /* terrain: weather-reactive (wet darkening / snow) */
+    if(kits.terrain){
+      var terr=kitObj('terrain','terrain');
+      if(terr){
+        terr.traverse(function(o){
+          if(!o.isMesh)return;
+          var mats=Array.isArray(o.material)?o.material:[o.material];
+          mats.forEach(function(mat){
+            mat.vertexColors=true;
+            mat.userData.wxBase={rough:mat.roughness,
+              env:mat.envMapIntensity||0.4,
+              color:mat.color.clone()};
+            WX_GROUND.push(mat);});
+          o.receiveShadow=true;o.castShadow=false;});
+        scene.add(terr);}}
+    /* shore rocks ring (instanced placements, merged) */
+    var rockNames=['rock_a','rock_b','rock_c'];
+    for(var i=0;i<64;i++){
+      var t=i/64,px,pz;
+      if(t<0.30){px=-17+t/0.30*34;pz=33.6;}
+      else if(t<0.52){px=19.6;pz=31-(t-0.30)/0.22*46.5;}
+      else if(t<0.80){px=17-(t-0.52)/0.28*34;pz=-18.1;}
+      else{px=-19.6;pz=-15.5+(t-0.80)/0.20*46.5;}
+      collect('core','terrain',rockNames[i%3],
+        px+(wxHash(i*3)-0.5)*2.2,-0.34+wxHash(i*7)*0.22,
+        pz+(wxHash(i*5)-0.5)*2.2,wxHash(i)*6.28,
+        0.55+wxHash(i*11)*1.5);}
+    /* vegetation */
+    [['tree_a',-15.3,-8,0.4],['tree_b',15.4,-5,2.1],
+     ['tree_b',-15.5,5,4.0],['tree_a',15.3,9,1.2],
+     ['tree_a',-15.6,29.6,2.8],['tree_b',15.6,29.6,5.1],
+     ['tree_a',-15.4,-13.5,0.9],['tree_b',15.5,-13.2,3.3]
+    ].forEach(function(p){
+      collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
+    [['palm',-15.9,18,0.7],['palm',15.9,20,2.9],
+     ['palm',-15.9,25.5,4.4],['palm',15.9,12.5,1.8]
+    ].forEach(function(p){
+      collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
+    for(var bx=-12;bx<=12;bx+=4){
+      if(bx>-6&&bx<2)continue; /* entrance clear */
+      collect('hi','vegetation','bush',bx,0,14.75,wxHash(bx)*3,0.95);}
+    collect('hi','vegetation','flowerbed',-8.6,0,15.05,0,1);
+    collect('hi','vegetation','flowerbed',6.4,0,15.05,0,1);
+    collect('hi','vegetation','flowerbed',-14.9,0,22,Math.PI/2,1);
+    collect('hi','vegetation','flowerbed',14.9,0,24,-Math.PI/2,1);
+    /* grass tufts: side yards, back strip, shore verge */
+    var grassN=IS_TOUCH?500:1200;
+    for(var gi=0;gi<grassN;gi++){
+      var gx,gz,zone=wxHash(gi*13);
+      if(zone<0.42){gx=(wxHash(gi*3)<0.5?-1:1)*(14.1+wxHash(gi*5)*2.6);
+        gz=-14.5+wxHash(gi*7)*28;}
+      else if(zone<0.58){gx=-16+wxHash(gi*5)*32;gz=-15.2+wxHash(gi*7)*0.9;}
+      else if(zone<0.80){gx=-16.5+wxHash(gi*5)*33;gz=28.7+wxHash(gi*7)*2.0;}
+      else{gx=(wxHash(gi*3)<0.5?-1:1)*(16.2+wxHash(gi*5)*1.6);
+        gz=-14+wxHash(gi*7)*44;}
+      collect('grass','vegetation','grass_tuft',gx,0.0,gz,
+        wxHash(gi)*6.28,0.8+wxHash(gi*11)*0.9);}
+    /* facade kit */
+    collect('core','facade','awning',-2.2,2.78,13.92,Math.PI,1);
+    collect('core','facade','sign_frame',0,3.08,14.22,Math.PI,1);
+    collect('core','facade','ramp',1.35,0,13.95,Math.PI,1);
+    [[-13.85,-8,-Math.PI/2],[-13.85,1,-Math.PI/2],
+     [13.85,-4,Math.PI/2],[13.85,6,Math.PI/2],
+     [-7,-14.75,Math.PI],[7,-14.75,Math.PI]].forEach(function(p){
+      collect('core','facade','ac_unit',p[0],0.55,p[1],p[2],1);});
+    collect('core','facade','water_tank',-8.5,4.02,-8,0.4,1);
+    collect('core','facade','vent_pipe',6,4.02,-6,0,1);
+    collect('core','facade','vent_pipe',10.5,4.02,5,0,0.8);
+    collect('core','facade','vent_pipe',-11,4.02,7,0,0.9);
+    for(var px2=-9;px2<=9;px2+=6){
+      collect('core','facade','parapet',px2,4.02,13.55,0,1);
+      collect('core','facade','parapet',px2,4.02,-14.15,0,1);}
+    for(var pz2=-11;pz2<=11;pz2+=6){
+      collect('core','facade','parapet',-13.35,4.02,pz2,Math.PI/2,1);
+      collect('core','facade','parapet',13.35,4.02,pz2,Math.PI/2,1);}
+    for(var mx=-12;mx<12;mx+=1.5){
+      if(mx>-5.2&&mx<-0.2)continue; /* door clear */
+      collect('hi','facade','mullion',mx,0.12,13.86,0,1);}
+    /* street props */
+    collect('core','street','street_lamp',-9.37,0,16.0,-Math.PI/2,1);
+    collect('core','street','street_lamp',8.82,0,16.0,-Math.PI/2,1);
+    collect('core','street','street_lamp',-0.28,0,28.57,Math.PI/2,1);
+    collect('core','street','bench',-10.5,0,15.35,Math.PI,1);
+    collect('core','street','bench',9.8,0,15.35,Math.PI,1);
+    collect('core','street','bench',-4,0,29.9,Math.PI,1);
+    collect('core','street','bench',5.5,0,29.9,Math.PI,1);
+    [[-12.6,20.9],[12.6,20.9],[-12.6,15.9],[12.6,15.9],
+     [-3,28.9],[8,28.9]].forEach(function(p){
+      collect('hi','street','cone',p[0],0,p[1],wxHash(p[0])*3,1);});
+    collect('core','street','bin',0.9,0,14.75,0,1);
+    collect('core','street','bin',-6.2,0,14.75,1.2,1);
+    collect('core','street','bin',12.8,0,29.6,0.4,1);
+    collect('core','street','bike_rack',11.6,0,15.1,0,1);
+    collect('core','street','bicycle',11.2,0,15.15,0.06,1);
+    collect('core','street','bicycle',12.0,0,15.05,-0.05,1);
+    collect('core','street','signboard',-13.2,0,15.6,0.25,1);
+    collect('core','street','signboard',13.4,0,28.9,2.85,1);
+    for(var gx2=-15;gx2<15;gx2+=3)
+      collect('core','street','guardrail',gx2,0,30.55,0,1);
+    for(var gz2=16;gz2<29;gz2+=3){
+      collect('core','street','guardrail',-16.75,0,gz2+3,Math.PI/2,1);
+      collect('core','street','guardrail',16.75,0,gz2,-Math.PI/2,1);}
+    for(var cx2=-16;cx2<16;cx2+=2){
+      if(cx2>-5&&cx2<1)continue; /* entrance crossing */
+      collect('core','street','curb',cx2,0,15.78,0,1);}
+    collect('hi','street','drain',-8,0.005,20.65,0,1);
+    collect('hi','street','drain',6,0.005,20.65,0,1);
+    collect('hi','street','drain',-2,0.005,28.35,0,1);
+    for(var bx2=0;bx2<8;bx2++)
+      collect('hi','street','parking_stop',
+        -9.92+bx2*3.3,0,16.15,0,1);
+    flush('core',scene,true);
+    flush('hi',outdoorHiGroup,true);
+    flush('grass',outdoorHiGroup,false);
+    outdoorApplyDetail();
+    /* vending machine keeps its own textured materials */
+    if(kits.vending){
+      var v=kits.vending;
+      v.position.set(3.4,0,14.45);v.rotation.y=0;
+      v.traverse(function(o){
+        if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+      scene.add(v);}
+    renderer.shadowMap.needsUpdate=true;
+    window.__outdoorReady=true;
+  }
+})();
+
+/* ---- puddle stepping (platform-style) ---- */
+(function puddleSteps(){
+  var PUD=window.__PUDDLES||[];
+  function puddleAt(x,z){
+    if(WX.wet<0.12)return 0;
+    for(var i=0;i<PUD.length;i++){
+      var p=PUD[i],dx=x-p.x,dz=z-p.z;
+      var c=Math.cos(-p.rot),s=Math.sin(-p.rot);
+      var lx=dx*c-dz*s,lz=dx*s+dz*c;
+      var q=(lx*lx)/(p.rx*p.rx)+(lz*lz)/(p.rz*p.rz);
+      if(q<1)return (1-q)*WX.wet;}
+    return 0;}
+  /* ripple ring pool: one instanced draw, age in shader */
+  var RING_N=IS_TOUCH?32:64;
+  var ringGeo=new THREE.RingGeometry(0.82,1.0,40);
+  ringGeo.rotateX(-Math.PI/2);
+  var ringBirth=new Float32Array(RING_N).fill(-99);
+  var ringPos=new Float32Array(RING_N*3);
+  var ringAmp=new Float32Array(RING_N);
+  ringGeo.setAttribute('aBirth',
+    new THREE.InstancedBufferAttribute(ringBirth,1));
+  ringGeo.setAttribute('aPos',
+    new THREE.InstancedBufferAttribute(ringPos,3));
+  ringGeo.setAttribute('aAmp',
+    new THREE.InstancedBufferAttribute(ringAmp,1));
+  var stepUni={uT:{value:0}};
+  var ringMat=new THREE.ShaderMaterial({transparent:true,
+    depthWrite:false,uniforms:stepUni,
+    vertexShader:[
+     'attribute float aBirth;attribute vec3 aPos;',
+     'attribute float aAmp;uniform float uT;',
+     'varying float vA;',
+     'void main(){float age=uT-aBirth;',
+     ' float r=0.10+age*0.85;',
+     ' vA=aAmp*exp(-age*2.6)*step(0.0,age)*step(age,1.7);',
+     ' vec3 p=position*vec3(r,1.0,r)+aPos;',
+     ' gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}'].join('\n'),
+    fragmentShader:[
+     'varying float vA;',
+     'void main(){gl_FragColor=vec4(0.85,0.92,0.97,vA*0.55);}'].join('\n')});
+  var rings=new THREE.InstancedMesh(ringGeo,ringMat,RING_N);
+  rings.frustumCulled=false;rings.renderOrder=3;scene.add(rings);
+  var ringI=0;
+  function ripple(x,z,amp){
+    var i=ringI++%RING_N;
+    ringBirth[i]=stepUni.uT.value;
+    ringPos[i*3]=x;ringPos[i*3+1]=0.02;ringPos[i*3+2]=z;
+    ringAmp[i]=amp;
+    ringGeo.attributes.aBirth.needsUpdate=true;
+    ringGeo.attributes.aPos.needsUpdate=true;
+    ringGeo.attributes.aAmp.needsUpdate=true;}
+  /* splash particle pool: one Points draw, ballistic in shader */
+  var SP_N=IS_TOUCH?320:720;
+  var spPos=new Float32Array(SP_N*3),spVel=new Float32Array(SP_N*3),
+      spBirth=new Float32Array(SP_N).fill(-99);
+  var spGeo=new THREE.BufferGeometry();
+  spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
+  spGeo.setAttribute('aVel',new THREE.BufferAttribute(spVel,3));
+  spGeo.setAttribute('aBirth',new THREE.BufferAttribute(spBirth,1));
+  var spMat=new THREE.ShaderMaterial({transparent:true,
+    depthWrite:false,uniforms:stepUni,
+    vertexShader:[
+     'attribute vec3 aVel;attribute float aBirth;',
+     'uniform float uT;varying float vA;',
+     'void main(){float age=uT-aBirth;',
+     ' vec3 p=position+aVel*age+vec3(0.0,-4.9,0.0)*age*age;',
+     ' vA=step(0.0,age)*step(age,0.55)*(1.0-age/0.55);',
+     ' vec4 mv=viewMatrix*vec4(p,1.0);',
+     ' gl_PointSize=(2.6+age*3.0)*140.0/max(1.0,-mv.z*40.0);',
+     ' gl_Position=projectionMatrix*mv;}'].join('\n'),
+    fragmentShader:[
+     'varying float vA;',
+     'void main(){vec2 d=gl_PointCoord-0.5;',
+     ' if(dot(d,d)>0.25)discard;',
+     ' gl_FragColor=vec4(0.82,0.90,0.96,vA*0.8);}'].join('\n')});
+  var splash=new THREE.Points(spGeo,spMat);
+  splash.frustumCulled=false;splash.renderOrder=4;scene.add(splash);
+  var spI=0;
+  function spray(x,z,speed,dirX,dirZ,n,spread){
+    for(var k=0;k<n;k++){
+      var i=spI++%SP_N;
+      spPos[i*3]=x;spPos[i*3+1]=0.03;spPos[i*3+2]=z;
+      var a=Math.random()*Math.PI*2,r=Math.random()*spread;
+      spVel[i*3]=Math.cos(a)*r+dirX*speed*0.35;
+      spVel[i*3+1]=0.7+Math.random()*1.5*Math.min(1.6,speed*0.55);
+      spVel[i*3+2]=Math.sin(a)*r+dirZ*speed*0.35;
+      spBirth[i]=stepUni.uT.value;}
+    spGeo.attributes.position.needsUpdate=true;
+    spGeo.attributes.aVel.needsUpdate=true;
+    spGeo.attributes.aBirth.needsUpdate=true;}
+  /* wet footprints: instanced ellipses drying over ~7s */
+  var FP_N=48;
+  var fpGeo=new THREE.CircleGeometry(0.5,18);
+  fpGeo.rotateX(-Math.PI/2);fpGeo.scale(0.16,1,0.34);
+  var fpBirth=new Float32Array(FP_N).fill(-99);
+  var fpPos=new Float32Array(FP_N*3),fpRot=new Float32Array(FP_N);
+  fpGeo.setAttribute('aBirth',
+    new THREE.InstancedBufferAttribute(fpBirth,1));
+  fpGeo.setAttribute('aPos',
+    new THREE.InstancedBufferAttribute(fpPos,3));
+  fpGeo.setAttribute('aRot',
+    new THREE.InstancedBufferAttribute(fpRot,1));
+  var fpMat=new THREE.ShaderMaterial({transparent:true,
+    depthWrite:false,uniforms:stepUni,
+    vertexShader:[
+     'attribute float aBirth;attribute vec3 aPos;',
+     'attribute float aRot;uniform float uT;varying float vA;',
+     'void main(){float age=uT-aBirth;',
+     ' vA=0.34*exp(-age*0.42)*step(0.0,age);',
+     ' float c=cos(aRot),s=sin(aRot);',
+     ' vec3 p=vec3(position.x*c-position.z*s,0.0,',
+     '   position.x*s+position.z*c)+aPos;',
+     ' gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}'].join('\n'),
+    fragmentShader:[
+     'varying float vA;',
+     'void main(){gl_FragColor=vec4(0.05,0.06,0.07,vA);}'].join('\n')});
+  var prints=new THREE.InstancedMesh(fpGeo,fpMat,FP_N);
+  prints.frustumCulled=false;prints.renderOrder=2;scene.add(prints);
+  var fpI=0;
+  function footprint(x,z,rot){
+    var i=fpI++%FP_N;
+    fpBirth[i]=stepUni.uT.value;
+    fpPos[i*3]=x;fpPos[i*3+1]=0.014;fpPos[i*3+2]=z;fpRot[i]=rot;
+    fpGeo.attributes.aBirth.needsUpdate=true;
+    fpGeo.attributes.aPos.needsUpdate=true;
+    fpGeo.attributes.aRot.needsUpdate=true;}
+  /* CC0 puddle footsteps (j1987, freesound 106395) nine
+     slots like the platform; procedural fallback splash */
+  var stepBuf=null,stepLoading=false,recentSlots=[];
+  function ensureStepAudio(){
+    if(stepBuf||stepLoading||!window.wxAudio)return;
+    stepLoading=true;
+    var embedded=window.__OUTDOOR_B64&&
+      window.__OUTDOOR_B64.puddleSteps;
+    var get=embedded?Promise.resolve(
+      Uint8Array.from(atob(embedded),
+        function(c){return c.charCodeAt(0);}).buffer)
+      :fetch(OUTDOOR_BASE+'puddle-steps.wav')
+        .then(function(r){return r.arrayBuffer();});
+    get.then(function(buf){
+      return wxAudio.ctx.decodeAudioData(buf);
+    }).then(function(dec){stepBuf=dec;})
+    .catch(function(){stepLoading=false;});}
+  function stepSound(speed,wet,side){
+    if(!window.wxAudio)return;
+    ensureStepAudio();
+    var ctx=wxAudio.ctx;
+    if(stepBuf){
+      var slots=[0,1,2,3,4,5,6,7,8].filter(function(i){
+        return recentSlots.indexOf(i)<0;});
+      var idx=slots[Math.floor(Math.random()*slots.length)];
+      recentSlots.push(idx);
+      if(recentSlots.length>4)recentSlots.shift();
+      var len=stepBuf.duration/9;
+      var src=ctx.createBufferSource();src.buffer=stepBuf;
+      src.playbackRate.value=0.85+0.05*Math.min(speed,3)+
+        Math.random()*0.09;
+      var g=ctx.createGain();
+      g.gain.value=wet*Math.pow(Math.min(speed,2.65)/1.69,0.61)*0.9;
+      var pan=ctx.createStereoPanner?
+        ctx.createStereoPanner():null;
+      src.connect(g);
+      if(pan){pan.pan.value=0.12*side;g.connect(pan);
+        pan.connect(ctx.destination);}
+      else g.connect(ctx.destination);
+      src.start(ctx.currentTime,idx*len,len);
+    }else{
+      /* procedural splash: filtered noise burst */
+      var n=ctx.sampleRate*0.22;
+      var buf=ctx.createBuffer(1,n,ctx.sampleRate);
+      var d=buf.getChannelData(0);
+      for(var i=0;i<n;i++)
+        d[i]=(Math.random()*2-1)*Math.pow(1-i/n,1.6);
+      var src2=ctx.createBufferSource();src2.buffer=buf;
+      var f=ctx.createBiquadFilter();f.type='bandpass';
+      f.frequency.value=900+speed*350;f.Q.value=0.8;
+      var g2=ctx.createGain();
+      g2.gain.value=0.16*wet*Math.min(1.4,speed*0.5);
+      src2.connect(f);f.connect(g2);g2.connect(ctx.destination);
+      src2.start();}}
+  /* stride tracking for player / NPC cats / vehicles */
+  var trackers=new Map();
+  function stride(key,x,z,heading,dt,isVehicle){
+    var tr=trackers.get(key);
+    if(!tr){tr={x:x,z:z,acc:0,side:1,wetFeet:0,cool:0};
+      trackers.set(key,tr);return;}
+    var dx=x-tr.x,dz=z-tr.z;
+    var dist=Math.hypot(dx,dz);
+    tr.x=x;tr.z=z;
+    if(dt<=0||dist>2.5)return;
+    var speed=dist/dt;
+    tr.cool-=dt;
+    if(isVehicle){
+      var wetV=puddleAt(x,z);
+      if(wetV>0.05&&speed>1.2&&tr.cool<=0){
+        tr.cool=0.09;
+        var fx=Math.sin(heading),fz=-Math.cos(heading);
+        spray(x-fx*1.2,z-fz*1.2,speed,-fx,-fz,
+          IS_TOUCH?7:14,1.1);
+        ripple(x,z,0.8);}
+      return;}
+    tr.acc+=dist;
+    var strideLen=speed>3.2?1.05:0.72;
+    if(tr.acc<strideLen||speed<0.25)return;
+    tr.acc=0;tr.side*=-1;
+    var wet=puddleAt(x,z);
+    var px2=Math.cos(heading)*0.14*tr.side,
+        pz2=Math.sin(heading)*0.14*tr.side;
+    if(wet>0.04){
+      tr.wetFeet=1;
+      ripple(x+px2,z+pz2,0.55+wet*0.7);
+      ripple(x+px2,z+pz2,0.35);
+      spray(x+px2,z+pz2,speed,
+        dist>0?dx/dist:0,dist>0?dz/dist:0,
+        Math.round((IS_TOUCH?7:14)*(0.5+wet)),0.55);
+      if(key==='player')stepSound(speed,wet,tr.side);
+    }else if(tr.wetFeet>0.05){
+      footprint(x+px2,z+pz2,-heading);
+      tr.wetFeet*=0.72;}}
+  window.__puddleStep=function(dt){
+    stepUni.uT.value+=dt;
+    if(WX.wet<0.05&&WX.rain<0.05)return;
+    if(typeof player!=='undefined'&&player.py>97)
+      stride('player',X(player.px),Z(player.py),
+        player.heading,dt,false);
+    if(typeof catNpcs!=='undefined')
+      for(var i=0;i<catNpcs.length;i++){
+        var n=catNpcs[i];
+        if(n.py>97)stride(n,X(n.px),Z(n.py),n.heading,dt,false);}
+    if(typeof VEHICLES!=='undefined')
+      for(var j=0;j<VEHICLES.length;j++){
+        var v=VEHICLES[j];
+        stride(v,X(v.px),Z(v.py),v.heading,dt,true);}};
+  window.__puddleAt=puddleAt;
+  window.__puddleSplash=function(x,z,speed){
+    ripple(x,z,1);spray(x,z,speed||1.6,0,0,16,0.6);
+    stepSound(speed||1.6,1,1);};
+})();
+
 function vehById(id){for(var i=0;i<VEHICLES.length;i++)if(VEHICLES[i].id===id)return VEHICLES[i];return null;}
 var _steerQ=new THREE.Quaternion(),_zAxis=new THREE.Vector3(0,0,1);
 function syncVehicleMesh(v){
@@ -3447,14 +3930,17 @@ function npcStartAct(n){
   n.state='act';n.heading=act.heading!=null?act.heading:n.heading;
   n.sub=null;n.talkTimer=0;
   if(act.kind==='cab'){
-    n.timer=14+Math.random()*10;
-    n.av.play={type:act.type,since:performance.now()};
-    npcSay(n,'這台好玩！',3000);
+    n.timer=20+Math.random()*8;
+    act.total=n.timer;act.good=Math.random()<0.7;
+    n.av.play={type:act.type,since:performance.now()+3300};
+    n.av.npcPose={kind:'coin',since:performance.now()};
+    npcSay(n,'投幣投幣♪',3000);
   }else if(act.kind==='mai'){
     /* NPC plays miamia for real: own coins (does not touch
        the player's banked credits), song select, live disc
        replay + paw taps + distance music, then leaves. */
     n.timer=999;n.sub='coin';n.subTimer=0;n.coinN=0;n.songsDone=0;
+    n.av.npcPose={kind:'coin',since:performance.now()};
     npcSay(n,'投幣投幣♪',3000);
   }else if(act.kind==='wash'){
     n.timer=9+Math.random()*5;n.av.washPose=true;
@@ -3487,7 +3973,7 @@ function npcEndAct(n){
     n.lastCab={type:act.type,at:Date.now()};
   if(act&&act.kind==='mai'&&act.o)
     maiRemoteClear(act.o,act.side);
-  n.av.play=null;n.av.washPose=false;n.av.sitPose=false;
+  n.av.play=null;n.av.npcPose=null;n.av.washPose=false;n.av.sitPose=false;
   n.av.phonePose=false;n.phone.visible=false;
   n.av.maiCab=null;n.av.maiTaps=null;n.baseY=0;n.hidden=false;
   n.av.group.visible=true;
@@ -3527,7 +4013,7 @@ function npcWalkStep(n,dt){
   if(moved){
     n.stuckT=0;
     n.heading=Math.atan2(dx,-dy);
-    n.phase+=dt*n.speed*2.4;
+    n.phase+=dt*n.speed*Math.PI/1.05; /* stride-locked */
     return false;
   }
   /* blocked (door still opening, corner, another cat's spot):
@@ -3556,6 +4042,7 @@ function npcMaiUpdate(n,dt){
       n.subTimer=0;n.coinN++;
       if(n.coinN>=3)maiCreditsSound(o);else maiCoinSound(o);
       if(n.coinN>=3){n.sub='select';n.subTimer=0;act.selInit=false;
+        n.av.npcPose={kind:'select',since:performance.now()};
         npcSay(n,'選歌中…',2600);}
     }
     return;
@@ -3627,6 +4114,7 @@ function npcMaiUpdate(n,dt){
       act.playDur=song.duration||42; /* complete song */
       n.av.play={type:'maimai',since:performance.now()};
       n.av.maiCab=o;n.av.maiSide=side;n.av.maiTaps={};
+      n.av.npcPose=null;
       n.sub='play';n.subTimer=0;act.phaseName='playing';
       npcSay(n,song.title,3600);
     }
@@ -3647,7 +4135,23 @@ function npcMaiUpdate(n,dt){
     rp2.notes.forEach(function(note){
       var age=rp2.pos-note.t;
       if(age>=0.30&&!note.judged)note.judged='perfect';
-      if(age>=0&&age<0.30&&(note.type==='tap'||note.type==='touch'||
+      if(note.type==='slide'&&note.paths&&rp2.pos>=note.slideStart&&
+         rp2.pos<=note.slideEnd){
+        /* v0.10.38: paw traces the slide path */
+        var sfr=(rp2.pos-note.slideStart)/
+          Math.max(0.01,note.slideEnd-note.slideStart);
+        var spt=maiSlidePointAt(note,sfr);
+        var ssd=(spt.x<0?'L':'R');
+        if(!taps[ssd])taps[ssd]={side:ssd,u:spt.x/MAI_RING_R,
+          v:spt.y/MAI_RING_R,hit:1,
+          target:maiTargetFromNorm(o,spt.x/MAI_RING_R,
+            spt.y/MAI_RING_R,side),
+          since:performance.now(),held:1,age:400};
+        if(!note.judged&&sfr>0.95)note.judged='perfect';
+      }
+      var holdDur=(note.type==='hold'||note.type==='touchHold')?
+        Math.max(0.30,note.dur||0.30):0.30;
+      if(age>=0&&age<holdDur&&(note.type==='tap'||note.type==='touch'||
          note.type==='hold'||note.type==='touchHold')){
         var xy=maiNoteXY(note);
         var sd=(xy.x<0?'L':'R');
@@ -3666,6 +4170,10 @@ function npcMaiUpdate(n,dt){
       rp2.trAt=performance.now(); /* song-end transition */
       maiSpecStop('cab'+OBJECTS.indexOf(o)+side);
       npcSay(n,'打完了！好玩♪',3600);
+      n.av.play=null;n.av.maiTaps={};
+      n.av.npcPose={kind:(act.finalAcc||99)>=99?'celebrate':'sad',
+        since:performance.now()};
+      setFace(n.av,(act.finalAcc||99)>=99?'happy':'shy',4500);
       n.sub='result';n.subTimer=0;act.phaseName='result';
     }
     return;
@@ -3674,6 +4182,7 @@ function npcMaiUpdate(n,dt){
     n.songsDone=(n.songsDone||0)+1;
     if(n.songsDone<3){ /* play the full 3 songs before leaving */
       n.sub='select';n.subTimer=0;act.selInit=false;
+      n.av.npcPose={kind:'select',since:performance.now()};
       npcSay(n,'下一首！（'+(n.songsDone+1)+'/3）',2600);
     }else npcEndAct(n);
   }
@@ -3788,6 +4297,19 @@ function updateCatNpcs(dt,now,visible){
         (n.sub==='goIn'||n.sub==='goOut')?1:0;npcWcUpdate(n,dt);}
       else{
         n.timer-=dt;
+        if(act&&act.kind==='cab'){
+          var el=(act.total||20)-n.timer;
+          var pk=el<1.8?'coin':el<3.3?'warmup':
+            n.timer<3.2?(act.good?'celebrate':'sad'):null;
+          if(pk&&(!n.av.npcPose||n.av.npcPose.kind!==pk)){
+            n.av.npcPose={kind:pk,since:performance.now()};
+            if(pk==='warmup')npcSay(n,'熱身一下！',2200);
+            if(pk==='celebrate'){npcSay(n,'太棒了！',3000);
+              setFace(n.av,'happy',3200);}
+            if(pk==='sad'){npcSay(n,'嗚…下次加油',3000);
+              setFace(n.av,'shy',3200);}
+          }else if(!pk&&n.av.npcPose)n.av.npcPose=null;
+        }
         if(act&&act.kind==='yu'){
           n.talkTimer-=dt;
           if(n.talkTimer<=0){
@@ -3925,7 +4447,9 @@ function catAimArm(side,waveEnv,t){
   var right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0));
   var sideVec=right.clone().multiplyScalar(side==='L'?-1:1);
   up.getWorldPosition(_catV);
-  _catT.copy(_catV).addScaledVector(fwd,0.10)
+  var _yw=(catClerk.mode==='toCab'||catClerk.mode==='return')?
+    Math.sin(catClerk.walkPhase)*(side==='L'?1:-1)*0.30:0;
+  _catT.copy(_catV).addScaledVector(fwd,0.10+_yw)
     .addScaledVector(sideVec,0.34);_catT.y-=0.44;
   var pressing=(side==='R'&&catClerk.mode==='press'&&catClerk.slotPos);
   if(pressing){
@@ -3991,9 +4515,37 @@ function updateCatClerk(nowMs){
     (catClerk.mode==='idle'?Math.sin(t*0.45)*0.07:0);
   catClerk.group.rotation.z=walking?
     Math.sin(catClerk.walkPhase)*0.05:Math.sin(t*0.9)*0.012;
+  if(walking){ /* v0.10.38 Yu shares the real gait */
+    var yp=catClerk.walkPhase;
+    var yg=function(off){var u=((yp/(Math.PI*2)+off)%1+1)%1;
+      var th=-Math.cos(u*Math.PI*2);
+      var knee=0.07+(u<0.5?Math.sin(u/0.5*Math.PI)*0.16:
+        Math.sin((u-0.5)*2*Math.PI)*0.95);
+      var ankle=u<0.08?-0.38+u/0.08*0.38:u<0.32?0:
+        u<0.5?(u-0.32)/0.18*0.55:u<0.62?0.55-(u-0.5)/0.12*0.80:-0.25;
+      var toe=(u>0.34&&u<0.58)?Math.sin((u-0.34)/0.24*Math.PI)*0.75:0;
+      return {th:th,knee:knee,ankle:ankle,toe:toe};};
+    var yL=yg(0),yR=yg(0.5);
+    bonePose(catClerk,'thigh.L',-yL.th*0.58,0.03);
+    bonePose(catClerk,'thigh.R',-yR.th*0.58,-0.03);
+    bonePose(catClerk,'shin.L',yL.knee,0);
+    bonePose(catClerk,'shin.R',yR.knee,0);
+    bonePose(catClerk,'foot.L',yL.ankle,0);
+    bonePose(catClerk,'foot.R',yR.ankle,0);
+    bonePose(catClerk,'toe.L',yL.toe,0);
+    bonePose(catClerk,'toe.R',yR.toe,0);
+    bonePose(catClerk,'hips',0,Math.sin(yp)*0.07,-Math.sin(yp)*0.16);
+    bonePose(catClerk,'spine',0.06,Math.sin(yp)*0.05,Math.sin(yp)*0.20);
+    bonePose(catClerk,'shoulder.L',Math.sin(yp)*0.10,0.06);
+    bonePose(catClerk,'shoulder.R',-Math.sin(yp)*0.10,-0.06);
+  }
   catClerk.group.updateMatrixWorld(true);
   catAimArm('L',0,t);
   catAimArm('R',waveEnv,t);
+  if(walking){ /* wrist lag on Yu's swinging arms */
+    bonePose(catClerk,'hand.L',Math.sin(catClerk.walkPhase-0.7)*0.38,0.10,0);
+    bonePose(catClerk,'hand.R',-Math.sin(catClerk.walkPhase-0.7)*0.38,-0.10,0);
+  }
 }
 var _q1=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),
     _ax=new THREE.Vector3(1,0,0),_ay=new THREE.Vector3(0,1,0),_az=new THREE.Vector3(0,0,1);
@@ -4002,6 +4554,8 @@ var BONE_MAP={'upper_arm.L':'UpperArm_L','upper_arm.R':'UpperArm_R',
   'hand.L':'Hand_L','hand.R':'Hand_R',
   'shoulder.L':'Shoulder_L','shoulder.R':'Shoulder_R',
   'thigh.L':'Thigh_L','thigh.R':'Thigh_R',
+  'foot.L':'Foot_L','foot.R':'Foot_R',
+  'toe.L':'Toe_L','toe.R':'Toe_R',
   'shin.L':'Shin_L','shin.R':'Shin_R',
   spine:'Spine',chest:'Chest',head:'Head',hips:'Hips'};
 function bonePose(av,name,rx,rz,ry){
@@ -4127,6 +4681,120 @@ function maiTapEnv(ageMs){
   if(t<0.70)return 1;
   var k2=(t-0.70)/0.30;return 1-k2*k2*(3-2*k2);
 }
+
+/* ---- v0.10.38 NPC cabinet phase poses (user 路人玩遊戲
+   動作設計 + 把手臂和手能動的骨架都用上): coin bend,
+   warm-up stretch, select pointing, result celebrate/sad.
+   Every arm/hand bone is posed (Shoulder/UpperArm/LowerArm/
+   Hand incl. wrist pitch-roll-yaw) plus ears. Applied after
+   the cabinet play pose so it wins during its phase. */
+function npcPoseApply(av,now){
+  var np=av.npcPose;if(!np||!av.bones)return;
+  var t=(now-np.since)/1000;
+  var hips=av.bones['Hips'];
+  function ear(l,r){['Ear_L','Ear_R'].forEach(function(k,i){
+    var b=av.bones[k];if(!b||!av.rest[k])return;
+    b.quaternion.copy(av.rest[k]);
+    _q2.setFromAxisAngle(_az,i===0?l:r);b.quaternion.multiply(_q2);});}
+  if(np.kind==='coin'){
+    /* bend to the coin slot, right paw inserts repeatedly:
+       shoulder reaches down-forward, elbow pumps, wrist
+       flicks the coin in; left paw holds the cabinet edge */
+    var ins=Math.max(0,Math.sin(t*5.2));
+    bonePose(av,'spine',0.52,0.06);bonePose(av,'head',0.30,-0.15);
+    bonePose(av,'shoulder.R',0.35,-0.10);
+    bonePose(av,'upper_arm.R',0.55+ins*0.30,1.05);
+    bonePose(av,'forearm.R',0,0.55-ins*0.45);
+    bonePose(av,'hand.R',-0.40-ins*0.80,-0.15,ins*0.40);
+    bonePose(av,'shoulder.L',0.15,0.10);
+    bonePose(av,'upper_arm.L',0.30,1.10);
+    bonePose(av,'forearm.L',0,-0.35);
+    bonePose(av,'hand.L',-0.70,0.25,0.20);
+    if(hips)hips.position.y=av.rest.__hipsY-0.06-ins*0.02;
+    bonePose(av,'thigh.L',-0.18,0.05);bonePose(av,'shin.L',0.22,0);
+    bonePose(av,'foot.L',0.05,0);bonePose(av,'toe.L',0.10,0);
+    bonePose(av,'thigh.R',0.28,-0.05);bonePose(av,'shin.R',0.35,0);
+    bonePose(av,'foot.R',0.48,0);bonePose(av,'toe.R',0.70,0);
+    ear(0.15,-0.15);
+  }else if(np.kind==='warmup'){
+    /* stretch: arms overhead alternating, shoulder rolls,
+       wrist circles, little hops, ears up */
+    var w=Math.sin(t*3.4),wc=t*7.0;
+    bonePose(av,'spine',-0.08,w*0.12);bonePose(av,'head',-0.12,w*0.18);
+    bonePose(av,'shoulder.L',-0.35+w*0.20,0.30);
+    bonePose(av,'shoulder.R',-0.35-w*0.20,-0.30);
+    bonePose(av,'upper_arm.L',-2.85+w*0.35,0.30);
+    bonePose(av,'upper_arm.R',-2.85-w*0.35,-0.30);
+    bonePose(av,'forearm.L',0,-0.30-w*0.30);
+    bonePose(av,'forearm.R',0,0.30-w*0.30);
+    bonePose(av,'hand.L',Math.sin(wc)*0.70,Math.cos(wc)*0.50,wc%6.28);
+    bonePose(av,'hand.R',Math.cos(wc)*0.70,-Math.sin(wc)*0.50,-(wc%6.28));
+    bonePose(av,'thigh.L',-Math.max(0,w)*0.30,0.08);
+    bonePose(av,'thigh.R',-Math.max(0,-w)*0.30,-0.08);
+    if(hips)hips.position.y=av.rest.__hipsY+Math.abs(Math.sin(t*6.8))*0.05;
+    bonePose(av,'foot.L',Math.max(0,w)*0.55,0);
+    bonePose(av,'toe.L',Math.max(0,w)*0.75,0);
+    bonePose(av,'foot.R',Math.max(0,-w)*0.55,0);
+    bonePose(av,'toe.R',Math.max(0,-w)*0.75,0);
+    ear(-0.20,0.20);
+  }else if(np.kind==='select'){
+    /* one paw points/taps options on the screen, wrist
+       tapping, other paw on hip; head tilts thinking */
+    var tap=Math.max(0,Math.sin(t*4.6));
+    var sweep=Math.sin(t*1.15);
+    bonePose(av,'spine',0.10,sweep*0.06);
+    bonePose(av,'head',0.05,sweep*0.22);
+    bonePose(av,'shoulder.R',-0.10+sweep*0.12,-0.08);
+    bonePose(av,'upper_arm.R',0.55+sweep*0.28,1.22);
+    bonePose(av,'forearm.R',0,0.30-tap*0.22);
+    bonePose(av,'hand.R',-0.55-tap*0.65,-0.10,sweep*0.30);
+    bonePose(av,'shoulder.L',0.10,0.28);
+    bonePose(av,'upper_arm.L',-0.15,0.55);
+    bonePose(av,'forearm.L',0,-1.05);
+    bonePose(av,'hand.L',0.25,0.45,0.30);
+    var ttap=Math.max(0,Math.sin(t*7.0));
+    bonePose(av,'foot.R',0.05+ttap*0.45,0);bonePose(av,'toe.R',ttap*0.65,0);
+    bonePose(av,'foot.L',0.05,0);bonePose(av,'toe.L',0.08,0);
+    ear(0.10,-0.25);
+  }else if(np.kind==='celebrate'){
+    /* result win: both paws up waving, wrist shakes, hops */
+    var cw=Math.sin(t*9.0);
+    bonePose(av,'spine',-0.10,cw*0.10);bonePose(av,'head',-0.18,cw*0.15);
+    bonePose(av,'shoulder.L',-0.40,0.35);
+    bonePose(av,'shoulder.R',-0.40,-0.35);
+    bonePose(av,'upper_arm.L',-2.95+cw*0.30,0.35);
+    bonePose(av,'upper_arm.R',-2.95-cw*0.30,-0.35);
+    bonePose(av,'forearm.L',0,-0.35-cw*0.35);
+    bonePose(av,'forearm.R',0,0.35-cw*0.35);
+    bonePose(av,'hand.L',cw*0.80,0.40,cw*0.60);
+    bonePose(av,'hand.R',-cw*0.80,-0.40,cw*0.60);
+    if(hips)hips.position.y=av.rest.__hipsY+Math.abs(Math.sin(t*7.5))*0.09;
+    bonePose(av,'thigh.L',-0.25,0.08);bonePose(av,'shin.L',0.35,0);
+    bonePose(av,'foot.L',0.55,0);bonePose(av,'toe.L',0.70,0);
+    bonePose(av,'thigh.R',-0.25,-0.08);bonePose(av,'shin.R',0.35,0);
+    bonePose(av,'foot.R',0.55,0);bonePose(av,'toe.R',0.70,0);
+    ear(-0.30,0.30);
+  }else if(np.kind==='sad'){
+    /* result loss: shoulders slump, arms droop, wrists limp,
+       head and ears down, slow sway */
+    var sw=Math.sin(t*1.6);
+    bonePose(av,'spine',0.38,sw*0.05);bonePose(av,'head',0.42,sw*0.08);
+    bonePose(av,'shoulder.L',0.38,0.12);
+    bonePose(av,'shoulder.R',0.38,-0.12);
+    bonePose(av,'upper_arm.L',0.18+sw*0.06,0.22);
+    bonePose(av,'upper_arm.R',0.18-sw*0.06,-0.22);
+    bonePose(av,'forearm.L',0,-0.12);
+    bonePose(av,'forearm.R',0,0.12);
+    bonePose(av,'hand.L',0.55+sw*0.10,0.20,0.15);
+    bonePose(av,'hand.R',0.55-sw*0.10,-0.20,-0.15);
+    if(hips)hips.position.y=av.rest.__hipsY-0.05;
+    bonePose(av,'thigh.L',0.08,0.06);bonePose(av,'shin.L',0.18,0);
+    bonePose(av,'foot.L',-0.08,0.12);bonePose(av,'toe.L',0.05,0);
+    bonePose(av,'thigh.R',-0.05,-0.06);bonePose(av,'shin.R',0.22,0);
+    bonePose(av,'foot.R',0.10,-0.12);bonePose(av,'toe.R',0.20,0);
+    ear(0.55,-0.55);
+  }
+}
 function animateAvatar(av,phase,blend,airK,now,y){
   updateFace(av);
   if(av.bones)['UpperArm_L','LowerArm_L','UpperArm_R','LowerArm_R']
@@ -4160,18 +4828,70 @@ function animateAvatar(av,phase,blend,airK,now,y){
       bonePose(av,'forearm.L',0,-0.25);bonePose(av,'forearm.R',0,0.25);
       bonePose(av,'spine',0.10,0);
     }else{
-      bonePose(av,'thigh.L',-legSwing,0.02);
-      bonePose(av,'thigh.R',legSwing,-0.02);
-      bonePose(av,'shin.L',Math.max(0,-Math.cos(phase))*0.85*amp+0.04,0);
-      bonePose(av,'shin.R',Math.max(0,Math.cos(phase))*0.85*amp+0.04,0);
-      bonePose(av,'upper_arm.L',armSwing,0.10+Math.sin(t*1.8)*0.03);
-      bonePose(av,'upper_arm.R',-armSwing,-0.10-Math.sin(t*1.8)*0.03);
-      bonePose(av,'forearm.L',0,-0.18-amp*0.35);
-      bonePose(av,'forearm.R',0,0.18+amp*0.35);
-      bonePose(av,'spine',0.04+amp*0.10+Math.sin(t*1.8)*0.015,
-        swing*0.06*amp);
-      bonePose(av,'head',-0.02,Math.sin(t*0.55)*0.08*(1-blend));
-      bonePose(av,'hips',0,swing*0.05*amp);
+      /* v0.10.38 user: 走路動作要真實 + 腳也是 -- real gait
+         cycle per leg (u=0 heel strike, 0.5 toe-off, swing
+         0.5-1): heel strike toe-up -> foot flat roll -> heel
+         rise -> toe bend push-off -> swing knee lift -> ankle
+         dorsiflex clearance -> extend for next strike. Hips
+         sway/bob/yaw, chest+shoulders counter-rotate, arms
+         swing opposite the same-side leg with elbow/wrist lag.
+         Phase rate is tied to speed/stride at the call sites
+         so feet do not skate; blend eases start/stop. */
+      var gait=function(off){
+        var u=((phase/(Math.PI*2)+off)%1+1)%1;
+        var th=-Math.cos(u*Math.PI*2); /* +1 fwd at strike */
+        /* flatten stance, quicker swing-through */
+        th=th>0?Math.pow(th,0.75):-Math.pow(-th,1.25);
+        var swingPh=u>0.5?(u-0.5)*2:0; /* 0..1 during swing */
+        var knee=0.07
+          +(u<0.5?Math.sin(u/0.5*Math.PI)*0.16:0) /* stance flex */
+          +(u>=0.5?Math.sin(swingPh*Math.PI)*(runK?1.65:1.15):0);
+        var ankle,toe;
+        if(u<0.08)ankle=-0.38+u/0.08*0.38;      /* heel strike->flat */
+        else if(u<0.32)ankle=Math.sin((u-0.08)/0.24*Math.PI)*0.06;
+        else if(u<0.5)ankle=(u-0.32)/0.18*0.55; /* heel rise plantar */
+        else if(u<0.62)ankle=0.55-(u-0.5)/0.12*0.80; /* toe-off->clear */
+        else ankle=-0.25+Math.sin((u-0.62)/0.38*Math.PI)*0.08-((u-0.62)/0.38)*0.13;
+        toe=(u>0.34&&u<0.58)?Math.sin((u-0.34)/0.24*Math.PI)*0.75:0;
+        return {th:th,knee:knee,ankle:ankle,toe:toe,u:u};
+      };
+      var gL=gait(0),gR=gait(0.5);
+      var thighAmp=(runK?1.05:0.80)*amp;
+      bonePose(av,'thigh.L',-gL.th*thighAmp,0.03);
+      bonePose(av,'thigh.R',-gR.th*thighAmp,-0.03);
+      bonePose(av,'shin.L',gL.knee*amp+0.03,0);
+      bonePose(av,'shin.R',gR.knee*amp+0.03,0);
+      bonePose(av,'foot.L',gL.ankle*amp,0);
+      bonePose(av,'foot.R',gR.ankle*amp,0);
+      bonePose(av,'toe.L',gL.toe*amp,0);
+      bonePose(av,'toe.R',gR.toe*amp,0);
+      /* hips: lateral sway toward stance leg, yaw with legs,
+         vertical bob twice per cycle (low at double support) */
+      if(hips)hips.position.y=av.rest.__hipsY
+        +(blend>0.05?(0.5-0.5*Math.cos(phase*2))*(runK?0.085:0.050)*amp
+          -0.012*amp:Math.sin(t*1.8)*0.008);
+      bonePose(av,'hips',0,swing*0.07*amp,-swing*0.16*amp);
+      /* chest + shoulders counter-rotate against hips */
+      bonePose(av,'spine',(runK?0.20:0.06)*amp+0.02
+        +Math.sin(t*1.8)*0.015*(1-blend),swing*0.05*amp,swing*0.26*amp);
+      bonePose(av,'shoulder.L',swing*0.10*amp,0.06);
+      bonePose(av,'shoulder.R',-swing*0.10*amp,-0.06);
+      bonePose(av,'head',-0.02-(runK?0.06:0)*amp,
+        Math.sin(t*0.55)*0.08*(1-blend),-swing*0.08*amp);
+      /* arms opposite same-side leg; elbow bends more as the
+         arm comes forward; wrist lags behind the swing */
+      var armAmp=(runK?0.95:0.72)*amp;
+      var aL=-Math.cos(phase),aR=-aL; /* arm fwd when same-side leg back */
+      bonePose(av,'upper_arm.L',aL*armAmp,0.10+Math.sin(t*1.8)*0.03*(1-blend));
+      bonePose(av,'upper_arm.R',aR*armAmp,-0.10-Math.sin(t*1.8)*0.03*(1-blend));
+      bonePose(av,'forearm.L',0,-(0.22+amp*(runK?0.85:0.38)
+        +Math.max(0,-aL)*0.35*amp));
+      bonePose(av,'forearm.R',0,(0.22+amp*(runK?0.85:0.38)
+        +Math.max(0,-aR)*0.35*amp));
+      bonePose(av,'hand.L',Math.sin(phase-0.7)*0.38*amp,0.10,
+        Math.sin(phase-0.7)*0.20*amp);
+      bonePose(av,'hand.R',-Math.sin(phase-0.7)*0.38*amp,-0.10,
+        Math.sin(phase-0.7)*0.20*amp);
     }
     if(av.emoteId&&av.emoteId!==4){
       var el=av.emoteT||0,dur=EMOTE_DUR[av.emoteId]||2000;
@@ -4404,7 +5124,14 @@ function animateAvatar(av,phase,blend,airK,now,y){
     var alt=(bi%2===0)?1:-1;
     var sway=Math.sin(bt*Math.PI);                /* per-beat sway */
     var bounce=Math.abs(Math.sin(bt*Math.PI));
+    /* v0.10.38 user: 把手臂和手能動的骨架都用上 -- every
+       arm/hand bone of the 23-bone cat is posed per cabinet:
+       Shoulder (roll/lift), UpperArm, LowerArm (elbow),
+       Hand (wrist pitch/roll/yaw + palm facing), not just
+       whole-arm swing. P.sh*=[rx,rz], P.ha*=[rx,rz,ry]. */
     var P={uaL:[-0.2,1.2],uaR:[-0.2,1.2],faL:-0.25,faR:-0.25,
+      soL:[0,0],soR:[0,0],haL:[0,0,0],haR:[0,0,0],
+      ftL:[0.05,0],ftR:[0.05,0],toL:0,toR:0,
       thL:[0,0.06],thR:[0,-0.06],shL:0.12,shR:0.12,
       sp:[0.14,sway*0.05],hd:[-0.06,sway*0.06],hipY:bounce*0.02,ryL:-1.25,ryR:1.25};
     var ty=av.play.type;
@@ -4417,6 +5144,11 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.uaL=[-0.08+bounce*0.05,1.12];P.uaR=[-0.08+bounce*0.05,1.12];
       P.faL=-0.18;P.faR=-0.18;
       P.sp=[0,0];P.hd=[0,0];P.hipY=0; /* v0.10.18 user: arms only, head/body still */P.ryL=-0.95;P.ryR=0.95;
+      P.soL=[bounce*0.06,0.05];P.soR=[bounce*0.06,-0.05];
+      /* feet: weight shifts heel-to-toe with the beat */
+      P.ftL=[0.05+Math.max(0,sway)*0.30,0];P.toL=Math.max(0,sway)*0.45;
+      P.ftR=[0.05+Math.max(0,-sway)*0.30,0];P.toR=Math.max(0,-sway)*0.45;
+      /* Hand orientation comes from maiPalmIK below */
       /* palms are posed by maiPalmIK after the procedural pose
          (v0.10.6): ready hover + per-hand tap reach */
     }else if(ty==='chunithm'){
@@ -4431,6 +5163,13 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.hipY=bounce*0.04+air*0.03;
       P.thL=[-0.18*bounce,0.08];P.thR=[-0.18*(1-bounce),-0.08];
       P.shL=0.30*bounce;P.shR=0.30*(1-bounce);
+      /* shoulders roll with the slider sweep; palms flat on
+         the slider, wrists flick up for AIR notes */
+      P.soL=[sl*0.14,0.10+air*0.25];P.soR=[sl*0.14,-0.10-air*0.25];
+      P.haL=[-0.55-air*0.85,0.12,sl*0.20];
+      P.haR=[-0.55-air*0.85,-0.12,sl*0.20];
+      P.ftL=[0.05+bounce*0.28+air*0.25,0];P.toL=bounce*0.40;
+      P.ftR=[0.05+(1-bounce)*0.28+air*0.25,0];P.toR=(1-bounce)*0.40;
     }else if(ty==='taiko'){
       /* 持棒交替敲鼓面、偶爾敲鼓邊 */
       var rim=(bi%8===7);
@@ -4443,6 +5182,14 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.sp=[0.18+pulse*0.10,sway*0.06];P.hipY=bounce*0.05;
       P.thL=[-0.22*bounce,0.10];P.thR=[-0.22*(1-bounce),-0.10];
       P.shL=0.38*bounce;P.shR=0.38*(1-bounce);
+      /* shoulders lift on the raise, wrists snap the sticks
+         down on impact (rim hits roll the wrist outward) */
+      P.soL=[-chopL*0.28,0.14];P.soR=[-chopR*0.28,-0.14];
+      P.haL=[0.65-chopL*1.05,rim?0.45:0.08,0];
+      P.haR=[0.65-chopR*1.05,rim?-0.45:-0.08,0];
+      /* stance rhythm: heels lift alternately with chops */
+      P.ftL=[0.04+chopR*0.38,0.04];P.toL=chopR*0.55;
+      P.ftR=[0.04+chopL*0.38,-0.04];P.toR=chopL*0.55;
     }else if(ty==='sdvx'){
       /* 按鍵＋轉旋鈕：旋鈕手畫圈交替 */
       var knobSide=(Math.floor(bi/4)%2===0);
@@ -4453,6 +5200,14 @@ function animateAvatar(av,phase,blend,airK,now,y){
       else{P.uaR=[0.10+Math.sin(circ)*0.22,1.30+Math.cos(circ)*0.22];}
       P.faL=-0.18-pulse2*0.32;P.faR=-0.18-pulse2*0.32;
       P.sp=[0.22,sway*0.07];P.hipY=bounce*0.03;
+      /* knob hand: wrist rolls continuously (ry) gripping the
+         knob; button hand: wrist taps, palm down */
+      P.soL=[sway*0.08,0.08];P.soR=[-sway*0.08,-0.08];
+      if(knobSide){P.haL=[-0.30,0.25,circ];P.haR=[-0.45-pulse2*0.55,-0.10,0];}
+      else{P.haR=[-0.30,-0.25,-circ];P.haL=[-0.45-pulse2*0.55,0.10,0];}
+      /* toe taps on 8ths, weight rolls side to side */
+      P.ftL=[0.04+pulse2*(alt>0?0.42:0.10),0];P.toL=pulse2*(alt>0?0.60:0.15);
+      P.ftR=[0.04+pulse2*(alt<0?0.42:0.10),0];P.toR=pulse2*(alt<0?0.60:0.15);
     }else if(ty==='ddr'||ty==='dancewalk'){
       /* 雙腳踩踏板/LED地板箭頭交替＋彈跳，雙手擺動平衡
          （dancewalk 站在 LED 地板上，DDR 站箭頭踏板） */
@@ -4460,9 +5215,27 @@ function animateAvatar(av,phase,blend,airK,now,y){
       var wide=(ty==='dancewalk')?0.22:0.16;
       P.thL=[-0.85*stepL-0.08,wide];P.thR=[-0.85*stepR-0.08,-wide];
       P.shL=0.30+0.75*stepL;P.shR=0.30+0.75*stepR;
-      P.uaL=[-0.55+sway*0.45,0.55];P.uaR=[-0.55-sway*0.45,0.55];
-      P.faL=-0.50;P.faR=-0.50;
+      if(ty==='dancewalk'){
+        /* 扶把踏步: both paws grip the front bar, wrists
+           locked, shoulders brace; feet keep stepping */
+        P.uaL=[0.30,1.18];P.uaR=[0.30,1.18];
+        P.faL=-0.22;P.faR=-0.22;
+        P.soL=[0.10,0.16];P.soR=[0.10,-0.16];
+        P.haL=[-0.85,0.30,0.35];P.haR=[-0.85,-0.30,-0.35];
+      }else{
+        /* DDR: arms swing for balance, shoulders counter-roll,
+           wrists flop loose opposite the stepping foot */
+        P.uaL=[-0.55+sway*0.45,0.55];P.uaR=[-0.55-sway*0.45,0.55];
+        P.faL=-0.50-sway*0.25;P.faR=-0.50+sway*0.25;
+        P.soL=[sway*0.22,0.12];P.soR=[-sway*0.22,-0.12];
+        P.haL=[sway*0.70,0.25,sway*0.40];
+        P.haR=[-sway*0.70,-0.25,sway*0.40];
+      }
       P.sp=[0.10,sway*0.14];P.hipY=bounce*0.085;
+      /* stepping foot: ankle plantar-flexes + toe pushes off
+         the pad; support foot flat, heel grounded */
+      P.ftL=[stepL*0.62,0.03];P.toL=stepL*0.80;
+      P.ftR=[stepR*0.62,-0.03];P.toR=stepR*0.80;
     }else if(ty==='motadora-drum'){
       /* 敲鼓組＋踩踏板 */
       var hitL=(hash(bi)>0.35)?pulse:pulse*0.4;
@@ -4475,6 +5248,15 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.shL=0.62*Math.exp(-((bf+0.5)%1)*5.5);
       P.thR=[-0.42*pulse,-0.12];P.shR=0.62*pulse;
       P.sp=[0.20+pulse*0.08,sway*0.08];P.hipY=bounce*0.035;
+      /* drum kit: shoulders reach across the kit, wrist snap
+         per hit, cymbal-side wrist rolls outward */
+      P.soL=[-hitL*0.30+hash(bi)*0.15,0.18];
+      P.soR=[-hitR*0.30-hash(bi+9)*0.15,-0.18];
+      P.haL=[0.70-hitL*1.10,0.30,0.15];
+      P.haR=[0.70-hitR*1.10,-0.30,-0.15];
+      /* pedal feet: ankle pumps, toes stay on the pedals */
+      P.ftL=[0.15+Math.exp(-((bf+0.5)%1)*5.5)*0.50,0];P.toL=0.35;
+      P.ftR=[0.15+pulse*0.50,0];P.toR=0.35;
     }else if(ty==='motadora-guitar'){
       /* 抱吉他：左手按弦移動、右手撥弦 */
       var strum=Math.sin(bt*Math.PI*4);
@@ -4486,6 +5268,14 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.sp=[0.12,sway*0.11];P.hd=[-0.02,sway*0.14];
       P.hipY=bounce*0.04;
       P.thL=[-0.15*bounce,0.10];P.thR=[-0.15*(1-bounce),-0.10];
+      /* guitar: left wrist wraps the neck (palm in, fingers
+         pressing), right wrist strums from the wrist joint */
+      P.soL=[0.12,0.22];P.soR=[-0.08,-0.14];
+      P.haL=[-0.35,0.55,1.15+Math.sin(bt*Math.PI*0.5)*0.25];
+      P.haR=[strum*0.85,-0.20,strum*0.30];
+      /* front foot toe-taps the beat, back heel raised */
+      P.ftL=[0.04+pulse*0.45,0.05];P.toL=pulse*0.65;
+      P.ftR=[0.38, -0.05];P.toR=0.55;
     }else if(ty==='chubeat'){
       /* 雙手拍方塊格：位置量化跳格 */
       var gx=function(n){return Math.floor(hash(n)*3)-1;};
@@ -4494,6 +5284,13 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.uaR=[0.52+gx(bi+31)*0.16+pulse*(alt<0?0.26:0.04),1.20];
       P.faL=-0.08-pulse*0.34;P.faR=-0.08-pulse*0.34;
       P.sp=[0.18,sway*0.08];P.hipY=bounce*0.04;
+      /* panel slaps come from the wrist, palm flat; shoulders
+         shift toward the grid column being hit */
+      P.soL=[gx(bi)*0.10,0.10];P.soR=[gx(bi+31)*0.10,-0.10];
+      P.haL=[-0.35-(alt>0?pulse*0.75:pulse*0.15),0.08,0];
+      P.haR=[-0.35-(alt<0?pulse*0.75:pulse*0.15),-0.08,0];
+      P.ftL=[0.04+bounce*0.30,0];P.toL=bounce*0.45;
+      P.ftR=[0.04+(1-bounce)*0.30,0];P.toR=(1-bounce)*0.45;
     }else if(ty==='dodu'){
       /* 9 鍵快速連打 */
       /* 9 按鍵面板約1.58m：雙手在面板上左右移快速連打 */
@@ -4501,6 +5298,14 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.uaR=[0.20-Math.sin(bt*Math.PI*2)*0.20+pulse2*(alt<0?0.24:0.05),1.22];
       P.faL=-0.14-pulse2*0.36;P.faR=-0.14-pulse2*0.36;
       P.sp=[0.24,sway*0.06];P.hipY=bounce*0.03;
+      /* rapid keys: finger-wrist taps, palms hover flat,
+         shoulders jitter with the 8th-note stream */
+      P.soL=[Math.sin(bt*Math.PI*2)*0.10,0.08];
+      P.soR=[-Math.sin(bt*Math.PI*2)*0.10,-0.08];
+      P.haL=[-0.40-pulse2*(alt>0?0.65:0.20),0.06,0];
+      P.haR=[-0.40-pulse2*(alt<0?0.65:0.20),-0.06,0];
+      P.ftL=[0.04+pulse2*0.35,0];P.toL=pulse2*0.50;
+      P.ftR=[0.04+pulse2*0.35,0];P.toR=pulse2*0.50;
     }
     var k=av.playBlend;
     var M=function(base,target){return base+(target-base)*k;};
@@ -4514,6 +5319,18 @@ function animateAvatar(av,phase,blend,airK,now,y){
     bonePose(av,'shin.R',M(0,P.shR),0);
     bonePose(av,'spine',M(0,P.sp[0]),M(0,P.sp[1]));
     bonePose(av,'head',M(0,P.hd[0]),M(0,P.hd[1]));
+    /* v0.10.38: shoulder + hand/wrist bones join the pose */
+    bonePose(av,'shoulder.L',M(0,P.soL[0]),M(0,P.soL[1]));
+    bonePose(av,'shoulder.R',M(0,P.soR[0]),M(0,P.soR[1]));
+    if(ty!=='maimai'){ /* maimai palm from IK below */
+      bonePose(av,'hand.L',M(0,P.haL[0]),M(0,P.haL[1]),M(0,P.haL[2]));
+      bonePose(av,'hand.R',M(0,P.haR[0]),M(0,P.haR[1]),M(0,P.haR[2]));
+    }
+    /* v0.10.38 user 腳也是: ankle + toe bones join */
+    bonePose(av,'foot.L',M(0,P.ftL[0]),M(0,P.ftL[1]));
+    bonePose(av,'foot.R',M(0,P.ftR[0]),M(0,P.ftR[1]));
+    bonePose(av,'toe.L',M(0,P.toL),0);
+    bonePose(av,'toe.R',M(0,P.toR),0);
     bonePose(av,'hips',0,ty==='maimai'?0:M(0,sway*0.05));
     if(hips)hips.position.y=av.rest.__hipsY+M(0,P.hipY);
     if(ty==='maimai'&&av.maiCab&&typeof maiScreenGeom==='function'){
@@ -4567,6 +5384,7 @@ function animateAvatar(av,phase,blend,airK,now,y){
       });
     }
   }
+  if(av.npcPose)npcPoseApply(av,now);
 }
 var localAvatar=makeAvatar({tint:CAT_COLORS[localCatColorIdx],heightM:PLAYER_H});
 applyPlayerHeight();
@@ -5070,15 +5888,18 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       bl=document.getElementById('gfxBloom'),
       fi=document.getElementById('gfxFilm'),
       rs=document.getElementById('gfxRes'),
-      wx=document.getElementById('gfxWeather');
+      wx=document.getElementById('gfxWeather'),
+      od=document.getElementById('gfxOutdoor');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
   fi.checked=GFX.film;rs.value=GFX.res;
   if(wx)wx.value=WX.mode;
+  if(od)od.value=GFX.outdoor;
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
-        film:GFX.film,res:GFX.res,weather:WX.mode}));}catch(e){}}
+        film:GFX.film,res:GFX.res,weather:WX.mode,
+        outdoor:GFX.outdoor}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
     renderer.shadowMap.enabled=GFX.shadow;
@@ -5095,6 +5916,10 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     GFX.film=fi.checked;save();});
   if(wx)wx.addEventListener('change',function(){
     WX.mode=wx.value;wxTarget();save();});
+  if(od)od.addEventListener('change',function(){
+    GFX.outdoor=od.value;
+    if(window.outdoorApplyDetail)outdoorApplyDetail();
+    save();});
   rs.addEventListener('change',function(){
     GFX.res=rs.value;
     ADAPTIVE=QS.get('adaptive')!=='0'&&GFX.res!=='high';
@@ -5761,7 +6586,7 @@ function mpAnimateRemote(r,t,dt){
   r.av.group.position.set(X(r.px),r.y,Z(r.py));
   var moving=r.sp>0.25;
   r.blend+=((moving?1:0)-r.blend)*Math.min(1,dt*8);
-  if(moving)r.phase+=dt*Math.max(1,r.sp)*2.1;
+  if(moving)r.phase+=dt*Math.max(1,r.sp)*Math.PI/(r.sp>4.6?1.55:1.05);
   r.av.speedHint=r.sp;
   /* v0.10.38 far remote avatars animate at 1/3 rate;
      position interpolation above stays full-rate */
@@ -12831,7 +13656,7 @@ function updateYuTask(dt){
   var step=Math.min(dM,speed*dt);
   catClerk.px+=dx*step/dM;catClerk.py+=dy*step/dM;
   catClerk.heading=Math.atan2(dx,-dy);
-  catClerk.walkPhase+=dt*speed*2.6;
+  catClerk.walkPhase+=dt*speed*Math.PI/0.95; /* Yu shorter stride */
 }
 function coinInsertNear(){
   if(playing||riding)return;
@@ -13263,9 +14088,9 @@ function frame(now){
     tryMove(mvx*speedM*dt/(SX),mvy*speedM*dt/(SZ));
     player.heading=angleLerp(player.heading,Math.atan2(mvx,-mvy),
       Math.min(1,dt*10));
-    walkPhase+=dt*speedM*2.1;
+    walkPhase+=dt*speedM*Math.PI/(speedM>4.6?1.55:1.05); /* stride-locked */
   }
-  moveBlend+= ((moving?1:0)-moveBlend)*Math.min(1,dt*8);
+  moveBlend+= ((moving?1:0)-moveBlend)*Math.min(1,dt*5); /* start/stop ease */
   player.speedSm+=(((moving?speedM*Math.min(1,len):0))-player.speedSm)*Math.min(1,dt*8);
   /* walkable pads: ground height follows the pad surface,
      smoothed so stepping on/off is a small step, not a pop */
@@ -13339,7 +14164,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.41.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.42',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -13669,7 +14494,58 @@ window.__store1={version:'v0.10.41.1',weather:WX,player:player,OBJECTS:OBJECTS,M
     return PLAY_TYPES[x.model]==='maimai'&&x.subCv;})[0];
     return o?o.subCv.toDataURL():null;},
   get maiLaneDeg(){var o=[];for(var i=0;i<8;i++)o.push(+(maiLaneAng(i)*180/Math.PI).toFixed(1));return o;},
-  get heroScale(){return heroScaleFor(PLAYER_H);},get heroHeightM(){return +PLAYER_H.toFixed(3);},setPlayerHeight:setPlayerHeight,get playerHeight(){return PLAYER_H;},get yuHeightM(){return +(1.75*YU_SCALE).toFixed(3);},get faceState(){return {player:localAvatar.faceName||'default',yu:catClerk.faceName||'default',npcs:catNpcs.map(function(n){return n.av.faceName||'default';})};},setFace:function(who,name){if(who==='yu')setFace(catClerk,name,6000);else if(who==='npc')catNpcs.forEach(function(n){setFace(n.av,name,6000);});else setFace(localAvatar,name,6000);return name;},get catColorIdx(){return localCatColorIdx;},get interactState(){var it=nearInteract();return {near:it?it.kind+':'+it.label:null,sitting:sitting?sitting.i:null,washing:!!washing,yuLine:catClerk.line||'',yuUntil:catClerk.interactUntil||0};},get catNpcs(){return catNpcs.map(function(n){return {px:+n.px.toFixed(1),py:+n.py.toFixed(1),state:n.state,heading:+n.heading.toFixed(3),act:n.act?n.act.kind:null,sub:n.sub||null,claim:n.claim,songsDone:n.songsDone||0,requestSongIdx:n.requestSongIdx!=null?n.requestSongIdx:null,actPhase:n.act?n.act.phaseName||null:null,actOpt:n.act?n.act.optShown||null:null,actSong:n.act&&n.act.songIdx!=null?n.act.songIdx:null,actDiff:n.act&&n.act.diffIdx!=null?n.act.diffIdx:null,actObj:n.act&&n.act.o?OBJECTS.indexOf(n.act.o):null,repaths:n.repathTotal||0,stuck:+(n.stuckTotal||0).toFixed(1),inWall:collidesWall(n.px,n.py,0.2),colorIdx:n.colorIdx,line:n.line||'',visible:n.av.group.visible,loaded:!!n.av.model,phone:!!n.av.phonePose,bubbleVisible:!!(n.bubble&&n.bubble.visible)};});},npcCabTalk:function(i,type,ctx){var n=catNpcs[i];if(!n)return false;n.interactUntil=performance.now()+5200;n.chatHold=true;return openCabTalk(n,{type:type,ctx:ctx||'n'});},cabTalkTypes:function(){return Object.keys(CAB_TALK);},npcForce:function(i,kind){var n=catNpcs[i];if(!n)return false;npcEndAct(n);n.actsDone=0;return npcPickActivity(n,kind);},npcMaiPickDiff:function(i,songIdx){var n=catNpcs[i];if(!n)return null;var o=OBJECTS.filter(function(x){return x.model==='maimai-glb';})[0];npcEndAct(n);n.actsDone=0;n.act={kind:'mai',o:o,side:'L'};n.claim='maiCab'+OBJECTS.indexOf(o);n.sub='select';n.subTimer=99;n.songsDone=0;n.requestSongIdx=songIdx;n.state='act';npcMaiUpdate(n,0.1);var d=n.act?n.act.diffIdx:null;var lv=(d!=null&&MAI_SONGS[songIdx].diffs)?MAI_SONGS[songIdx].diffs[d].lv:null;npcEndAct(n);n.actsDone=0;n.state='idle';n.timer=999;return {diffIdx:d,lv:lv};},
+  get heroScale(){return heroScaleFor(PLAYER_H);},get heroHeightM(){return +PLAYER_H.toFixed(3);},setPlayerHeight:setPlayerHeight,get playerHeight(){return PLAYER_H;},get yuHeightM(){return +(1.75*YU_SCALE).toFixed(3);},get faceState(){return {player:localAvatar.faceName||'default',yu:catClerk.faceName||'default',npcs:catNpcs.map(function(n){return n.av.faceName||'default';})};},setFace:function(who,name){if(who==='yu')setFace(catClerk,name,6000);else if(who==='npc')catNpcs.forEach(function(n){setFace(n.av,name,6000);});else setFace(localAvatar,name,6000);return name;},get catColorIdx(){return localCatColorIdx;},get interactState(){var it=nearInteract();return {near:it?it.kind+':'+it.label:null,sitting:sitting?sitting.i:null,washing:!!washing,yuLine:catClerk.line||'',yuUntil:catClerk.interactUntil||0};},get catNpcs(){return catNpcs.map(function(n){return {px:+n.px.toFixed(1),py:+n.py.toFixed(1),state:n.state,heading:+n.heading.toFixed(3),act:n.act?n.act.kind:null,sub:n.sub||null,claim:n.claim,songsDone:n.songsDone||0,requestSongIdx:n.requestSongIdx!=null?n.requestSongIdx:null,actPhase:n.act?n.act.phaseName||null:null,actOpt:n.act?n.act.optShown||null:null,actSong:n.act&&n.act.songIdx!=null?n.act.songIdx:null,actDiff:n.act&&n.act.diffIdx!=null?n.act.diffIdx:null,actObj:n.act&&n.act.o?OBJECTS.indexOf(n.act.o):null,repaths:n.repathTotal||0,stuck:+(n.stuckTotal||0).toFixed(1),inWall:collidesWall(n.px,n.py,0.2),colorIdx:n.colorIdx,line:n.line||'',visible:n.av.group.visible,loaded:!!n.av.model,phone:!!n.av.phonePose,bubbleVisible:!!(n.bubble&&n.bubble.visible)};});},npcCabTalk:function(i,type,ctx){var n=catNpcs[i];if(!n)return false;n.interactUntil=performance.now()+5200;n.chatHold=true;return openCabTalk(n,{type:type,ctx:ctx||'n'});},cabTalkTypes:function(){return Object.keys(CAB_TALK);},npcForce:function(i,kind){var n=catNpcs[i];if(!n)return false;npcEndAct(n);n.actsDone=0;return npcPickActivity(n,kind);},
+  npcPoseProbe:function(type,kind){var n=catNpcs[0];if(!n)return null;
+    var o=OBJECTS.filter(function(x){return PLAY_TYPES[x.model]===type;})[0];
+    if(!o)return null;var side=isSidedType(type)?'L':null;
+    var info=playStandInfo(o,side);
+    npcEndAct(n);n.actsDone=0;n.state='act';n.timer=999;
+    n.act={kind:'probe',o:o,side:side,type:type,total:30};n.timer=20;
+    n.px=info.nx;n.py=info.ny;n.heading=Math.atan2(-info.fx,info.fy);
+    n.av.group.rotation.y=Math.PI-n.heading;
+    n.av.play=kind?null:{type:type,since:performance.now()-1234};
+    n.av.npcPose=kind?{kind:kind,since:performance.now()-700}:null;
+    if(type==='maimai'&&!kind){n.av.maiCab=o;n.av.maiSide='L';
+      n.av.maiTaps={L:{side:'L',u:-0.5,v:0.5,held:1,age:400,
+        target:maiTargetFromNorm(o,-0.5,0.5,'L')},
+        R:{side:'R',u:0.6,v:-0.2,held:1,age:400,
+        target:maiTargetFromNorm(o,0.6,-0.2,'L')}};}
+    else{n.av.maiCab=null;n.av.maiTaps=null;}
+    /* camera: behind-side of the cat looking at cabinet */
+    var bx=info.nx+info.fx*3.4/SX+info.fy*2.6/SX;
+    var by=info.ny+info.fy*3.4/SZ-info.fx*2.6/SZ;
+    player.px=bx;player.py=by;
+    player.heading=Math.atan2(info.nx-bx,-(info.ny-by));
+    camYaw=player.heading;camPitch=0.18;camDist=camDistTarget=3.5;camPos=null;
+    walkFirstPerson=true;if(localAvatar.model)localAvatar.model.visible=false;
+    return {i:OBJECTS.indexOf(o),type:type,kind:kind||'play'};},
+  walkProbe:function(ph,blend,run){walkFirstPerson=false;
+    if(localAvatar.model)localAvatar.model.visible=true;
+    player.px=24;player.py=96;player.heading=0;player.y=0;
+    avatar.position.set(X(24),0,Z(96));avatar.rotation.y=Math.PI;
+    camYaw=Math.PI/2;camPitch=-0.02;camDist=camDistTarget=4.2;camPos=null;
+    walkPhase=ph;moveBlend=blend==null?1:blend;
+    localAvatar.speedHint=run?6.24:3.36;
+    animateAvatar(localAvatar,ph,blend==null?1:blend,0,performance.now(),0);
+    localAvatar.group.updateMatrixWorld(true);
+    var out={};['Thigh_L','Shin_L','Foot_L','Toe_L','Thigh_R','Shin_R',
+      'Foot_R','Toe_R','Shoulder_L','Hand_L','Hips','Spine']
+      .forEach(function(k){var b=localAvatar.bones[k];
+        out[k]=b?+b.quaternion.angleTo(localAvatar.rest[k]).toFixed(3):null;});
+    out.hipsY=+localAvatar.bones['Hips'].position.y.toFixed(3);
+    ['Foot_L','Toe_L','Foot_R','Toe_R'].forEach(function(k){
+      var v=new THREE.Vector3();
+      localAvatar.bones[k].getWorldPosition(v);
+      out[k+'Y']=+v.y.toFixed(3);});
+    return out;},
+  npcBoneProbe:function(){var n=catNpcs[0];if(!n||!n.av.bones)return null;
+    var out={};['Shoulder_L','UpperArm_L','LowerArm_L','Hand_L',
+      'Shoulder_R','UpperArm_R','LowerArm_R','Hand_R','Ear_L','Ear_R',
+      'Thigh_L','Shin_L','Foot_L','Toe_L','Thigh_R','Shin_R','Foot_R','Toe_R']
+      .forEach(function(k){var b=n.av.bones[k];
+        out[k]=b?+b.quaternion.angleTo(n.av.rest[k]).toFixed(3):null;});
+    out.npcPose=n.av.npcPose?n.av.npcPose.kind:null;
+    out.play=n.av.play?n.av.play.type:null;return out;},npcMaiPickDiff:function(i,songIdx){var n=catNpcs[i];if(!n)return null;var o=OBJECTS.filter(function(x){return x.model==='maimai-glb';})[0];npcEndAct(n);n.actsDone=0;n.act={kind:'mai',o:o,side:'L'};n.claim='maiCab'+OBJECTS.indexOf(o);n.sub='select';n.subTimer=99;n.songsDone=0;n.requestSongIdx=songIdx;n.state='act';npcMaiUpdate(n,0.1);var d=n.act?n.act.diffIdx:null;var lv=(d!=null&&MAI_SONGS[songIdx].diffs)?MAI_SONGS[songIdx].diffs[d].lv:null;npcEndAct(n);n.actsDone=0;n.state='idle';n.timer=999;return {diffIdx:d,lv:lv};},
   npcPhonePose:function(i){var n=catNpcs[i];if(!n)return false;var stools=OBJECTS.filter(function(o){return o.model==='plastic-stool-glb';});if(!stools.length)return false;npcEndAct(n);n.act={kind:'stool',o:stools[0],heading:Math.PI};n.claim='stool'+OBJECTS.indexOf(stools[0]);n.px=stools[0].px;n.py=stools[0].py;n.state='act';n.heading=Math.PI;n.av.group.rotation.y=0;npcStartAct(n);n.timer=999;setFace(n.av,'curious',999000);return {px:n.px,py:n.py,phone:!!n.av.phonePose,face:n.av.faceName};},
   get lightState(){return {hemi:+hemiLight.intensity.toFixed(3),hemiCol:hemiLight.color.getHexString(),indoor:indoorLights.map(function(l){return {i:+l.intensity.toFixed(1),dist:l.distance,decay:l.decay,pool:l.userData.pool,col:l.color.getHexString()};})};},
   playStand:function(i,side){var o=OBJECTS[i];var info=playStandInfo(o,side||null);if(!info)return null;return {type:info.type,side:info.side,nx:+info.nx.toFixed(2),ny:+info.ny.toFixed(2),dist:+info.dist.toFixed(3),lat:+info.lat.toFixed(3),collides:collides(info.nx,info.ny,0.34),collidesIgnoreOwn:collides(info.nx,info.ny,0.34,o),pathFromSpawn:(function(){var p=yuPathFind(42,88.5,info.nx,info.ny);return p?p.length:null;})()};},

@@ -1,0 +1,38 @@
+# v0.10.42 Sculta trial: hard-surface bench, compare with Blender bench
+# Tool: wrong-nebula/sculta v0.5.0 (npm sculta-3d, GPL-3.0-or-later)
+# Z-up metres, bench faces +Y, origin at ground centre.
+def slat(y, z) = box(1.9, 0.115, 0.045) | bevel(vertical, 0.012)
+  | move(0, y, z) | mat("wood", color=(0.48, 0.33, 0.20), roughness=0.62)
+def backslat(y, z) = box(1.9, 0.04, 0.13) | bevel(vertical, 0.012)
+  | rot(-10, 0, 0) | move(0, y, z)
+  | mat("wood", color=(0.48, 0.33, 0.20), roughness=0.62)
+seat = slat(-0.21, 0.45) | add(slat(-0.07, 0.45))
+  | add(slat(0.07, 0.45)) | add(slat(0.21, 0.45))
+back = backslat(-0.30, 0.68) | add(backslat(-0.335, 0.85))
+  | add(backslat(-0.37, 1.02))
+# cast-iron side frames: extruded profile (foot, front leg, seat bearer,
+# back upright) mirrored to both ends
+def side(x) = extrude2d([(-0.42, 0.0), (0.42, 0.0), (0.42, 0.07),
+    (0.30, 0.07), (0.27, 0.43), (-0.24, 0.43), (-0.36, 1.06),
+    (-0.45, 1.06), (-0.34, 0.40), (-0.34, 0.07), (-0.42, 0.07)],
+    -0.035, 0.035,
+    holes=[[(-0.27, 0.13), (0.21, 0.13), (0.19, 0.35), (-0.25, 0.35)]])
+  | rot(90, 0, 0) | rot(0, 0, 90) | move(x, 0, 0)
+  | mat("cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+frame_l = side(-0.82)
+frame_r = side(0.82)
+# armrests: swept tubes
+def arm(x) = tube([(x, -0.34, 0.84), (x, -0.05, 0.72), (x, 0.28, 0.68)], r=0.028)
+  | mat("cast_iron", color=(0.16, 0.18, 0.20), metallic=0.7, roughness=0.45)
+arm_l = arm(-0.82)
+arm_r = arm(0.82)
+# stretcher bar + bolt heads
+stretcher = cyl(0.022, 1.64, segs=16, axis=x) | move(0, 0.05, 0.18)
+  | mat("steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+bolts = cyl(0.02, 0.02, segs=6, axis=x,
+    at=[(-0.87, -0.21, 0.45), (-0.87, 0.21, 0.45),
+        (0.87, -0.21, 0.45), (0.87, 0.21, 0.45),
+        (-0.87, -0.33, 0.85), (0.87, -0.33, 0.85)])
+  | mat("steel", color=(0.55, 0.57, 0.60), metallic=0.85, roughness=0.35)
+assert size_x(seat) > 1.89
+assert size_z(back) > 0.45

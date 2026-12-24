@@ -1,36 +1,9 @@
-# jingyintang-remake（靜音堂一號店 Remake）
+# 靜音堂一號店 v0.10.42（Blender 室外重做＋上游同步）
 
-基於 [TheGuest0/jingyintang](https://github.com/TheGuest0/jingyintang)（靜音堂一號店，原作者：訪客）的改造版，GPL-3.0 授權（見 LICENSE / NOTICE.md）。判定、譜面、多人同步、佈局、碰撞維持原作；改造集中在光影、效能、天氣、海與載入。
+v0.10.42：室外場景 Blender 重做＋水坑踩踏＋上游同步（使用者原話依序「室外場景更真實 面數更高」「用blender捏」「室外地形、植被、店面細節、街道道具」「你剛剛做的都先刪掉」「水坑採過去要向月台一樣」「要和jingyintang同步更新」）——程序化室外版已依指示全數刪除，從 v0.10.41.1 乾淨基底以 Blender 4.2.9 bpy 建模重做（blender/outdoor42.py、outdoor42.blend、預覽 shots/blender42-*.png 兩輪迭代：修樹冠過光滑/棕櫚環/自行車輪向/雨棚肋穿布）。四類模型 assets/outdoor/*.glb（合計約 4.0MB）：室外地形（100×132 雕刻島嶼地形、草坡→沙灘→海床、不規則岸線、頂點色分草/乾濕沙/礁/海床、礁石 3 變體，天氣濕暗/積雪連動，碰撞不變）；植被（樹 2 變體彎幹分枝多團樹冠、棕櫚羽葉椰子、灌木、花壇、草叢簇 instanced 散布 1200 株/觸控 500、風吹擺動 shader）；店面細節（波浪布面雨棚＋骨架、招牌立體邊框＋射燈、冷氣室外機 6 台含風扇格柵銅管、屋頂水塔/排氣管/女兒牆、入口坡道扶手、玻璃細分格）；街道道具（高面數路燈、長椅、交通錐、垃圾桶、自行車 2 台＋停車架、店門口販賣機（先前 Blender 販賣機改色）、告示牌、沿岸護欄、路緣石、排水溝蓋、停車擋）。靜態件在 JS 依材質合併（merged geometry），室外新增約 8 draw call；載入走 fetchGlb 重試、失敗只缺道具不擋遊戲；地圖設定新增「室外細節 高/低」（?outdoor=high|low，觸控預設低：隱藏草/灌木/花壇/細分格等 hi 組）。水坑踩踏（像月台）：玩家/路人貓踩進雨天水窪觸發漣漪擴散環（instanced shader 池）＋水花粒子（Points 池單 draw call）＋踩水聲（CC0「Puddle footsteps」by j1987, freesound 106395，九格取樣依速度/左右腳變化，assets/outdoor/puddle-steps.wav；無樣本時程序化濺水聲備援），離開水窪留濕腳印漸乾；車輛壓過水窪濺水。本地視覺效果，判定/多人不動。上游同步：合併 TheGuest0/jingyintang d6b181a..113be8b（上游 v0.10.38 路人玩各機台全骨動作＋真實步態第 2 版，玩家/路人/Yu 共用、投幣熱身選曲慶祝失落），保留我方光影/HDRI/天氣/海/載入修復/Blender 室外/水坑踩踏；衝突僅版本號一行，NPC 雨天快步/假影/遠距降頻與新步態共存。之後上游再更新比照同步。截圖 shots/out42b-*.png（含雨天踩水、路人打機台）。未驗證：真 GPU/手機實機幀率與畫面、WebGPU 真機渲染、多人實連、solo 實打。
 
-## 執行
+Sculta 對照試作（使用者原話「兩個都試」，工具 wrong-nebula/sculta 純 Rust 無頭建模、宣告式 pipe 語言、GPL-3.0，與本專案 GPL-3.0 相容）：以 npm sculta-3d v0.5.0 WASM（registry shasum 驗證一致、沙盒執行）試硬表面長椅 sculta/bench.sculta → sculta/bench.glb（47KB、8 parts 全 watertight）＋四視圖預覽 shots/sculta-bench.png；eval 約 0.12 秒（Blender 同件在整批 bpy 內、預覽 Cycles 渲染約分鐘級）。結論並列待使用者判分工：Sculta 硬表面道具迭代快、腳本短、嚴格 manifold 檢查；Blender 適合地形/礁石雕刻位移、植被與頂點色烘焙。礁石/地形雕刻預覽 shots/blender42-rock.png、blender42-terrain.png 優先呈現。
 
-```bash
-python3 -m http.server 8000
-# 開 http://localhost:8000/
-```
-
-資產全部自帶於 `assets/`，不依賴外部部署。WebGPU 實驗版在 `webgpu/`（共用 `../assets/`，需支援 WebGPU 的瀏覽器）。
-
-## 參數
-
-- `?time=17:24` 起始時間（黃昏）
-- `?weather=clear|cloudy|rain|snow` 強制天氣
-- `?perf=1` 效能面板
-- `?sky=proc` 退回程序天空（預設真 HDRI 天空）
-
-## 改造概要（v0.10.38 → v0.10.41.1）
-
-- 光影：靜態陰影圖、PMREM 環境光、bloom + film、黃昏月台化與濃化
-- 天氣：晴/陰/雨/雪自動變化、雨粒子特效、濕地面與水窪反射
-- 海：店面成小島、海面 shader、fog 遮海平線、島緣碰撞
-- 天空：Poly Haven CC0 puresky HDRI（Qwantani Sunrise / Kloofendal 48d Partly Cloudy / Qwantani Night，Greg Zaal & Jarod Guest，https://polyhaven.com/license）
-- 載入：模型 3 路平行、失敗重試、進度顯示
-
-以下為完整版本紀錄。
-
----
-
-# 靜音堂一號店 v0.10.41.1 正式版
 
 v0.10.41.1：模型載入修復（使用者原話「好像吃不到模型檔案」，v0.10.41 Space 實機回報）——診斷：官方部署資產全數 200＋CORS *、跨來源模擬請求全成功，根因是機台 GLB 佇列單線 sequential fetch+parse（16 個模型約 28MB 一個接一個，軟體渲染模擬每模型約 30 秒才完成一個），實機網路＋解析下機台長時間不出現、看似吃不到模型；且任一請求失敗該模型永久失敗無重試。修復：佇列改 3 路平行（近出生點優先不變）、全部 GLB（機台/車輛/店面/門/玩家/店員）fetch+parse 失敗退避重試共 3 次、載入進度顯示進行中檔名、HDRI 解碼錯誤隔離（失敗退回程序天空不擋模型）、PMREM 生成延至 idle 不搶模型頻寬。主專案＋WebGPU 同步，Space 檔案 space-v0.10.41.1.html 待發布。
 
