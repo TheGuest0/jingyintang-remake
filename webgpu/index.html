@@ -1591,28 +1591,43 @@ var puddleMat=(function(){
   var m=new THREE.MeshBasicNodeMaterial({
     transparent:true,depthWrite:false,fog:false});
   var p=positionWorld.xz;
+  /* v0.10.51 puddle realism, TSL mirror of the WebGL
+     formulas: lobed shoreline, wet halo, depth-gated
+     alpha/reflection, fresnel-only mix, meniscus */
   var shape=length(positionLocal.xy)
-    .add(fbmNode(p.mul(2.1)).sub(0.5).mul(0.62));
-  var alpha=smoothstep(0.96,0.76,shape)
-    .mul(puddleUni.uWet).mul(0.85);
+    .add(fbmNode(p.mul(1.35)).sub(0.5).mul(0.46))
+    .add(fbmNode(p.mul(4.7).add(13.1)).sub(0.5).mul(0.18));
+  var water=smoothstep(0.845,0.785,shape);
+  var depth=smoothstep(0.80,0.22,shape);
+  var halo=smoothstep(1.03,0.845,shape)
+    .mul(water.oneMinus());
+  var alphaW=water.mul(puddleUni.uWet)
+    .mul(depth.mul(0.64).add(0.24));
+  var alpha=max(alphaW,halo.mul(puddleUni.uWet).mul(0.40));
   /* v0.10.43.2 platform waterSlope + range fade */
   var range=length(cameraPosition.sub(positionWorld));
   var slope=waterSlopeNode(p,puddleUni.uRain)
     .mul(smoothstep(6.0,25.0,range).mul(0.83).oneMinus());
-  var N=normalize(vec3(slope.x,1.0,slope.y));
+  var N=normalize(vec3(slope.x.mul(2.1),1.0,
+    slope.y.mul(2.1)));
   var V=normalize(cameraPosition.sub(positionWorld));
   var fres=pow(clamp(dot(N,V),0.0,1.0).oneMinus(),4.7)
     .mul(0.957).add(0.024);
   var R=reflect(V.negate(),N);
   R=normalize(vec3(R.x,max(R.y,0.02),R.z));
-  var refl=skyColorNode(R,false).mul(0.40);
-  var base=vec3(0.045,0.05,0.058);
-  var col=mix(base.mul(vec3(0.53,0.59,0.61)).mul(1.15),refl,
-    min(0.96,fres.mul(0.95).add(0.25)));
+  var refl=skyColorNode(R,false).mul(0.30);
+  var sed=fbmNode(p.mul(3.3).add(7.0));
+  var base=mix(vec3(0.052,0.054,0.056),
+    vec3(0.018,0.022,0.026),depth);
+  base=mix(base,vec3(0.058,0.048,0.036),
+    smoothstep(0.55,0.85,sed).mul(depth).mul(0.45));
+  var mixF=clamp(fres.mul(0.98).add(0.04),0.0,0.94)
+    .mul(depth.mul(0.70).add(0.30));
+  var col=mix(base.mul(vec3(0.53,0.59,0.61)).mul(1.6),refl,mixF);
   var rxz=R.xz.div(max(length(R.xz),0.00001));
   var signAmt=pow(max(dot(rxz,vec2(0.0,-1.0)),0.0),5.0);
   col=col.add(vec3(0.20,0.42,0.85).mul(signAmt)
-    .mul(skyUni.uNight.mul(0.55).add(0.05))
+    .mul(skyUni.uNight.mul(0.36).add(0.04))
     .mul(clamp(fres.mul(1.6),0.0,1.0)));
   function lampSpec(lx,ly,lz){
     var L=vec3(lx,ly,lz).sub(positionWorld);
@@ -1625,10 +1640,12 @@ var puddleMat=(function(){
     .add(lampSpec(8.8,5.1,16.0))
     .add(lampSpec(-0.3,5.1,28.6));
   col=col.add(vec3(1.0,0.85,0.62).mul(ls)
-    .mul(puddleUni.uLampI));
-  var rim=smoothstep(0.62,0.98,shape);
-  col=mix(col,base.mul(0.8),rim.mul(0.55));
-  m.colorNode=col;m.opacityNode=alpha.mul(0.94);
+    .mul(puddleUni.uLampI).mul(depth.mul(0.65).add(0.35)));
+  var men=smoothstep(0.60,0.80,shape).mul(water);
+  col=mix(col,vec3(0.010,0.012,0.014),men.mul(0.45));
+  col=mix(vec3(0.012,0.013,0.015),col,
+    clamp(alphaW.div(max(alpha,0.001)),0.0,1.0));
+  m.colorNode=col;m.opacityNode=alpha;
   return m;})();
 (function(){
   var geo=new THREE.CircleGeometry(1,26);
@@ -1641,7 +1658,10 @@ var puddleMat=(function(){
     dummy.position.set(px,0.012,pz);
     dummy.rotation.set(-Math.PI/2,0,wxHash(i)*3);
     var sc=0.65+wxHash(i*3)*1.15;
-    dummy.scale.set(sc,sc*(0.55+wxHash(i*5)*0.6),1);
+    /* v0.10.51 disc scaled up 1.08: waterline now sits
+       at shape 0.80 (halo to 1.03), registry rx/rz keep
+       the original stepping extent */
+    dummy.scale.set(sc*1.08,sc*(0.55+wxHash(i*5)*0.6)*1.08,1);
     dummy.updateMatrix();pud.setMatrixAt(i,dummy.matrix);
     window.__PUDDLES.push({x:px,z:pz,rx:sc,
       rz:sc*(0.55+wxHash(i*5)*0.6),rot:dummy.rotation.z});}
@@ -15681,7 +15701,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.50',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.51',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

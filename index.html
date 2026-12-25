@@ -1628,10 +1628,31 @@ var puddleMat=new THREE.ShaderMaterial({uniforms:puddleUni,
    '  vec3 Ns=normalize(vec3(N.x*0.30,1.0,N.z*2.6));',
    '  return pow(max(dot(Ns,H),0.0),160.0)*',
    '    14.0/(1.0+dl*dl*0.55);}',
+   /* v0.10.51 puddle realism (loop: next fakest after
+      asphalt): old puddles were uniform pale slabs --
+      alpha 0.85 everywhere, reflection mix floored at
+      0.25 regardless of angle/depth, wide soft feather,
+      so near and far puddles read as the same blue-grey
+      ellipse decal on dark wet asphalt. Now: two-scale
+      lobed shoreline with a narrow meniscus, a dark wet
+      halo stain outside the waterline, depth from the
+      shoreline (thin film at the edge lets the real
+      asphalt/markings show through, deep centre absorbs),
+      sediment patches, and reflection driven by fresnel
+      alone (steep view = dark, grazing = sky mirror) with
+      the platform slope amplified for the reflection
+      normal so rain rings visibly break the mirror.
+      Registry/stepping/splash/sound unchanged. */
    'void main(){',
    '  float shape=length(vLocal)+',
-   '    (fbm(vW.xz*2.1)-0.5)*0.62;',
-   '  float alpha=smoothstep(0.96,0.76,shape)*uWet*0.85;',
+   '    (fbm(vW.xz*1.35)-0.5)*0.46+',
+   '    (fbm(vW.xz*4.7+13.1)-0.5)*0.18;',
+   '  float water=smoothstep(0.845,0.785,shape);',
+   '  float depth=smoothstep(0.80,0.22,shape);',
+   '  float halo=smoothstep(1.03,0.845,shape)*',
+   '    (1.0-water);',
+   '  float alphaW=water*uWet*(0.24+0.64*depth);',
+   '  float alpha=max(alphaW,halo*uWet*0.40);',
    '  if(alpha<0.004)discard;',
    /* water.ts: slope fades with range,
       *(1-0.83*smoothstep(6,25,range)); N=normalize(
@@ -1639,31 +1660,43 @@ var puddleMat=new THREE.ShaderMaterial({uniforms:puddleUni,
    '  float range=length(cameraPosition-vW);',
    '  vec2 slope=waterSlope(vW.xz)*',
    '    (1.0-smoothstep(6.0,25.0,range)*0.83);',
-   '  vec3 N=normalize(vec3(slope.x,1.0,slope.y));',
+   '  vec3 N=normalize(vec3(slope.x*2.1,1.0,',
+   '    slope.y*2.1));',
    '  vec3 V=normalize(cameraPosition-vW);',
    '  float fres=0.024+pow(1.0-clamp(dot(N,V),0.0,1.0),4.7)*0.957;',
    '  vec3 R=reflect(-V,N);R.y=max(R.y,0.02);',
    '  R=normalize(R);',
-   '  vec3 refl=skyColor(R,0.0)*0.40;',
-   /* water.ts shallow film: base darkened (.53,.59,.61),
-      mix to reflection min(.96,.25+fres*.95) */
-   '  vec3 base=vec3(0.045,0.05,0.058);',
-   '  vec3 col=mix(base*vec3(0.53,0.59,0.61)*1.15,refl,',
-   '    min(0.96,0.25+fres*0.95));',
+   '  vec3 refl=skyColor(R,0.0)*0.30;',
+   /* v0.10.51: shallow film base darkened (.53,.59,.61)
+      kept from water.ts, but the reflection mix is now
+      fresnel-only (no 0.25 floor) and depth-gated */
+   '  float sed=fbm(vW.xz*3.3+7.0);',
+   '  vec3 base=mix(vec3(0.052,0.054,0.056),',
+   '    vec3(0.018,0.022,0.026),depth);',
+   '  base=mix(base,vec3(0.058,0.048,0.036),',
+   '    smoothstep(0.55,0.85,sed)*depth*0.45);',
+   '  float mixF=clamp(0.04+fres*0.98,0.0,0.94)*',
+   '    (0.30+0.70*depth);',
+   '  vec3 col=mix(base*vec3(0.53,0.59,0.61)*1.6,refl,mixF);',
    /* blue sign glow reflected from the shop side (-Z) */
    '  vec2 rxz=normalize(R.xz+vec2(1e-5));',
    '  float signAmt=pow(max(dot(rxz,vec2(0.0,-1.0)),0.0),5.0);',
    '  col+=vec3(0.20,0.42,0.85)*signAmt*',
-   '    (0.05+uNight*0.55)*clamp(fres*1.6,0.0,1.0);',
+   '    (0.04+uNight*0.36)*clamp(fres*1.6,0.0,1.0);',
    /* warm street-lamp streaks (lamp world positions) */
    '  float ls=lampSpec(vec3(-9.4,5.1,16.0),V,N)',
    '    +lampSpec(vec3(8.8,5.1,16.0),V,N)',
    '    +lampSpec(vec3(-0.3,5.1,28.6),V,N);',
-   '  col+=vec3(1.0,0.85,0.62)*ls*uLampI;',
-   /* dark wet rim where the patch feathers out */
-   '  float rim=smoothstep(0.62,0.98,shape);',
-   '  col=mix(col,base*0.8,rim*0.55);',
-   '  gl_FragColor=vec4(col,alpha*0.94);}'
+   '  col+=vec3(1.0,0.85,0.62)*ls*uLampI*',
+   '    (0.35+0.65*depth);',
+   /* v0.10.51 meniscus: dark line just inside the
+      shoreline; outside it the halo stain darkens the
+      asphalt instead of a pale feather */
+   '  float men=smoothstep(0.60,0.80,shape)*water;',
+   '  col=mix(col,vec3(0.010,0.012,0.014),men*0.45);',
+   '  col=mix(vec3(0.012,0.013,0.015),col,',
+   '    clamp(alphaW/max(alpha,0.001),0.0,1.0));',
+   '  gl_FragColor=vec4(col,alpha);}'
   ].join('\n')});
 (function(){
   var geo=new THREE.CircleGeometry(1,26);
@@ -1676,7 +1709,10 @@ var puddleMat=new THREE.ShaderMaterial({uniforms:puddleUni,
     dummy.position.set(px,0.012,pz);
     dummy.rotation.set(-Math.PI/2,0,wxHash(i)*3);
     var sc=0.65+wxHash(i*3)*1.15;
-    dummy.scale.set(sc,sc*(0.55+wxHash(i*5)*0.6),1);
+    /* v0.10.51 disc scaled up 1.08: waterline now sits
+       at shape 0.80 (halo to 1.03), registry rx/rz keep
+       the original stepping extent */
+    dummy.scale.set(sc*1.08,sc*(0.55+wxHash(i*5)*0.6)*1.08,1);
     dummy.updateMatrix();pud.setMatrixAt(i,dummy.matrix);
     window.__PUDDLES.push({x:px,z:pz,rx:sc,
       rz:sc*(0.55+wxHash(i*5)*0.6),rot:dummy.rotation.z});}
@@ -15924,7 +15960,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.50',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.51',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
