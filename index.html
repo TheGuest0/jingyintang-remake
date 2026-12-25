@@ -1334,19 +1334,35 @@ function makeSeaMaterial(){
      '  col+=uSunCol*spec*uSunI*(1.0-uCloud*0.85)*',
      '    (1.0-uRain*0.55);',
      '  col+=vec3(0.75,0.82,0.9)*ring*0.05;',
-     /* noise-broken shore foam + whitecaps */
+     /* v0.10.55 shoreline surf (realism loop): swash bands
+        travel shoreward (phase on island SDF, warped so the
+        front is not a ruler line), lace foam = two-scale fbm
+        threshold scrolled inward, foam tinted by the sky
+        reflection instead of flat white, wet darkening just
+        seaward of the front; whitecaps keep the lace. */
      '  float foamN=fbm(p*0.85+vec2(uTime*0.10,-uTime*0.07));',
-     '  float shore=smoothstep(3.4,0.10,sd+(foamN-0.5)*3.0)*',
-     '    smoothstep(0.34,0.78,foamN+',
-     '      0.24*sin(sd*1.35-uTime*1.15));',
+     '  vec2 out55=normalize(p-vec2(0.0,7.75)+vec2(0.001,0.0));',
+     '  vec2 fp55=p+out55*uTime*0.42;',
+     '  float lace55=fbm(fp55*1.65)*0.62',
+     '    +fbm(fp55*4.6+13.1)*0.38;',
+     '  float swash55=0.5+0.5*sin(sd*1.45-uTime*1.05',
+     '    +(fbm(p*0.22)-0.5)*2.6);',
+     '  float front55=smoothstep(4.8,0.15,sd);',
+     '  float band55=pow(swash55,3.0)*front55;',
+     '  float shoreFoam=smoothstep(0.42,0.78,',
+     '    lace55*0.80+band55*0.65+front55*0.35)*front55;',
+     '  float edgeFoam=smoothstep(2.0,0.05,sd)',
+     '    *smoothstep(0.26,0.64,lace55+0.28*swash55);',
      '  float streak=fbm(vec2(p.x*0.32+p.y*0.85,',
      '    p.y*0.16-p.x*0.42)+uTime*0.05);',
-     '  float caps=smoothstep(0.86,1.06,',
-     '    crest*2.2+foamN*0.34+streak*0.22)',
+     '  float caps=smoothstep(0.88,1.08,',
+     '    crest*2.2+lace55*0.30+streak*0.22)',
      '    *(0.04+uRain*0.34);',
-     '  float foam=clamp(shore*0.52+caps,0.0,0.78)*',
-     '    (1.0-uNight*0.78);',
-     '  col=mix(col,vec3(0.93,0.95,0.96),foam);',
+     '  col*=1.0-0.16*smoothstep(2.4,0.0,sd);',
+     '  float foam=clamp(shoreFoam*0.82+edgeFoam*0.78+caps,',
+     '    0.0,0.88)*(1.0-uNight*0.72);',
+     '  vec3 foamCol=mix(vec3(0.90,0.93,0.94),refl*0.85,0.38);',
+     '  col=mix(col,foamCol,foam);',
      '  col=mix(col,vec3(0.60,0.66,0.72),uSnow*0.42);',
      /* fog toward the sky colour in this view direction */
      '  vec3 vd=normalize(vW-cameraPosition);',
@@ -1444,6 +1460,51 @@ scene.add(seaMesh);
 (function(){
   var sand=new THREE.MeshStandardMaterial({color:0xc9b18c,
     roughness:1,envMapIntensity:0.3});
+  /* v0.10.55 wet-sand skirt: grain/mottle, dark wet band and
+     animated foam lace at the waterline (island-rect SDF,
+     same swash phase as the sea), wet sheen via roughness.
+     WebGL onBeforeCompile path (same as v0.10.44/49 patina). */
+  sand.customProgramCacheKey=function(){return 'sand55';};
+  sand.onBeforeCompile=function(sh){
+    sh.uniforms.uSandTime=skyUni.uTime;
+    sh.vertexShader='varying vec3 vSandW;\n'+sh.vertexShader
+      .replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vSandW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader=('uniform float uSandTime;\n'
+      +'varying vec3 vSandW;float gSandRough=0.0;\n'
+      +'float sandHash(vec2 c){return fract(sin(dot(c,'
+      +'vec2(127.1,311.7)))*43758.5453);}\n'
+      +'float sandNoise(vec2 c){vec2 i=floor(c);vec2 f=fract(c);'
+      +'f=f*f*(3.0-2.0*f);'
+      +'return mix(mix(sandHash(i),sandHash(i+vec2(1,0)),f.x),'
+      +'mix(sandHash(i+vec2(0,1)),sandHash(i+vec2(1,1)),f.x),f.y);}\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec2 sp=vSandW.xz;'
+      +'float grain=sandNoise(sp*14.0)*0.6+sandNoise(sp*3.1)*0.4;'
+      +'diffuseColor.rgb*=0.86+grain*0.28;'
+      +'float shell=smoothstep(0.93,0.99,sandNoise(sp*22.0+7.0));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.90,0.84),shell*0.5);'
+      +'vec2 sq=abs(sp-vec2(0.0,7.75))-vec2(17.0,23.25);'
+      +'float ssd=length(max(sq,vec2(0.0)))+min(max(sq.x,sq.y),0.0);'
+      +'float wet55=smoothstep(1.5,3.1,ssd'
+      +'  +(sandNoise(sp*0.8)-0.5)*0.9);'
+      +'diffuseColor.rgb*=1.0-wet55*0.34;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.36,0.32,0.26),wet55*0.30);'
+      +'vec2 sout=normalize(sp-vec2(0.0,7.75)+vec2(0.001,0.0));'
+      +'vec2 sfp=sp+sout*uSandTime*0.42;'
+      +'float slace=sandNoise(sfp*1.65)*0.62+sandNoise(sfp*4.6+13.1)*0.38;'
+      +'float sswash=0.5+0.5*sin(ssd*1.45-uSandTime*1.05'
+      +'  +(sandNoise(sp*0.22)-0.5)*2.6);'
+      +'float sfoam=smoothstep(2.05,3.30,ssd)'
+      +'  *smoothstep(0.30,0.66,slace+0.34*sswash);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.90,0.92,0.92),sfoam*0.75);'
+      +'gSandRough=-wet55*0.55+sfoam*0.30;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gSandRough,0.32,1.0);');};
   WX_GROUND.push(sand);
   sand.userData.wxBase={rough:1,env:0.3,
     color:sand.color.clone()};
@@ -16287,7 +16348,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.54',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.55',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
