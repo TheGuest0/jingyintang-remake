@@ -1414,6 +1414,8 @@ function wxStep(dt){
     window.__fac49Uni.uSnow.value=WX.snowG;} /* v0.10.49 */
   if(window.__asp50Uni){window.__asp50Uni.uWet.value=WX.wet;
     window.__asp50Uni.uSnow.value=WX.snowG;} /* v0.10.50 */
+  if(window.__prop52Uni){window.__prop52Uni.uWet.value=WX.wet;
+    window.__prop52Uni.uSnow.value=WX.snowG;} /* v0.10.52 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -3039,6 +3041,170 @@ function outdoorApplyDetail(){
         '#include <roughnessmap_fragment>\n'
         +'roughnessFactor=clamp(roughnessFactor'
         +'+(gPatShade-0.55)*0.35,0.05,1.0);');};}
+
+  /* v0.10.52 outdoor props realism (loop: next fakest
+     after v0.10.51 puddles was the Sculta street props).
+     Audit: sculta.glb materials are all flat baseColorFactor
+     with no texture; the v0.10.44 patina scales (stain
+     q*.143) are building-sized, so on a 0.7m cone or 1.8m
+     bench they read as one uniform tint -- saturated
+     orange cones, flat orange-brown bench slats, plastic
+     red bikes, uniform pale guardrail, no dust, no rust,
+     no snow settling on top faces. This round: prop-scale
+     world-space shader on s43_* materials only, decay
+     field quoted from norio/tokyo-platform patina.ts
+     (MIT, same recipe as v0.10.44/49/50, own scales):
+     wood grain + silvering, painted/plastic UV chalk fade
+     + scratch-to-primer + scuffs, galvanised spangle +
+     rust bleed (metalness drops in rust), concrete
+     aggregate speckle + moss at base, rubber dust film,
+     copper verdigris; all classes get base dirt, rain
+     streaks, wet darkening and snow on up-facing tops.
+     Emissive lenses/reflectors excluded. Cabinets and
+     furniture untouched (user exclusion); judgement /
+     chart / multiplayer / collision / layout untouched;
+     indoor ~4000K and indoor lights untouched; awning
+     and procedural v0.10.42 not restored. WebGPU copy:
+     onBeforeCompile is WebGL-only (same as v0.10.44/49/50),
+     logic synced, no TSL mirror. */
+  var prop52Uni={uWet:{value:0},uSnow:{value:0}};
+  window.__prop52Uni=prop52Uni;
+  function prop52Class(name){
+    if(!/^s43_/.test(name||''))return -1;
+    if(/lens|reflector/.test(name))return -1;
+    if(/wood/.test(name))return 0;
+    if(/concrete|curb/.test(name))return 3;
+    if(/rubber|leather|chain|dark_cavity/.test(name))return 4;
+    if(/copper|brass/.test(name))return 5;
+    if(/galv|steel|rim|spoke|cast_iron|post_grey|sign_dark|crank/.test(name))return 2;
+    return 1;}
+  function prop52Inject(mat,cls){
+    if(mat.userData.prop52!=null)return;
+    mat.userData.prop52=cls;
+    var tune=[{rough:0.78,env:0.40},{rough:null,env:0.55},
+      {rough:null,env:1.05},{rough:0.95,env:0.35},
+      {rough:0.94,env:0.30},{rough:null,env:0.85}][cls];
+    if(tune.rough!=null)mat.roughness=tune.rough;
+    else if(cls===1)mat.roughness=Math.min(0.85,mat.roughness+0.07);
+    mat.envMapIntensity=tune.env;
+    mat.customProgramCacheKey=function(){return 'prop52-'+cls;};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uPropDecay={value:__decayTex};
+      sh.uniforms.uPropWet=prop52Uni.uWet;
+      sh.uniforms.uPropSnow=prop52Uni.uSnow;
+      sh.uniforms.uPropCls={value:cls};
+      sh.vertexShader='varying vec3 vPropW;varying vec3 vPropN;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vPropW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+        +'vPropN=normal;');
+      sh.fragmentShader=('uniform sampler2D uPropDecay;\n'
+        +'uniform float uPropWet;uniform float uPropSnow;\n'
+        +'uniform float uPropCls;\n'
+        +'varying vec3 vPropW;varying vec3 vPropN;\n'
+        +'float gPropRough=0.0;float gPropMetal=0.0;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec3 nrm=normalize(vPropN);vec3 dirA=abs(nrm);'
+        +'vec2 sideQ=dirA.x>0.7?vec2(vPropW.z,-vPropW.y)'
+        +':vec2(vPropW.x,-vPropW.y);'
+        +'vec2 q=dirA.y>0.68?vPropW.xz:sideQ;'
+        +'float stain=texture2D(uPropDecay,q*0.35+0.19).r;'
+        +'float mid=texture2D(uPropDecay,q*1.7+0.43).r;'
+        +'vec3 fine=texture2D(uPropDecay,q*3.5+0.67).rgb;'
+        +'float micro=texture2D(uPropDecay,q*9.0+0.29).b;'
+        +'float runs=texture2D(uPropDecay,'
+        +'vec2(q.x*7.0+0.11,q.y*0.55)).r;'
+        +'float scratch=texture2D(uPropDecay,q*4.2+0.71).g;'
+        +'float up=smoothstep(0.55,0.92,nrm.y);'
+        +'float side=1.0-dirA.y;'
+        +'float baseDirt=smoothstep(0.38,0.02,vPropW.y);'
+        +'float shade=stain*0.5+mid*0.35+fine.r*0.25;'
+        +'diffuseColor.rgb*=0.90+0.18*shade;'
+        +'diffuseColor.rgb*=1.0-baseDirt*0.34'
+        +'*(0.45+0.55*mid);'
+        +'diffuseColor.rgb*=1.0-side*runs*0.16;'
+        +'float lum=dot(diffuseColor.rgb,'
+        +'vec3(0.30,0.59,0.11));'
+        +'if(uPropCls<0.5){'
+        /* wood: grain across the slat, silvered top */
+        +'float gc=dirA.y>0.68?vPropW.z:vPropW.y;'
+        +'float grain=0.5+0.5*sin(gc*95.0'
+        +'+(fine.r-0.5)*10.0+stain*5.0);'
+        +'diffuseColor.rgb*=0.80+0.34*grain;'
+        +'diffuseColor.rgb*=0.92+0.16*micro;'
+        +'float silver=up*(0.35+0.65*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.20,0.175,0.145),silver*0.38);'
+        +'gPropRough=(shade-0.55)*0.22+grain*0.06;'
+        +'}else if(uPropCls<1.5){'
+        /* painted / plastic: chalk fade, scuff, scratches */
+        +'float chalk=(0.16+0.22*up)*(0.4+0.6*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum)*1.12+0.035,chalk);'
+        +'float scuff=smoothstep(0.60,0.92,'
+        +'mid*0.55+fine.r*0.45);'
+        +'diffuseColor.rgb*=1.0-scuff*0.32;'
+        +'float scr=smoothstep(0.55,0.95,scratch)'
+        +'*(0.35+0.65*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.30,0.31,0.32),scr*0.45);'
+        +'gPropRough=(shade-0.55)*0.28+chalk*0.35'
+        +'-scr*0.10;'
+        +'}else if(uPropCls<2.5){'
+        /* galvanised / steel: spangle + rust bleed */
+        +'float spangle=mid*0.6+fine.r*0.4;'
+        +'diffuseColor.rgb*=0.90+0.28*spangle;'
+        +'float rust=smoothstep(0.66,0.97,'
+        +'stain*0.50+runs*0.42*side+baseDirt*0.38);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.26,0.125,0.055),rust*0.45);'
+        +'gPropMetal=-rust*0.65;'
+        +'gPropRough=(spangle-0.5)*0.26+rust*0.38;'
+        +'}else if(uPropCls<3.5){'
+        /* concrete: aggregate speckle, cracks, moss */
+        +'diffuseColor.rgb*=0.86+0.26*micro;'
+        +'float agg=smoothstep(0.72,0.95,fine.r);'
+        +'diffuseColor.rgb*=1.0-agg*0.30;'
+        +'diffuseColor.rgb*=1.0-scratch*0.42;'
+        +'float moss=baseDirt*(0.30+0.70*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.075,0.16,0.045),moss*0.38);'
+        +'gPropRough=(shade-0.55)*0.18;'
+        +'}else if(uPropCls<4.5){'
+        /* rubber / leather: dust film on top */
+        +'diffuseColor.rgb*=0.90+0.20*micro;'
+        +'float dust=up*(0.35+0.65*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.15,0.145,0.13),dust*0.34);'
+        +'gPropRough=(shade-0.55)*0.15-dust*0.08;'
+        +'}else{'
+        /* copper / brass: verdigris patches */
+        +'float verd=smoothstep(0.58,0.92,'
+        +'stain*0.6+mid*0.4);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.05,0.24,0.19),verd*0.50);'
+        +'gPropMetal=-verd*0.5;'
+        +'gPropRough=(shade-0.55)*0.25+verd*0.30;'
+        +'}'
+        /* wet darkening + snow settling on tops (all) */
+        +'diffuseColor.rgb*=1.0-0.22*uPropWet;'
+        +'float snowTop=smoothstep(0.60,0.92,nrm.y)'
+        +'*uPropSnow*(0.55+0.45*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.85,0.89,0.97),snowTop*0.90);'
+        +'gPropRough+=-0.26*uPropWet+snowTop*0.30;'
+        +'}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor'
+        +'+gPropRough,0.16,1.0);')
+        .replace('#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n'
+        +'metalnessFactor=clamp(metalnessFactor'
+        +'+gPropMetal,0.0,1.0);');};}
+
   /* v0.10.47 leaf-spray alpha texture (procedural, near-white
      so vertex colour tints): clustered small leaves on a stem,
      alphaTest cuts the diamond card into foliage silhouette. */
@@ -3329,7 +3495,9 @@ function outdoorApplyDetail(){
       var mat=b.mat.clone();
       mat.vertexColors=true;
       if(mat.name==='leaf'&&bucket!=='grass')leafInject(mat);
-      else if(bucket!=='grass')patinaInject(mat);
+      else if(bucket!=='grass'){var pc52=prop52Class(mat.name);
+        if(pc52>=0)prop52Inject(mat,pc52);
+        else patinaInject(mat);} /* v0.10.52 props */
       if(bucket==='grass'||bucket==='grasscore')
         grassInject(mat,mat.name==='grass47');
       var mesh=new THREE.Mesh(merged,mat);
@@ -15960,7 +16128,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.51',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.52',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
