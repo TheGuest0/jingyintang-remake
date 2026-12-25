@@ -1719,19 +1719,60 @@ var eaveMesh=new THREE.Mesh(instancedQuads(EAVE_N),
   eaveMat);
 eaveMesh.frustumCulled=false;eaveMesh.visible=false;
 eaveMesh.renderOrder=6;scene.add(eaveMesh);
-var snowPos=new Float32Array(SNOW_N*3);
-var snowSeed=new Float32Array(SNOW_N*3);
+/* v0.10.44.3 user: 「雪天粒子效果需變更 目前雪點會跟著
+   玩家模型移動 且為方形」-- snow was CPU Points re-centred
+   on the camera every frame (whole field translated with the
+   player) with square PointsMaterial sprites. Now: shader
+   world-space flakes, lattice-wrapped around the camera via
+   mod() so flakes stay put in the world as you move and only
+   recycle at the far box edge; round soft-edged sprite,
+   per-flake size/sway/spin phase, wind drift. 1 draw call. */
+var snowSeed=new Float32Array(SNOW_N*4);
 for(var _si=0;_si<SNOW_N;_si++){
-  snowSeed[_si*3]=(Math.random()-0.5)*44;
-  snowSeed[_si*3+1]=Math.random()*20;
-  snowSeed[_si*3+2]=(Math.random()-0.5)*44;}
+  snowSeed[_si*4]=(Math.random()-0.5)*56;
+  snowSeed[_si*4+1]=Math.random()*22;
+  snowSeed[_si*4+2]=(Math.random()-0.5)*56;
+  snowSeed[_si*4+3]=Math.random();}
 var snowGeo=new THREE.BufferGeometry();
 snowGeo.setAttribute('position',
-  new THREE.BufferAttribute(snowPos,3));
-var snowPts=new THREE.Points(snowGeo,
-  new THREE.PointsMaterial({color:0xffffff,size:0.14,
-    transparent:true,opacity:0,depthWrite:false}));
+  new THREE.BufferAttribute(new Float32Array(SNOW_N*3),3));
+snowGeo.setAttribute('aSeed',
+  new THREE.BufferAttribute(snowSeed,4));
+var snowUni={uTime:skyUni.uTime,uSnowA:{value:0},
+  uCam:{value:new THREE.Vector3()}};
+var snowPts=new THREE.Points(snowGeo,new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:snowUni,
+  vertexShader:[
+   'attribute vec4 aSeed;uniform float uTime;',
+   'uniform vec3 uCam;varying float vA;varying float vSpin;',
+   'void main(){',
+   ' float sp=0.85+aSeed.w*0.9;',
+   ' vec3 p=aSeed.xyz;',
+   ' p.y=mod(p.y-uTime*sp,22.0);',
+   ' p.x+=sin(uTime*(0.6+aSeed.w)+aSeed.w*40.0)*0.55+uTime*0.35;',
+   ' p.z+=cos(uTime*(0.5+aSeed.w*0.7)+aSeed.w*31.0)*0.45;',
+   ' vec3 box=vec3(56.0,22.0,56.0);',
+   ' p.xz=uCam.xz+mod(p.xz-uCam.xz+box.xz*0.5,box.xz)-box.xz*0.5;',
+   ' vec4 mv=modelViewMatrix*vec4(p,1.0);',
+   ' float d=max(1.0,-mv.z);',
+   ' gl_PointSize=(1.6+aSeed.w*2.6)*24.0/d;',
+   ' vA=smoothstep(28.0,17.0,d)*smoothstep(0.35,1.4,d);',
+   ' if(p.y<4.2&&p.x>-13.96&&p.x<13.44&&p.z>-14.49&&p.z<13.91)vA=0.0;',
+   ' vSpin=aSeed.w*6.283+uTime*(0.4+aSeed.w);',
+   ' gl_Position=projectionMatrix*mv;}'].join('\n'),
+  fragmentShader:[
+   'uniform float uSnowA;varying float vA;varying float vSpin;',
+   'void main(){',
+   ' vec2 q=gl_PointCoord-0.5;',
+   ' float cs=cos(vSpin),sn=sin(vSpin);',
+   ' q=mat2(cs,-sn,sn,cs)*q;',
+   ' float r=length(q)*2.0;',
+   ' float a=smoothstep(1.0,0.15,r);',
+   ' a*=0.88+0.12*cos(atan(q.y,q.x)*6.0);',
+   ' if(a*vA*uSnowA<0.004)discard;',
+   ' gl_FragColor=vec4(vec3(0.96,0.98,1.0),a*vA*uSnowA*0.92);}'].join('\n')}));
 snowPts.frustumCulled=false;snowPts.visible=false;
+snowPts.renderOrder=6;
 scene.add(snowPts);
 var _wxTime=0;
 function updateWeatherFx(dt,modelsGone){
@@ -1755,18 +1796,8 @@ function updateWeatherFx(dt,modelsGone){
         Math.sin(_wxTime*0.071)*0.05,
       0.05+Math.cos(_wxTime*0.17)*0.04);}
   if(snowPts.visible){
-    snowPts.material.opacity=WX.snow*0.9;
-    var cx2=camera.position.x,cz2=camera.position.z;
-    for(var j=0;j<SNOW_N;j++){
-      var y2=snowSeed[j*3+1]-_wxTime*1.25;
-      y2=((y2%20)+20)%20;
-      snowPos[j*3]=cx2+snowSeed[j*3]+
-        Math.sin(_wxTime*0.9+j)*0.7;
-      snowPos[j*3+1]=y2;
-      snowPos[j*3+2]=(typeof player!=='undefined'&&player.py<97)?
-        14.5+((snowSeed[j*3+2]+22)/44)*26:
-        cz2+snowSeed[j*3+2];}
-    snowGeo.attributes.position.needsUpdate=true;}}
+    snowUni.uSnowA.value=WX.snow;
+    snowUni.uCam.value.copy(camera.position);}}
 /* procedural rain + sea noise; starts only after a user
    gesture (existing audio policy), indoor muffled */
 var wxAudio=null;
@@ -2303,6 +2334,38 @@ function outdoorApplyDetail(){
     return found;}
   /* merge collector: geometry baked to world, grouped by
      material name so the whole kit is a handful of draws */
+  /* v0.10.44.3 user: 「miamia側有樹葉穿模到室內的問題」
+     west-wall trees (canopy r~2.5m at x~-15.4) poked ~0.9m
+     through the wall into the miamia side. Fix: trees/palms
+     moved out + every vegetation triangle whose centroid
+     falls inside the building envelope (walls x[-13.76,13.24]
+     z[-14.29,13.71], roof 4.0, +0.2 margin) is pruned at
+     merge time, so no leaf/bush/grass can clip indoors. */
+  function clipBuilding(geo){
+    var pos=geo.attributes.position;if(!pos)return geo;
+    var idx=geo.index?geo.index.array:null;
+    var n=idx?idx.length:pos.count,keep=[];
+    function inside(i){
+      var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      return y<4.2&&x>-13.96&&x<13.44&&z>-14.49&&z<13.91;}
+    for(var t=0;t+2<n;t+=3){
+      var a=idx?idx[t]:t,b=idx?idx[t+1]:t+1,c=idx?idx[t+2]:t+2;
+      var cx=(pos.getX(a)+pos.getX(b)+pos.getX(c))/3,
+          cy=(pos.getY(a)+pos.getY(b)+pos.getY(c))/3,
+          cz=(pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3;
+      if(!(cy<4.2&&cx>-13.96&&cx<13.44&&cz>-14.49&&cz<13.91))
+        keep.push(a,b,c);}
+    if(keep.length===n)return geo;
+    if(idx){geo.setIndex(keep);return geo;}
+    var out=new THREE.BufferGeometry();
+    Object.keys(geo.attributes).forEach(function(name){
+      var at=geo.attributes[name],arr=new at.array.constructor(
+        keep.length*at.itemSize);
+      keep.forEach(function(vi,k){
+        for(var j=0;j<at.itemSize;j++)
+          arr[k*at.itemSize+j]=at.array[vi*at.itemSize+j];});
+      out.setAttribute(name,new THREE.BufferAttribute(arr,at.itemSize));});
+    return out;}
   var buckets={core:{},hi:{},grass:{}};
   function collect(bucket,kit,name,x,y,z,ry,s){
     var src=kitObj(kit,name);if(!src)return;
@@ -2333,6 +2396,7 @@ function outdoorApplyDetail(){
             new THREE.BufferAttribute(col,3));}
         geo.applyMatrix4(new THREE.Matrix4()
           .multiplyMatrices(m,o.matrixWorld));
+        if(kit==='vegetation')geo=clipBuilding(geo);
         geo.clearGroups();
         var key=mat.name||'vc';
         (buckets[bucket][key]=buckets[bucket][key]||
@@ -2389,14 +2453,14 @@ function outdoorApplyDetail(){
         pz+(wxHash(i*5)-0.5)*2.2,wxHash(i)*6.28,
         0.55+wxHash(i*11)*1.5);}
     /* vegetation */
-    [['tree_a',-15.3,-8,0.4],['tree_b',15.4,-5,2.1],
-     ['tree_b',-15.5,5,4.0],['tree_a',15.3,9,1.2],
+    [['tree_a',-16.1,-8,0.4],['tree_b',16.0,-5,2.1],
+     ['tree_b',-16.2,5,4.0],['tree_a',16.0,9,1.2],
      ['tree_a',-15.6,29.6,2.8],['tree_b',15.6,29.6,5.1],
-     ['tree_a',-15.4,-13.5,0.9],['tree_b',15.5,-13.2,3.3]
+     ['tree_a',-16.1,-13.5,0.9],['tree_b',16.0,-13.2,3.3]
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
-    [['palm',-15.9,18,0.7],['palm',15.9,20,2.9],
-     ['palm',-15.9,25.5,4.4],['palm',15.9,12.5,1.8]
+    [['palm',-16.2,18,0.7],['palm',16.2,20,2.9],
+     ['palm',-16.2,25.5,4.4],['palm',16.2,12.5,1.8]
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
     for(var bx=-12;bx<=12;bx+=4){
@@ -4225,6 +4289,27 @@ function npcMaiUpdate(n,dt){
           since:performance.now()-age*1000,held:1,age:age*1000};
         if(!note.judged)note.judged='perfect';
       }});
+    /* v0.10.44.3 user: 「NPC遊玩機台時 手部提前預測並
+       移動至下一個音符位置」-- look ahead one lead window
+       (150-300ms by BPM) and send the free/nearest paw to
+       the next note's sensor early; IK target smoothing in
+       the pose step turns it into an eased arc, no snap.
+       Judgement/chart untouched, animation only. */
+    var __bpm=(MAI_SONGS[act.songIdx]&&MAI_SONGS[act.songIdx].bpm)||150;
+    var __lead=Math.max(0.15,Math.min(0.30,60/__bpm*0.72));
+    rp2.notes.forEach(function(note){
+      var dtN=note.t-rp2.pos;
+      if(dtN<=0||dtN>__lead||note.judged)return;
+      if(note.type==='slide')return;
+      var xy2=maiNoteXY(note);if(!xy2)return;
+      var sd2=(xy2.x<0?'L':'R');
+      if(taps[sd2]&&!taps[sd2].predict)return;
+      if(taps[sd2]&&taps[sd2].dtN<=dtN)return;
+      taps[sd2]={side:sd2,u:xy2.x/MAI_RING_R,v:xy2.y/MAI_RING_R,
+        hit:0,predict:1,dtN:dtN,held:1,age:400,
+        target:maiTargetFromNorm(o,xy2.x/MAI_RING_R,
+          xy2.y/MAI_RING_R,side),
+        since:performance.now()};});
     n.av.maiTaps=taps;
     if(rp2.pos>act.playDur){
       rp2.state='result';rp2.uiPhase='result';
@@ -5438,6 +5523,19 @@ function animateAvatar(av,phase,blend,airK,now,y){
          no lean/sway, spine+head held still, arms IK only */
       bonePose(av,'spine',0,0);bonePose(av,'head',0,0);
       av.group.updateMatrixWorld(true);
+      /* v0.10.44.3 hand-target smoothing: predicted/next-note
+         targets are approached with a critically-damped ease
+         (+slight arc lift mid-travel) instead of snapping;
+         contact taps still land because the target holds. */
+      av.maiHandSm=av.maiHandSm||{};
+      ['L','R'].forEach(function(sd){
+        var sm=av.maiHandSm[sd];
+        if(!sm){av.maiHandSm[sd]=targets[sd].clone();return;}
+        var dist=sm.distanceTo(targets[sd]);
+        var kk=1-Math.exp(-Math.min(50,rawDt)/1000*14);
+        sm.lerp(targets[sd],kk);
+        if(dist>0.02)sm.y+=Math.sin(Math.min(1,kk*2)*Math.PI)*0.012;
+        targets[sd]=sm.clone();});
       av.maiPalm={};
       ['L','R'].forEach(function(sd){
         av.maiPalm[sd]=maiPalmIK(av,sd,targets[sd],gg.normal,
@@ -14258,7 +14356,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.44.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.44.3',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
