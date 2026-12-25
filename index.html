@@ -2516,8 +2516,20 @@ VEHICLES.push(buildCar(),buildBike());
 var OUTDOOR_BASE=window.__OUTDOOR_BASE||'assets/outdoor/';
 var outdoorHiGroup=new THREE.Group();scene.add(outdoorHiGroup);
 var outdoorGrassUni={value:0};
+/* v0.10.47 user: 「樹重新設計」-- leaf-card canopy shader
+   uniforms: wind sway, dusk backlight translucency, snow
+   settle on up-facing leaves, rain-wet darkening. */
+var leafUni={uWindT:outdoorGrassUni,uSnow:{value:0},uWet:{value:0},
+  uSunDir:{value:new THREE.Vector3(0,1,0)},
+  uSunCol:{value:new THREE.Color(0,0,0)}};
 window.__outdoorTick=function(dt){
   outdoorGrassUni.value+=dt;
+  leafUni.uSnow.value=(typeof WX!=='undefined')?(WX.snowG||WX.snow||0):0;
+  leafUni.uWet.value=(typeof WX!=='undefined')?(WX.wet||0):0;
+  if(typeof sunLight!=='undefined'&&sunLight){
+    leafUni.uSunDir.value.copy(sunLight.position).normalize();
+    leafUni.uSunCol.value.copy(sunLight.color)
+      .multiplyScalar(Math.min(1.6,sunLight.intensity)*0.55);}
   if(window.__puddleStep)window.__puddleStep(dt);};
 function outdoorApplyDetail(){
   outdoorHiGroup.visible=GFX.outdoor!=='low';}
@@ -2600,6 +2612,7 @@ function outdoorApplyDetail(){
           var idx=geo.index.array.slice(g.start,g.start+g.count);
           geo.setIndex(new THREE.BufferAttribute(idx,1));}
         ['uv','uv1','tangent'].forEach(function(a){
+          if(a==='uv'&&mat.name==='leaf')return; /* v0.10.47 leaf spray alpha */
           if(geo.attributes[a])geo.deleteAttribute(a);});
         if(!geo.attributes.color){
           var n=geo.attributes.position.count;
@@ -2713,6 +2726,68 @@ function outdoorApplyDetail(){
         '#include <roughnessmap_fragment>\n'
         +'roughnessFactor=clamp(roughnessFactor'
         +'+(gPatShade-0.55)*0.35,0.05,1.0);');};}
+  /* v0.10.47 leaf-spray alpha texture (procedural, near-white
+     so vertex colour tints): clustered small leaves on a stem,
+     alphaTest cuts the diamond card into foliage silhouette. */
+  var __leafTex=(function(){
+    var n=256,cv=document.createElement('canvas');cv.width=cv.height=n;
+    var ctx=cv.getContext('2d');ctx.clearRect(0,0,n,n);
+    var seed=47047;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    ctx.strokeStyle='rgba(210,225,190,1)';ctx.lineWidth=5;
+    ctx.beginPath();ctx.moveTo(n/2,n);ctx.quadraticCurveTo(n/2+8,n/2,n/2,6);
+    ctx.stroke();
+    for(var i=0;i<150;i++){
+      var t=rng(),cx=n/2+(rng()-0.5)*n*0.86*(0.35+0.65*Math.sin(t*Math.PI)),
+          cy=n-t*n*0.94+(rng()-0.5)*16,
+          L=17+rng()*30,W=L*(0.34+rng()*0.2),a=rng()*Math.PI*2,
+          g=205+Math.floor(rng()*50);
+      ctx.save();ctx.translate(cx,cy);ctx.rotate(a);
+      ctx.fillStyle='rgba('+(g-28)+','+g+','+(g-62)+',1)';
+      ctx.beginPath();ctx.moveTo(0,-L/2);
+      ctx.quadraticCurveTo(W,L*0.1,0,L/2);
+      ctx.quadraticCurveTo(-W,L*0.1,0,-L/2);ctx.fill();ctx.restore();}
+    var tex=new THREE.CanvasTexture(cv);
+    tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+    return tex;})();
+  function leafInject(mat){
+    mat.map=__leafTex;mat.alphaTest=0.42;mat.side=THREE.DoubleSide;
+    mat.roughness=0.92;mat.envMapIntensity=0.35;
+    mat.customProgramCacheKey=function(){return 'leaf47';};
+    mat.onBeforeCompile=function(sh){
+      Object.keys(leafUni).forEach(function(k){
+        sh.uniforms[k]=leafUni[k];});
+      sh.vertexShader=('uniform float uWindT;varying vec3 vLeafW;'
+        +'varying vec3 vLeafN;\n')+sh.vertexShader
+        .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'float leafH=smoothstep(0.4,4.2,position.y);'
+        +'float sway=sin(uWindT*1.55+position.x*0.34+position.z*0.27)'
+        +'*0.035*leafH'
+        +'+sin(uWindT*3.7+position.x*2.1+position.y*1.7+position.z*1.9)'
+        +'*0.008*leafH;'
+        +'transformed.x+=sway;transformed.z+=sway*0.62;'
+        +'vLeafW=position;vLeafN=normal;');
+      sh.fragmentShader=('uniform float uSnow;uniform float uWet;'
+        +'uniform vec3 uSunDir;uniform vec3 uSunCol;'
+        +'varying vec3 vLeafW;varying vec3 vLeafN;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'diffuseColor.rgb*=1.0-0.26*uWet;'
+        +'float snowTop=smoothstep(0.45,0.9,normalize(vLeafN).y)'
+        +'*uSnow;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.95,1.0),snowTop*0.85);')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor-0.38*uWet,0.35,1.0);')
+        .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n'
+        +'{vec3 vDir=normalize(vLeafW-cameraPosition);'
+        +'float back=pow(max(dot(vDir,uSunDir),0.0),5.0);'
+        +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
+        +'*back*1.35*(1.0-uSnow*0.7);}');};}
   function flush(bucket,parent,cast){
     Object.keys(buckets[bucket]).forEach(function(key){
       var b=buckets[bucket][key];
@@ -2721,7 +2796,7 @@ function outdoorApplyDetail(){
       if(!merged)return;
       var mat=b.mat.clone();
       mat.vertexColors=true;
-      if(mat.name==='leaf')mat.side=THREE.DoubleSide;
+      if(mat.name==='leaf'&&bucket!=='grass')leafInject(mat);
       else if(bucket!=='grass')patinaInject(mat);
       if(bucket==='grass'){
         mat.side=THREE.DoubleSide;
@@ -2734,6 +2809,10 @@ function outdoorApplyDetail(){
             'position.z*0.63)*0.045*max(position.y,0.0);\n'+
             'transformed.x+=sway;transformed.z+=sway*0.6;');};}
       var mesh=new THREE.Mesh(merged,mat);
+      if(mat.name==='leaf'&&bucket!=='grass')
+        mesh.customDepthMaterial=new THREE.MeshDepthMaterial({
+          depthPacking:THREE.RGBADepthPacking,map:__leafTex,
+          alphaTest:0.42});
       mesh.castShadow=!!cast;mesh.receiveShadow=true;
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
       parent.add(mesh);});}
@@ -2814,12 +2893,16 @@ function outdoorApplyDetail(){
         pz+(wxHash(i*5)-0.5)*2.2,wxHash(i)*6.28,
         0.55+wxHash(i*11)*1.5);}
     /* vegetation */
-    [['tree_a',-16.1,-8,0.4],['tree_b',16.0,-5,2.1],
-     ['tree_b',-16.2,5,4.0],['tree_a',16.0,9,1.2],
-     ['tree_a',-16.3,32.3,2.8],['tree_b',16.3,32.3,5.1], /* v0.10.45.1 off the road verge */
-     ['tree_a',-16.1,-13.5,0.9],['tree_b',16.0,-13.2,3.3]
+    /* v0.10.47 tree redesign: broadleaf tree_a / conical
+       evergreen tree_b / umbrella pine tree_c mixed at the same
+       spots (building/paving avoidance + clipBuilding kept),
+       scaled to the old canopy heights. */
+    [['tree_a',-16.1,-8,0.4,0.90],['tree_b',16.0,-5,2.1,0.92],
+     ['tree_c',-16.2,5,4.0,0.84],['tree_a',16.0,9,1.2,0.86],
+     ['tree_c',-16.3,32.3,2.8,0.92],['tree_a',16.3,32.3,5.1,0.94],
+     ['tree_b',-16.1,-13.5,0.9,0.88],['tree_c',16.0,-13.2,3.3,0.82]
     ].forEach(function(p){
-      collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
+      collect('core','vegetation',p[0],p[1],0,p[2],p[3],p[4]);});
     [['palm',-17.6,18,0.7],['palm',17.6,20,2.9],
      ['palm',-17.6,25.5,4.4],['palm',17.6,12.5,1.8] /* v0.10.45.1 trunks out of the asphalt */
     ].forEach(function(p){
@@ -15088,7 +15171,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.46.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.47',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

@@ -2270,7 +2270,7 @@ function buildCar(){
     steerWheel:null,steerRest:null,
     seats:{driver:{lat:0.38,fwd:0.15,y:0.30},passenger:{lat:-0.38,fwd:0.15,y:0.30}},
     driverId:null,passengerId:null,lastSync:0};
-  loadVehicleModel(v,'../assets/hatchback-car.glb',function(inner){
+  loadVehicleModel(v,'assets/hatchback-car.glb',function(inner){
     ['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].forEach(function(name){
       var w=inner.getObjectByName(name);if(!w)return;
       var p=wheelPivot(g,w);v.wheels.push(p);
@@ -2289,7 +2289,7 @@ function buildBike(){
     frontG:null,
     seats:{driver:{lat:0,fwd:-0.15,y:0.40},passenger:{lat:0,fwd:-0.58,y:0.46}},
     driverId:null,passengerId:null,lastSync:0};
-  loadVehicleModel(v,'../assets/retro-scooter.glb',function(inner){
+  loadVehicleModel(v,'assets/retro-scooter.glb',function(inner){
     var asm=inner.getObjectByName('handlebar_assembly');
     var wf=inner.getObjectByName('wheel_front');
     var wr=inner.getObjectByName('wheel_rear');
@@ -2316,7 +2316,7 @@ VEHICLES.push(buildCar(),buildBike());
    No collision added: walls/glass colliders unchanged. */
 (function loadStorefront(){
   idleLoad(function(){
-  fetchGlb('../assets/storefront.glb').then(function(gltf){
+  fetchGlb('assets/storefront.glb').then(function(gltf){
     var inner=gltf.scene;
     inner.scale.set(1.02,1,1.01);
     inner.position.set(-0.16,0,-0.14);
@@ -2388,11 +2388,23 @@ VEHICLES.push(buildCar(),buildBike());
    (freesound 106395, nine slots, speed-scaled), wet
    footprints that dry out, vehicle spray. Local visuals
    only; judgement/multiplayer untouched. */
-var OUTDOOR_BASE=window.__OUTDOOR_BASE||'../assets/outdoor/';
+var OUTDOOR_BASE=window.__OUTDOOR_BASE||'assets/outdoor/';
 var outdoorHiGroup=new THREE.Group();scene.add(outdoorHiGroup);
 var outdoorGrassUni={value:0};
+/* v0.10.47 user: 「樹重新設計」-- leaf-card canopy shader
+   uniforms: wind sway, dusk backlight translucency, snow
+   settle on up-facing leaves, rain-wet darkening. */
+var leafUni={uWindT:outdoorGrassUni,uSnow:{value:0},uWet:{value:0},
+  uSunDir:{value:new THREE.Vector3(0,1,0)},
+  uSunCol:{value:new THREE.Color(0,0,0)}};
 window.__outdoorTick=function(dt){
   outdoorGrassUni.value+=dt;
+  leafUni.uSnow.value=(typeof WX!=='undefined')?(WX.snowG||WX.snow||0):0;
+  leafUni.uWet.value=(typeof WX!=='undefined')?(WX.wet||0):0;
+  if(typeof sunLight!=='undefined'&&sunLight){
+    leafUni.uSunDir.value.copy(sunLight.position).normalize();
+    leafUni.uSunCol.value.copy(sunLight.color)
+      .multiplyScalar(Math.min(1.6,sunLight.intensity)*0.55);}
   if(window.__puddleStep)window.__puddleStep(dt);};
 function outdoorApplyDetail(){
   outdoorHiGroup.visible=GFX.outdoor!=='low';}
@@ -2475,6 +2487,7 @@ function outdoorApplyDetail(){
           var idx=geo.index.array.slice(g.start,g.start+g.count);
           geo.setIndex(new THREE.BufferAttribute(idx,1));}
         ['uv','uv1','tangent'].forEach(function(a){
+          if(a==='uv'&&mat.name==='leaf')return; /* v0.10.47 leaf spray alpha */
           if(geo.attributes[a])geo.deleteAttribute(a);});
         if(!geo.attributes.color){
           var n=geo.attributes.position.count;
@@ -2488,6 +2501,68 @@ function outdoorApplyDetail(){
         var key=mat.name||'vc';
         (buckets[bucket][key]=buckets[bucket][key]||
           {mat:mat,geos:[]}).geos.push(geo);});});}
+  /* v0.10.47 leaf-spray alpha texture (procedural, near-white
+     so vertex colour tints): clustered small leaves on a stem,
+     alphaTest cuts the diamond card into foliage silhouette. */
+  var __leafTex=(function(){
+    var n=256,cv=document.createElement('canvas');cv.width=cv.height=n;
+    var ctx=cv.getContext('2d');ctx.clearRect(0,0,n,n);
+    var seed=47047;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    ctx.strokeStyle='rgba(210,225,190,1)';ctx.lineWidth=5;
+    ctx.beginPath();ctx.moveTo(n/2,n);ctx.quadraticCurveTo(n/2+8,n/2,n/2,6);
+    ctx.stroke();
+    for(var i=0;i<150;i++){
+      var t=rng(),cx=n/2+(rng()-0.5)*n*0.86*(0.35+0.65*Math.sin(t*Math.PI)),
+          cy=n-t*n*0.94+(rng()-0.5)*16,
+          L=17+rng()*30,W=L*(0.34+rng()*0.2),a=rng()*Math.PI*2,
+          g=205+Math.floor(rng()*50);
+      ctx.save();ctx.translate(cx,cy);ctx.rotate(a);
+      ctx.fillStyle='rgba('+(g-28)+','+g+','+(g-62)+',1)';
+      ctx.beginPath();ctx.moveTo(0,-L/2);
+      ctx.quadraticCurveTo(W,L*0.1,0,L/2);
+      ctx.quadraticCurveTo(-W,L*0.1,0,-L/2);ctx.fill();ctx.restore();}
+    var tex=new THREE.CanvasTexture(cv);
+    tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+    return tex;})();
+  function leafInject(mat){
+    mat.map=__leafTex;mat.alphaTest=0.42;mat.side=THREE.DoubleSide;
+    mat.roughness=0.92;mat.envMapIntensity=0.35;
+    mat.customProgramCacheKey=function(){return 'leaf47';};
+    mat.onBeforeCompile=function(sh){
+      Object.keys(leafUni).forEach(function(k){
+        sh.uniforms[k]=leafUni[k];});
+      sh.vertexShader=('uniform float uWindT;varying vec3 vLeafW;'
+        +'varying vec3 vLeafN;\n')+sh.vertexShader
+        .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'float leafH=smoothstep(0.4,4.2,position.y);'
+        +'float sway=sin(uWindT*1.55+position.x*0.34+position.z*0.27)'
+        +'*0.035*leafH'
+        +'+sin(uWindT*3.7+position.x*2.1+position.y*1.7+position.z*1.9)'
+        +'*0.008*leafH;'
+        +'transformed.x+=sway;transformed.z+=sway*0.62;'
+        +'vLeafW=position;vLeafN=normal;');
+      sh.fragmentShader=('uniform float uSnow;uniform float uWet;'
+        +'uniform vec3 uSunDir;uniform vec3 uSunCol;'
+        +'varying vec3 vLeafW;varying vec3 vLeafN;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'diffuseColor.rgb*=1.0-0.26*uWet;'
+        +'float snowTop=smoothstep(0.45,0.9,normalize(vLeafN).y)'
+        +'*uSnow;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.95,1.0),snowTop*0.85);')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor-0.38*uWet,0.35,1.0);')
+        .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n'
+        +'{vec3 vDir=normalize(vLeafW-cameraPosition);'
+        +'float back=pow(max(dot(vDir,uSunDir),0.0),5.0);'
+        +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
+        +'*back*1.35*(1.0-uSnow*0.7);}');};}
   function flush(bucket,parent,cast){
     Object.keys(buckets[bucket]).forEach(function(key){
       var b=buckets[bucket][key];
@@ -2496,7 +2571,7 @@ function outdoorApplyDetail(){
       if(!merged)return;
       var mat=b.mat.clone();
       mat.vertexColors=true;
-      if(mat.name==='leaf')mat.side=THREE.DoubleSide;
+      if(mat.name==='leaf'&&bucket!=='grass')leafInject(mat);
       if(bucket==='grass'){
         mat.side=THREE.DoubleSide;
         mat.onBeforeCompile=function(sh){
@@ -2508,6 +2583,10 @@ function outdoorApplyDetail(){
             'position.z*0.63)*0.045*max(position.y,0.0);\n'+
             'transformed.x+=sway;transformed.z+=sway*0.6;');};}
       var mesh=new THREE.Mesh(merged,mat);
+      if(mat.name==='leaf'&&bucket!=='grass')
+        mesh.customDepthMaterial=new THREE.MeshDepthMaterial({
+          depthPacking:THREE.RGBADepthPacking,map:__leafTex,
+          alphaTest:0.42});
       mesh.castShadow=!!cast;mesh.receiveShadow=true;
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
       parent.add(mesh);});}
@@ -2588,12 +2667,16 @@ function outdoorApplyDetail(){
         pz+(wxHash(i*5)-0.5)*2.2,wxHash(i)*6.28,
         0.55+wxHash(i*11)*1.5);}
     /* vegetation */
-    [['tree_a',-16.1,-8,0.4],['tree_b',16.0,-5,2.1],
-     ['tree_b',-16.2,5,4.0],['tree_a',16.0,9,1.2],
-     ['tree_a',-16.3,32.3,2.8],['tree_b',16.3,32.3,5.1], /* v0.10.45.1 off the road verge */
-     ['tree_a',-16.1,-13.5,0.9],['tree_b',16.0,-13.2,3.3]
+    /* v0.10.47 tree redesign: broadleaf tree_a / conical
+       evergreen tree_b / umbrella pine tree_c mixed at the same
+       spots (building/paving avoidance + clipBuilding kept),
+       scaled to the old canopy heights. */
+    [['tree_a',-16.1,-8,0.4,0.90],['tree_b',16.0,-5,2.1,0.92],
+     ['tree_c',-16.2,5,4.0,0.84],['tree_a',16.0,9,1.2,0.86],
+     ['tree_c',-16.3,32.3,2.8,0.92],['tree_a',16.3,32.3,5.1,0.94],
+     ['tree_b',-16.1,-13.5,0.9,0.88],['tree_c',16.0,-13.2,3.3,0.82]
     ].forEach(function(p){
-      collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
+      collect('core','vegetation',p[0],p[1],0,p[2],p[3],p[4]);});
     [['palm',-17.6,18,0.7],['palm',17.6,20,2.9],
      ['palm',-17.6,25.5,4.4],['palm',17.6,12.5,1.8] /* v0.10.45.1 trunks out of the asphalt */
     ].forEach(function(p){
@@ -3213,7 +3296,7 @@ var beamMat=null,beamMeshes=[];
     p.rotation.set(-Math.PI/2+0.46,0,0.10*(i-1));
     p.renderOrder=6;scene.add(p);beamMeshes.push(p);});
 })();
-fetchGlb('../assets/interior-door.glb').then(function(gltf){
+fetchGlb('assets/interior-door.glb').then(function(gltf){
   wcDoors.forEach(function(w){
     var inst=gltf.scene.clone(true);
     inst.traverse(function(m){
@@ -3240,39 +3323,39 @@ fetchGlb('../assets/interior-door.glb').then(function(gltf){
    shows a clear error and is never replaced by a fake. */
 var MODELS={
   'maimai-glb':{name:'miamia XD',w:6.3,d:2.2,h:1.95,css:'#ff5fa8',
-    file:'../assets/maimai.glb',targetH:1.95,
+    file:'assets/maimai.glb',targetH:1.95,
     fixMatrix:[0,0,1,0, 1,0,0,0, 0,1,0,0, 0,0,0,1],template:null},
   'chunithm-glb':{name:'chunisum',w:3,d:3.6,h:2.22,css:'#9a6bff',
-    file:'../assets/chunithm.glb',targetH:2.05,yawFix:-90,template:null},
+    file:'assets/chunithm.glb',targetH:2.05,yawFix:-90,template:null},
   'taiko-glb':{name:'大鼓の達入',w:5.9,d:3.6,h:2.31,css:'#e23b2e',
-    file:'../assets/taiko.glb',targetH:1.95,yawFix:-90,template:null},
+    file:'assets/taiko.glb',targetH:1.95,yawFix:-90,template:null},
   'acrylic-partition-glb':{name:'透明隔音板',w:4.0,d:2.1,h:1.90,css:'#bfe0ea',
-    file:'../assets/acrylic-partition.glb',targetH:1.90,template:null},
+    file:'assets/acrylic-partition.glb',targetH:1.90,template:null},
   'ddr-glb':{konami:1,name:'dance dance evolution',w:6,d:6,h:2.05,css:'#ffd23e',
-    file:'../assets/ddr.glb',targetH:2.2,template:null,pad:{bodyLy:0.10,h:0.30}},
+    file:'assets/ddr.glb',targetH:2.2,template:null,pad:{bodyLy:0.10,h:0.30}},
   'dancewalk-stepdoom-glb':{konami:1,name:'dancewalk stepdoom',w:4.19,d:6.69,h:2.05,
-    css:'#ff4fd8',file:'../assets/dancewalk-stepdoom.glb',targetH:2.05,template:null,pad:{bodyLy:0.0,h:0.27}},
+    css:'#ff4fd8',file:'assets/dancewalk-stepdoom.glb',targetH:2.05,template:null,pad:{bodyLy:0.0,h:0.27}},
   'motadora-guitar-glb':{konami:1,name:'MOTADORA 吉他版',w:6.8,d:3.8,h:2.26,
-    css:'#ff7a3c',file:'../assets/motadora-guitar.glb',targetH:2.26,template:null},
+    css:'#ff7a3c',file:'assets/motadora-guitar.glb',targetH:2.26,template:null},
   'motadora-drum-glb':{konami:1,name:'MOTADORA 鼓機版',w:6.85,d:4.81,h:2.26,
-    css:'#2e9be6',file:'../assets/motadora-drum.glb',targetH:2.26,template:null},
+    css:'#2e9be6',file:'assets/motadora-drum.glb',targetH:2.26,template:null},
   'sdvx-glb':{konami:1,name:'Skibidi Voltex',w:4,d:3,h:1.95,css:'#e23b4e',
-    file:'../assets/sdvx.glb',targetH:1.95,template:null},
+    file:'assets/sdvx.glb',targetH:1.95,template:null},
   'chubeat-glb':{konami:1,name:'chubeat',w:3.42,d:3.44,h:2.15,css:'#7fd4ff',
-    file:'../assets/chubeat.glb',targetH:2.15,template:null},
+    file:'assets/chubeat.glb',targetH:2.15,template:null},
   'dodu-music-glb':{konami:1,name:"dod'u music",w:3.82,d:3.40,h:2.05,css:'#ff5f7a',
-    file:'../assets/dodu-music.glb',targetH:2.05,template:null},
+    file:'assets/dodu-music.glb',targetH:2.05,template:null},
   /* v18 furniture (uncompressed GLB): workstation/stool/table/vanity */
   'pc-workstation-glb':{name:'電腦工作站',w:3,d:2.5,h:1.615,css:'#37c8e8',
-    file:'../assets/pc-workstation.glb',targetH:1.615,template:null},
+    file:'assets/pc-workstation.glb',targetH:1.615,template:null},
   'plastic-stool-glb':{name:'塑膠椅凳',w:1.5,d:1.5,h:0.464,css:'#8a8f98',
-    file:'../assets/plastic-stool.glb',targetH:0.464,template:null},
+    file:'assets/plastic-stool.glb',targetH:0.464,template:null},
   'folding-table-glb':{name:'折疊桌',w:6.6,d:2.8,h:0.741,css:'#d8d3c8',
-    file:'../assets/folding-table.glb',targetH:0.741,template:null},
+    file:'assets/folding-table.glb',targetH:0.741,template:null},
   'bathroom-vanity-glb':{name:'浴室洗手台',w:3.3,d:1.9,h:1.95,css:'#bfe0ea',
-    file:'../assets/bathroom-vanity.glb',targetH:1.95,template:null},
+    file:'assets/bathroom-vanity.glb',targetH:1.95,template:null},
   'reception-counter-glb':{name:'實木櫃台',w:8.2,d:5.1,h:1.12,css:'#a9743f',
-    file:'../assets/reception-counter.glb',targetH:1.12,template:null}
+    file:'assets/reception-counter.glb',targetH:1.12,template:null}
 };
 function mMat(c,rough,emis,emisI){
   return new THREE.MeshStandardMaterial({color:c,
@@ -3914,7 +3997,7 @@ function attachHero(av){
   av.curClip=null;
 }
 function loadHero(){
-  fetchGlb('../assets/cat-v2.glb').then(function(gltf){
+  fetchGlb('assets/cat-v2.glb').then(function(gltf){
     heroTemplate=gltf.scene;
     heroClips=gltf.animations||[];
     heroAvatars.forEach(attachHero);
@@ -4713,7 +4796,7 @@ scene.add(catClerk.group);
   catClerk.bubble=yb;catClerk.interactUntil=0;catClerk.line='';
 })();
 function loadCatClerk(){
-  fetchGlb('../assets/cat-clerk-v2.glb').then(function(gltf){
+  fetchGlb('assets/cat-clerk-v2.glb').then(function(gltf){
     catClerk.model=gltf.scene;
     catClerk.model.traverse(function(m){
       if(m.isMesh){m.castShadow=false;m.receiveShadow=false;
@@ -7793,7 +7876,7 @@ function coinSound(full,o){
    Volume/distance behaviour unchanged from existing coinSound
    (fixed level, no distance attenuation). */
 var maiCoinAudio=null,maiCoinPlays=0;
-try{maiCoinAudio=new Audio('../assets/miamiainsert.mp3');
+try{maiCoinAudio=new Audio('assets/miamiainsert.mp3');
   maiCoinAudio.preload='auto';maiCoinAudio.load();}catch(e){}
 /* v0.10.22 user: miamia的音效歌曲要遠離一段距離聽不到 /
    2公尺內接近全音量 -- every miamia sound (song, coin,
@@ -7842,7 +7925,7 @@ function coinFlyAnim(){
 var MAI_BANK_MAX=9;
 function maiBank(o){return o.bank||0;}
 var maiCreditsAudio=null,maiCreditsPlays=0;
-try{maiCreditsAudio=new Audio('../assets/miamiacredits.mp3');
+try{maiCreditsAudio=new Audio('assets/miamiacredits.mp3');
   maiCreditsAudio.preload='auto';maiCreditsAudio.load();}catch(e){}
 function maiCreditsSound(o){
   /* v0.10.21 user: 這是每投滿一道的音效 -- plays INSTEAD of the coin sample when a credit is banked (file already has
@@ -8198,10 +8281,10 @@ function maiBootVideo(webm,mp4,loop){
 function maiBootEnsure(){
   if(maiBoot.sub)return maiBoot;
   maiCatImg(); /* preload white cat for transitions */
-  [['sub','../assets/miamia-xd-boot-sub.webm',
-    '../assets/miamia-xd-boot-sub.mp4'],
-   ['round','../assets/miamia-xd-boot-round.webm',
-    '../assets/miamia-xd-boot-round.mp4']].forEach(function(cfg){
+  [['sub','assets/miamia-xd-boot-sub.webm',
+    'assets/miamia-xd-boot-sub.mp4'],
+   ['round','assets/miamia-xd-boot-round.webm',
+    'assets/miamia-xd-boot-round.mp4']].forEach(function(cfg){
     var v=maiBootVideo(cfg[1],cfg[2],true);
     var tex=new THREE.VideoTexture(v);
     if(cfg[0]==='sub'){/* v0.10.23: crop sides to the
@@ -8210,7 +8293,7 @@ function maiBootEnsure(){
     tex.colorSpace=THREE.SRGBColorSpace;
     tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;
     maiBoot[cfg[0]]={video:v,tex:tex};});
-  var tv=maiBootVideo('../assets/miamia-xd-round-transition.webm',
+  var tv=maiBootVideo('assets/miamia-xd-round-transition.webm',
     null,false);
   maiBoot.trans={video:tv,alphaOK:null,active:false,midDone:true,
     midFn:null,t0:0,label:null};
@@ -8770,7 +8853,7 @@ function maiSubDraw(o){
    track/difficulty for the user to approve.
    Tap notes radiate from the disc centre to the 8-direction
    judgement ring; Touch notes are tapped inside the disc. */
-var MAI_SONG={title:'CRIMSON OVERDRIVE（測試譜面）',bpm:200,bars:31,offset:0.25,audio:'../assets/crimson-overdrive.mp3'};
+var MAI_SONG={title:'CRIMSON OVERDRIVE（測試譜面）',bpm:200,bars:31,offset:0.25,audio:'assets/crimson-overdrive.mp3'};
 MAI_SONG.beat=60/MAI_SONG.bpm;
 MAI_SONG.duration=MAI_SONG.offset+MAI_SONG.bars*4*MAI_SONG.beat;
 /* v0.10.14 maimai DX judgement spec (ms): five grades
@@ -8907,7 +8990,7 @@ function maiLaneAng(dir){return (67.5-dir*45)*Math.PI/180;}
 var maiOutlineImg=new Image(),maiOutlineReady=false;
 maiOutlineImg.onload=function(){maiOutlineReady=true;
   if(maiSong)maiSongDraw();};
-maiOutlineImg.src='../assets/outline.png';
+maiOutlineImg.src='assets/outline.png';
 /* ============================================================
    miamia XD engine REBUILT (v0.10.7, user decision 2026-12-22
    "把現有的打掉重做 判定環不動" + "連譜面/歌曲一起重做"):
@@ -10255,7 +10338,7 @@ var MAI_SKINS={},MAI_SKIN_READY=0,MAI_SKIN_TOTAL=0;
   names.forEach(function(n){
     var im=new Image();
     im.onload=function(){MAI_SKIN_READY++;};
-    im.src='../assets/skins/'+n+'.png';
+    im.src='assets/skins/'+n+'.png';
     MAI_SKINS[n.split('/')[1]]=im;});
 })();
 /* ---- NoteRenderer ---- */
@@ -12941,18 +13024,18 @@ document.addEventListener('dblclick',function(e){
 var MAI_SONGS=[
   {id:'crimson-test',title:'CRIMSON OVERDRIVE（測試譜面）',
    artist:'原創程序曲',bpm:200,offset:0.25,
-   audio:'../assets/crimson-overdrive.mp3',duration:37.45,
+   audio:'assets/crimson-overdrive.mp3',duration:37.45,
    len:'約 0:37',notes:81,cover:null,diffs:null},
   {id:'space-harrier',title:MAI_HARRIER.title,
    artist:MAI_HARRIER.artist,bpm:MAI_HARRIER.bpm,
-   offset:MAI_HARRIER.offset,audio:'../assets/space-harrier.mp3',
-   duration:115.5,len:'1:55',cover:'../assets/space-harrier-bg.png',
+   offset:MAI_HARRIER.offset,audio:'assets/space-harrier.mp3',
+   duration:115.5,len:'1:55',cover:'assets/space-harrier-bg.png',
    demoSeek:MAI_HARRIER.demoSeek,demoLen:MAI_HARRIER.demoLen,
    diffs:MAI_HARRIER.diffs},
   {id:'demons-shot',title:MAI_DEMON.title,
    artist:MAI_DEMON.artist,bpm:MAI_DEMON.bpm,
-   offset:MAI_DEMON.offset,audio:'../assets/demons-shot.mp3',
-   duration:125.6,len:'2:06',cover:'../assets/demons-shot-bg.jpg',
+   offset:MAI_DEMON.offset,audio:'assets/demons-shot.mp3',
+   duration:125.6,len:'2:06',cover:'assets/demons-shot-bg.jpg',
    demoSeek:MAI_DEMON.demoSeek,demoLen:MAI_DEMON.demoLen,
    diffs:MAI_DEMON.diffs}];
 function maiSongNotes(song,diffIdx){
@@ -14845,7 +14928,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.46.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.47',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
