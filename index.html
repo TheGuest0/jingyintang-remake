@@ -389,6 +389,9 @@
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
     <div class="gfxRow"><label for="gfxIndoorCull">室內省電渲染</label>
     <input type="checkbox" id="gfxIndoorCull"></div>
+    <div class="gfxRow"><label for="gfxFootsteps">腳步聲</label>
+    <input type="checkbox" id="gfxFootsteps">
+    <input type="range" id="gfxFootVol" min="0" max="1" step="0.05" aria-label="腳步聲音量"></div>
     <div class="gfxRow"><label for="gfxWeather">天氣</label>
     <select id="gfxWeather"><option value="auto">自動</option><option value="clear">晴</option><option value="cloudy">陰</option><option value="rain">雨</option><option value="snow">雪</option></select></div>
   </div>
@@ -596,7 +599,12 @@ var GFX={
   res:QS.get('res')||gfxSaved.res||'auto',
   outdoor:QS.get('outdoor')||gfxSaved.outdoor||
     (IS_TOUCH?'low':'high'), /* v0.10.42 Blender kit detail */
-  indoorcull:gfxOpt('indoorcull',true)}; /* v0.10.44.2 */
+  indoorcull:gfxOpt('indoorcull',true), /* v0.10.44.2 */
+  footsteps:gfxOpt('footsteps',true), /* v0.10.48 */
+  footvol:(function(){var q=parseFloat(QS.get('footvol'));
+    if(!isNaN(q))return Math.max(0,Math.min(1,q));
+    return typeof gfxSaved.footvol==='number'?
+      gfxSaved.footvol:0.8;})()};
 /* v0.10.38 adaptive resolution default ON (was ?adaptive=1
    opt-in); ?adaptive=0 or res=high turns it off, res=eco
    starts lower. Touch DPR cap 1.5 (was 2). */
@@ -1991,6 +1999,9 @@ function wxAudioInit(){
       src.start();
       return {f:f,g:g};}
     wxAudio={ctx:ctx,rain:chain(1600),sea:chain(420)};
+    window.wxAudio=wxAudio; /* v0.10.48: main script is an IIFE,
+       puddle/footstep code checks window.wxAudio -- without
+       this the CC0 puddle step sound never played */
   }catch(e){wxAudio=null;}}
 window.addEventListener('pointerdown',wxAudioInit);
 window.addEventListener('keydown',wxAudioInit);
@@ -2289,6 +2300,9 @@ function updateDayNight(dt){
 applyDayNight();
 
 var VEHICLES=[];
+/* v0.10.48 vehicle GLBs redesigned in remake; Space loads
+   them from remake raw like outdoor kits (__VEHICLE_BASE) */
+var VEHICLE_BASE=window.__VEHICLE_BASE||'assets/';
 /* Vehicles (v0.9): Blender GLB models, uncompressed.
    Car = hatchback-car.glb (4.36 long x 1.81 wide body x 1.46 high,
    steering wheel local (-0.38,0.99,0.65), front seats x=+-0.38 z=0,
@@ -2395,7 +2409,7 @@ function buildCar(){
     steerWheel:null,steerRest:null,
     seats:{driver:{lat:0.38,fwd:0.15,y:0.30},passenger:{lat:-0.38,fwd:0.15,y:0.30}},
     driverId:null,passengerId:null,lastSync:0};
-  loadVehicleModel(v,'assets/hatchback-car.glb',function(inner){
+  loadVehicleModel(v,VEHICLE_BASE+'hatchback-car.glb',function(inner){
     ['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].forEach(function(name){
       var w=inner.getObjectByName(name);if(!w)return;
       var p=wheelPivot(g,w);v.wheels.push(p);
@@ -2414,7 +2428,7 @@ function buildBike(){
     frontG:null,
     seats:{driver:{lat:0,fwd:-0.15,y:0.40},passenger:{lat:0,fwd:-0.58,y:0.46}},
     driverId:null,passengerId:null,lastSync:0};
-  loadVehicleModel(v,'assets/retro-scooter.glb',function(inner){
+  loadVehicleModel(v,VEHICLE_BASE+'retro-scooter.glb',function(inner){
     var asm=inner.getObjectByName('handlebar_assembly');
     var wf=inner.getObjectByName('wheel_front');
     var wr=inner.getObjectByName('wheel_rear');
@@ -2530,7 +2544,8 @@ window.__outdoorTick=function(dt){
     leafUni.uSunDir.value.copy(sunLight.position).normalize();
     leafUni.uSunCol.value.copy(sunLight.color)
       .multiplyScalar(Math.min(1.6,sunLight.intensity)*0.55);}
-  if(window.__puddleStep)window.__puddleStep(dt);};
+  if(window.__puddleStep)window.__puddleStep(dt);
+  if(window.__footStep)window.__footStep(dt);};
 function outdoorApplyDetail(){
   outdoorHiGroup.visible=GFX.outdoor!=='low';}
 (function loadBlenderOutdoor(){
@@ -3313,6 +3328,229 @@ function outdoorApplyDetail(){
     ripple(x,z,1,0,speed||1.6);spray(x,z,speed||1.6,0,0,16,0.6);
     stepSound(speed||1.6,1,1);};
 })();
+
+/* ============ v0.10.48 FOOTSTEPS ============
+   User: 「腳步聲」. Procedural per-surface footfalls
+   (synthesised, no samples / no licence issue; puddle
+   splash keeps the CC0 j1987 sample and replaces the
+   dry step inside puddles, no double sound). Surfaces:
+   indoor floor / DDR pad / concrete forecourt+sidewalk+
+   perimeter aprons / asphalt parking+road / grass /
+   sand shore / snow (WX.snowG) / metal entrance
+   threshold + drain grates (no wood ramp in scene).
+   L/R alternation + pan, stride/cadence from speed,
+   run heavier+faster, slow walk lighter, indoor
+   convolver reverb vs outdoor near-dry, NPC cats/Yu
+   distance-attenuated + bearing pan + wall muffle.
+   Shares the wxAudio ctx (gesture-started) so rain /
+   sea / puddle mix stays one graph. Settings: map
+   panel 腳步聲 toggle + volume; ?footsteps=0 ?footvol=. */
+(function footsteps(){
+  var log=[],counts={};
+  function inRect(x,z,r){
+    return x>=r[0]&&x<=r[1]&&z>=r[2]&&z<=r[3];}
+  /* world-metre rects from apron451/parking45 extents */
+  var APRON=[[-15.15,-13.5,-14.7,13.85],
+    [13.3,14.95,-14.7,13.85],[-15.15,14.95,-15.55,-13.85]];
+  function matAt(x,z,px,py){
+    if(x>-13.6&&x<13.4&&z>-14.1&&z<13.9){
+      if(px!=null&&typeof platformHeightAt==='function'&&
+         platformHeightAt(px,py)>0.03)return 'pad';
+      return 'floor';}
+    if(typeof WX!=='undefined'&&WX.snowG>0.42)return 'snow';
+    if(inRect(x,z,[-2.9,0.9,13.82,14.06]))return 'metal';
+    if(Math.abs(z-20.65)<0.16&&x>-17&&x<17)return 'metal';
+    if(Math.abs(z-28.35)<0.16&&x>-17&&x<17)return 'metal';
+    if(inRect(x,z,[-14.2,13.9,13.7,17.85]))return 'concrete';
+    for(var i=0;i<APRON.length;i++)
+      if(inRect(x,z,APRON[i]))return 'concrete';
+    if(x>=-17&&x<=17&&z>=13.55&&z<=30.95)
+      return (z<15.72||z>28.42)?'concrete':'asphalt';
+    if(z>31.25||z<-16.1||Math.abs(x)>17.05)return 'sand';
+    return 'grass';}
+  function vol(){return GFX.footsteps===false?0:
+    Math.max(0,Math.min(1,GFX.footvol==null?0.8:GFX.footvol));}
+  var AC=null,master=null,verb=null,noiseBuf=null;
+  function ensureAudio(){
+    if(AC)return true;
+    if(!window.wxAudio||!wxAudio.ctx)return false;
+    AC=wxAudio.ctx;
+    master=AC.createGain();master.gain.value=vol();
+    master.connect(AC.destination);
+    var len=Math.floor(AC.sampleRate*0.4);
+    var imp=AC.createBuffer(2,len,AC.sampleRate);
+    for(var ch=0;ch<2;ch++){var d=imp.getChannelData(ch);
+      for(var i=0;i<len;i++)
+        d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
+    verb=AC.createConvolver();verb.buffer=imp;
+    var vg=AC.createGain();vg.gain.value=0.32;
+    verb.connect(vg);vg.connect(master);
+    noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+    var nd=noiseBuf.getChannelData(0);
+    for(var j=0;j<nd.length;j++)nd[j]=Math.random()*2-1;
+    return true;}
+  var REC={
+   floor:   {f:850, q:0.9,type:'bandpass',dec:0.075,g:0.50,
+     thump:105,tg:0.35,click:0.25},
+   pad:     {f:340, q:3.5,type:'bandpass',dec:0.11, g:0.55,
+     thump:82, tg:0.50,click:0.10},
+   concrete:{f:1350,q:1.1,type:'bandpass',dec:0.06, g:0.46,
+     thump:120,tg:0.28,click:0.40},
+   asphalt: {f:520, q:0.7,type:'bandpass',dec:0.13, g:0.52,
+     thump:88, tg:0.40,click:0.15,grains:3},
+   grass:   {f:650, q:0.5,type:'lowpass', dec:0.19, g:0.34,
+     thump:0,  tg:0,   click:0},
+   sand:    {f:480, q:0.5,type:'lowpass', dec:0.24, g:0.40,
+     thump:70, tg:0.12,click:0},
+   snow:    {f:1600,q:0.8,type:'highpass',dec:0.16, g:0.48,
+     thump:95, tg:0.20,click:0.20,grains:4,sweep:0.45},
+   metal:   {f:2400,q:1.0,type:'bandpass',dec:0.07, g:0.36,
+     thump:0,  tg:0,   click:0.50,ring:[623,1247,1871]}};
+  function burst(t0,mat,speedK,panV,gainV,wetSend,muffle){
+    var r=REC[mat]||REC.concrete;
+    var out=AC.createGain();out.gain.value=gainV;
+    var lp=AC.createBiquadFilter();lp.type='lowpass';
+    lp.frequency.value=muffle?650:16000;
+    out.connect(lp);
+    var pan=AC.createStereoPanner?AC.createStereoPanner():null;
+    if(pan){pan.pan.value=Math.max(-0.85,Math.min(0.85,panV));
+      lp.connect(pan);pan.connect(master);}
+    else lp.connect(master);
+    if(wetSend>0.01){var vs=AC.createGain();
+      vs.gain.value=wetSend;lp.connect(vs);vs.connect(verb);}
+    var f0=r.f*(0.92+Math.random()*0.16)*(0.9+0.18*speedK);
+    function noiseHit(tt,ff,gg,dec){
+      var src=AC.createBufferSource();src.buffer=noiseBuf;
+      src.playbackRate.value=0.9+Math.random()*0.2;
+      var fl=AC.createBiquadFilter();fl.type=r.type;
+      fl.frequency.setValueAtTime(ff,tt);
+      if(r.sweep)fl.frequency.exponentialRampToValueAtTime(
+        Math.max(120,ff*r.sweep),tt+dec);
+      fl.Q.value=r.q;
+      var g=AC.createGain();
+      g.gain.setValueAtTime(gg,tt);
+      g.gain.exponentialRampToValueAtTime(0.001,tt+dec);
+      src.connect(fl);fl.connect(g);g.connect(out);
+      src.start(tt,Math.random()*0.7,dec+0.05);}
+    noiseHit(t0,f0,r.g,r.dec);
+    if(r.click)noiseHit(t0,f0*3.1,r.g*r.click,0.025);
+    if(r.grains)for(var i=0;i<r.grains;i++)
+      noiseHit(t0+0.012+i*0.02+Math.random()*0.012,
+        f0*(1.3+Math.random()*0.9),r.g*0.4,r.dec*0.55);
+    if(r.thump){
+      var o=AC.createOscillator();o.type='sine';
+      o.frequency.setValueAtTime(
+        r.thump*(0.94+Math.random()*0.12),t0);
+      o.frequency.exponentialRampToValueAtTime(
+        r.thump*0.62,t0+0.09);
+      var og=AC.createGain();
+      og.gain.setValueAtTime(r.tg,t0);
+      og.gain.exponentialRampToValueAtTime(0.001,t0+0.11);
+      o.connect(og);og.connect(out);
+      o.start(t0);o.stop(t0+0.13);}
+    if(r.ring)r.ring.forEach(function(fr,i){
+      var o2=AC.createOscillator();o2.type='sine';
+      o2.frequency.value=fr*(0.99+Math.random()*0.02);
+      var g2=AC.createGain();
+      g2.gain.setValueAtTime(0.16/(i+1),t0);
+      g2.gain.exponentialRampToValueAtTime(
+        0.001,t0+0.28-i*0.05);
+      o2.connect(g2);g2.connect(out);
+      o2.start(t0);o2.stop(t0+0.32);});}
+  function playStep(who,x,z,px,py,speed,side,dist,panV){
+    var mat=matAt(x,z,px,py);
+    var wet=(window.__puddleAt&&z>13)?window.__puddleAt(x,z):0;
+    counts[mat]=(counts[mat]||0)+1;
+    var entry={who:who,mat:mat,speed:+speed.toFixed(2),
+      side:side,dist:dist==null?0:+dist.toFixed(1),
+      puddle:wet>0.04,played:false};
+    log.push(entry);if(log.length>240)log.shift();
+    if(wet>0.04)return entry; /* CC0 splash replaces dry */
+    if(!ensureAudio()||vol()<=0)return entry;
+    var speedK=Math.max(0,Math.min(1.25,speed/4.2));
+    var g=0.32+0.75*speedK; /* slow light, run heavy */
+    if(speed<1.1)g*=0.55;
+    if(dist!=null)g*=1/(1+Math.pow(dist/3.2,2));
+    if(g<0.012)return entry;
+    var indoor=(x>-13.6&&x<13.4&&z>-14.1&&z<13.9);
+    var pIn=false;
+    if(typeof player!=='undefined'){
+      var qx=X(player.px),qz=Z(player.py);
+      pIn=(qx>-13.6&&qx<13.4&&qz>-14.1&&qz<13.9);}
+    var muffle=(dist!=null&&indoor!==pIn);
+    if(muffle)g*=0.55;
+    burst(AC.currentTime,mat,speedK,
+      panV!=null?panV:0.13*side,g,
+      indoor?0.5:0.10,muffle);
+    entry.played=true;entry.gain=+g.toFixed(3);
+    return entry;}
+  var trackers=new Map();
+  function track(key,who,px,py,dt,opts){
+    var x=X(px),z=Z(py);
+    var tr=trackers.get(key);
+    if(!tr){tr={x:x,z:z,acc:0,side:1,spd:0};
+      trackers.set(key,tr);return;}
+    var dx=x-tr.x,dz=z-tr.z,dist=Math.hypot(dx,dz);
+    tr.x=x;tr.z=z;
+    if(dt<=0||dist>2.5){tr.acc=0;return;}
+    var speed=dist/dt;
+    tr.spd+=(speed-tr.spd)*Math.min(1,dt*7);
+    if(opts&&opts.still){tr.acc=0;return;}
+    if(tr.spd<0.35)return;
+    tr.acc+=dist;
+    var stride=(opts&&opts.stride)||
+      Math.max(0.5,Math.min(2.2,tr.spd*0.42));
+    if(tr.acc<stride)return;
+    tr.acc=0;tr.side*=-1;
+    var dP=null,panV=null;
+    if(who!=='player'&&typeof player!=='undefined'){
+      var pdx=x-X(player.px),pdz=z-Z(player.py);
+      dP=Math.hypot(pdx,pdz);
+      if(dP>15)return;
+      var h=player.heading||0;
+      panV=(pdx*Math.cos(h)+pdz*Math.sin(h))/
+        Math.max(1,dP)*0.8;}
+    playStep(who,x,z,px,py,tr.spd,tr.side,dP,panV);}
+  var wasGrounded=true;
+  function landCheck(){
+    if(typeof player==='undefined')return;
+    if(player.grounded&&!wasGrounded){
+      var x=X(player.px),z=Z(player.py);
+      var mat=matAt(x,z,player.px,player.py);
+      var played=false;
+      if(ensureAudio()&&vol()>0){
+        burst(AC.currentTime,mat,0.9,0,0.85,
+          (x>-13.6&&x<13.4&&z>-14.1&&z<13.9)?0.5:0.10,false);
+        played=true;}
+      counts.land=(counts.land||0)+1;
+      log.push({who:'player',mat:'land:'+mat,played:played});
+      if(log.length>240)log.shift();}
+    wasGrounded=player.grounded;}
+  window.__footStep=function(dt){
+    if(master)master.gain.value=vol();
+    landCheck();
+    if(typeof player!=='undefined'){
+      var still=(typeof riding!=='undefined'&&!!riding)||
+        (typeof sitting!=='undefined'&&!!sitting)||
+        !player.grounded;
+      track('player','player',player.px,player.py,dt,
+        {still:still});}
+    if(typeof catNpcs!=='undefined')
+      for(var i=0;i<catNpcs.length;i++){
+        var n=catNpcs[i];
+        track(n,'npc',n.px,n.py,dt,{stride:0.95});}
+    if(typeof catClerk!=='undefined'&&catClerk.px!=null)
+      track('yu','yu',catClerk.px,catClerk.py,dt,
+        {stride:0.95});};
+  window.__foot={matAt:matAt,log:log,counts:counts,
+    play:function(mat){ /* verification hook */
+      if(!ensureAudio())return false;
+      burst(AC.currentTime,mat,0.6,0,0.7,0.3,false);
+      counts[mat]=(counts[mat]||0)+1;return true;},
+    state:function(){return {ctx:AC?AC.state:null,
+      vol:vol(),counts:counts};}};
+})();
+
 
 function vehById(id){for(var i=0;i<VEHICLES.length;i++)if(VEHICLES[i].id===id)return VEHICLES[i];return null;}
 var _steerQ=new THREE.Quaternion(),_zAxis=new THREE.Vector3(0,0,1);
@@ -6958,18 +7196,23 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       rs=document.getElementById('gfxRes'),
       wx=document.getElementById('gfxWeather'),
       od=document.getElementById('gfxOutdoor'),
-      ic=document.getElementById('gfxIndoorCull');
+      ic=document.getElementById('gfxIndoorCull'),
+      fs=document.getElementById('gfxFootsteps'),
+      fv=document.getElementById('gfxFootVol');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
   fi.checked=GFX.film;rs.value=GFX.res;
   if(wx)wx.value=WX.mode;
   if(od)od.value=GFX.outdoor;
   if(ic)ic.checked=GFX.indoorcull;
+  if(fs)fs.checked=GFX.footsteps;
+  if(fv)fv.value=GFX.footvol;
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
         film:GFX.film,res:GFX.res,weather:WX.mode,
-        outdoor:GFX.outdoor,indoorcull:GFX.indoorcull}));}catch(e){}}
+        outdoor:GFX.outdoor,indoorcull:GFX.indoorcull,
+        footsteps:GFX.footsteps,footvol:GFX.footvol}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
     renderer.shadowMap.enabled=GFX.shadow;
@@ -6990,6 +7233,10 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     GFX.indoorcull=ic.checked;
     if(!GFX.indoorcull)indoorCullSet(false);
     save();});
+  if(fs)fs.addEventListener('change',function(){
+    GFX.footsteps=fs.checked;save();});
+  if(fv)fv.addEventListener('input',function(){
+    GFX.footvol=parseFloat(fv.value);save();});
   if(od)od.addEventListener('change',function(){
     GFX.outdoor=od.value;
     if(window.outdoorApplyDetail)outdoorApplyDetail();
@@ -15251,7 +15498,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.47.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.48',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
