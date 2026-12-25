@@ -2980,11 +2980,24 @@ function outdoorApplyDetail(){
        sidewalk, forecourt, perimeter aprons) with an edge
        band; candidates that land on pavement are nudged
        outward onto soil, dropped if still paved. */
-    function pavedAt(x,z){
-      return (x>-17.25&&x<17.25&&z>13.3&&z<31.2)||
-        (x>-15.4&&x<-13.25&&z>-14.95&&z<14.1)||
-        (x>13.05&&x<15.2&&z>-14.95&&z<14.1)||
-        (x>-15.4&&x<15.2&&z>-15.8&&z<-13.6);}
+    /* v0.10.47.2 user: 「草地穿模水泥地」-- avoidance tested
+       only the tuft centre, but blade cards reach ~0.47m x
+       scale 1.3 + wind sway = ~0.68m, so tufts beside the
+       concrete aprons leaned over them; terrain lawn also
+       poked through the apron surface (capped in
+       blender/grass472.py). Scatter now uses distance to the
+       actual paved rects (apron451/parking45 extents) with a
+       0.70m margin, bands re-aimed at the valid soil strips. */
+    var PAVED=[[-15.15,-13.5,-14.7,13.85],[13.3,14.95,-14.7,13.85],
+      [-15.15,14.95,-15.55,-13.85],[-14.2,13.9,13.7,17.85],
+      [-17,17,13.55,30.95]];
+    function pavedDist(x,z){
+      var d=1e9;
+      for(var i=0;i<PAVED.length;i++){var r=PAVED[i];
+        var dx=Math.max(r[0]-x,0,x-r[1]),
+            dz=Math.max(r[2]-z,0,z-r[3]);
+        d=Math.min(d,Math.hypot(dx,dz));}
+      return d;}
     /* v0.10.47.1 grass redesign: grass_a lush / grass_b tall-dry
        (shore) / grass_c flowering; denser scatter, every 6th tuft
        in grasscore so outdoor detail low keeps a sparse lawn
@@ -2992,19 +3005,19 @@ function outdoorApplyDetail(){
     var grassN=IS_TOUCH?650:1600;
     for(var gi=0;gi<grassN;gi++){
       var gx,gz,zone=wxHash(gi*13);
-      if(zone<0.42){gx=(wxHash(gi*3)<0.5?-1:1)*(14.1+wxHash(gi*5)*2.6);
-        gz=-14.5+wxHash(gi*7)*28;}
-      else if(zone<0.58){gx=-16+wxHash(gi*5)*32;gz=-15.2+wxHash(gi*7)*0.9;}
-      else if(zone<0.80){gx=-16.5+wxHash(gi*5)*33;gz=28.7+wxHash(gi*7)*2.0;}
-      else{gx=(wxHash(gi*3)<0.5?-1:1)*(16.2+wxHash(gi*5)*1.6);
-        gz=-14+wxHash(gi*7)*44;}
-      for(var att=0;att<5&&pavedAt(gx,gz);att++){
-        gx+=(gx<0?-0.95:0.95);
-        gz+=(gz>20?1.15:(gz<-13?-0.85:0));}
-      if(pavedAt(gx,gz))continue;
+      if(zone<0.42){var sd=wxHash(gi*3)<0.5?-1:1;
+        gx=sd<0?-16.75+wxHash(gi*5)*0.9:15.65+wxHash(gi*5)*1.1;
+        gz=-14.5+wxHash(gi*7)*27.3;}
+      else if(zone<0.58){gx=-16+wxHash(gi*5)*32;
+        gz=-16.9+wxHash(gi*7)*0.65;}
+      else if(zone<0.80){gx=-16.5+wxHash(gi*5)*33;
+        gz=31.65+wxHash(gi*7)*0.95;}
+      else{gx=(wxHash(gi*3)<0.5?-1:1)*(16.2+wxHash(gi*5)*1.2);
+        gz=-14.5+wxHash(gi*7)*27.3;}
+      if(pavedDist(gx,gz)<0.70)continue;
       var gv=(zone>=0.58&&wxHash(gi*17)<0.62)?'grass_b'
         :(wxHash(gi*19)<0.24?'grass_c':'grass_a');
-      collect(gi%6===0?'grasscore':'grass','vegetation',gv,gx,0.0,gz,
+      collect(gi%6===0?'grasscore':'grass','vegetation',gv,gx,-0.03,gz,
         wxHash(gi)*6.28,0.75+wxHash(gi*11)*0.55);}
     /* facade kit */
     collect('core','sculta','sign_frame',0,3.08,14.22,Math.PI,1);
@@ -15238,7 +15251,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.47.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.47.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

@@ -1,4 +1,8 @@
-# 靜音堂一號店 v0.10.47.1（草地和草重新設計）
+# 靜音堂一號店 v0.10.47.2（草地穿模水泥地修復）
+
+v0.10.47.2：用戶實機回饋「草地穿模水泥地」。根因兩處：(1) 雕刻地形草皮在建築西/東/後水泥 apron 下方高達 y=0.061，水泥外緣面僅 y=0.006（牆側 0.055），綠色地形直接穿出水泥條，v0.10.47.1 微地形 ±0.022＋草皮貼圖後更明顯，停車場混凝土側緣（x=±16.62、地形高 0.06）同病；(2) 草株散布避讓只測中心點，葉刃卡伸出約 0.47m×縮放 1.3＋風吹 ≈0.68m，水泥邊草株整片倒進水泥面。修法：blender/grass472.py import-modify-export terrain.glb，地形在全部鋪面矩形（西/東/後 apron、前庭、停車場，依 apron451/parking45 實際範圍）下壓至 y=-0.03，矩形外 0.6m 平滑漸降收邊、草皮收進水泥裙邊下，只降不升，驗證水泥下地形最高 -0.03；JS 散布改以到鋪面矩形距離 ≥0.70m 避讓，散布帶重瞄有效土壤帶（側院水泥外、後院、岸邊），草株基部下沉 0.03 防浮空。截圖 shots/out472-grass-concrete-west/east/back/front.png 交界近景。判定/多人/室內不動。未驗證：實機觀感、WebGPU 真機渲染（GLB 與邏輯四邊同步、node --check 通過）。
+
+## v0.10.47.1（草地和草重新設計）
 
 v0.10.47.1：用戶原話「草地和草重新設計」。舊草地是平頂點色地形邊緣＋512px 斑駁土壤片、草是 11 張菱形卡/簇（66 tris）且室外細節低時整片消失，整套重做（blender/grass471.py import-modify-export，樹/礁石/道具不動，舊 grass_tuft 移除不殘留）：草三變體 grass_a 茂盛（42 tris）/grass_b 高而枯黃靠岸（36）/grass_c 開花＋酢漿草（100），彎折三段葉刃簇卡＋JS 程序葉刃 alpha 貼圖切剪影、頂點色基部深→尖端亮；散布 1200→1600（觸控 500→650），岸邊多枯草、側院/後院花草，每 6 株一株常駐 grasscore，細節低保留稀疏草層（近密遠疏 LOD）；鋪面/建築避讓與 clipBuilding 保留，草不穿柏油不進室內。草地：terrain 加世界尺度 UV＋lawn47 PBR 細節（768px 葉斑/枯黃/泥土/苔蘚 albedo/normal/roughness，近中性色由頂點色保留草/沙/岩分區）、草區頂點重塗（茂盛/枯黃/酢漿/露土斑塊）＋微地形起伏；apron island_base soil45 重做 768px 草皮/土壤/苔蘚/沙 PBR＋頂點重塗＋微高度（仍低於鋪面不穿插）。修正 Blender glTF 匯出器 VC×貼圖 MixRGB 塞白 COLOR_0 的問題（匯出後交換 COLOR_0/1，terrain/island_base 重塗真正生效）。草 shader：旅行風浪＋陣風、黃昏逆光透光、雨天變深、雪天尖端積雪；草地雨天濕潤變深（WX_GROUND）、雪天泛白。量測 headless SwiftShader：黃昏戶外 drawCalls 475、triangles 約 1.33M 多 pass 累計（v0.10.47 為 472/1.33M）；vegetation.glb 2.02→2.05MB、terrain 1.11→1.78MB、apron 1.62→2.00MB。截圖 shots/out471-grass-dusk/noon/close/edge.png（迭代：卡片過寬/花過大、COLOR_0 白色根因、近景/邊界角度重拍）。判定/多人/室內不動。未驗證：實機畫面幀率與風浪觀感、WebGPU 真機渲染（GLB 與邏輯四邊同步、node --check 通過；草 shader 為 WebGL onBeforeCompile 路徑）。誠實差距：草仍是 alpha 卡片非真葉刃幾何，近看剪影靠貼圖；草地細節貼圖 2.6m 平鋪，近看可辨重複。
 
