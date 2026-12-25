@@ -2980,7 +2980,8 @@ function fac49Inject(mat,mode){
       +'uniform float uFacWet;uniform float uFacSnow;\n'
       +'uniform float uFacMode;\n'
       +'varying vec3 vFacW;varying vec3 vFacN;\n'
-      +'float gFacRough=0.0;float gFacMin=0.05;\n')
+      +'float gFacRough=0.0;float gFacMin=0.05;'
+      +'float gFacPond=0.0;\n')
       +sh.fragmentShader
       .replace('#include <map_fragment>',
       '#include <map_fragment>\n'
@@ -3061,6 +3062,26 @@ function fac49Inject(mat,mode){
       /* up-facing: ponding stains + snow cap */
       +'diffuseColor.rgb*=1.0-top*ext*'
       +'smoothstep(0.58,0.95,shade)*0.30;'
+      /* v0.10.59 roof membrane (mode 3, up-facing):
+         welded seam grid, gravel speckle, ponding
+         patches that go dark/glossy when wet */
+      +'float roofM=step(2.5,uFacMode)*step(uFacMode,3.5)'
+      +'*top*ext;'
+      +'if(roofM>0.003){'
+      +'vec2 rc=vec2(vFacW.x/3.35,vFacW.z/2.80);'
+      +'vec2 rf=fract(rc);'
+      +'float rdu=min(rf.x,1.0-rf.x)*3.35;'
+      +'float rdv=min(rf.y,1.0-rf.y)*2.80;'
+      +'float rseam=max(smoothstep(0.045,0.012,rdu),'
+      +'smoothstep(0.045,0.012,rdv));'
+      +'diffuseColor.rgb*=1.0-rseam*0.30*roofM;'
+      +'float gravel=smoothstep(0.62,0.95,detail.b);'
+      +'diffuseColor.rgb*=1.0+(gravel-0.35)*0.16*roofM;'
+      +'gFacPond=smoothstep(0.60,0.92,stain)*roofM;'
+      +'diffuseColor.rgb*=1.0-gFacPond*(0.16+0.30*uFacWet);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.16,0.20,0.16),gFacPond*0.22*(1.0-uFacWet));'
+      +'}'
       +'diffuseColor.rgb=mix(diffuseColor.rgb,'
       +'vec3(0.90,0.93,1.0),top*ext*uFacSnow*0.85);'
       /* wet weather: walls darken, sheen rises (rough) */
@@ -3068,7 +3089,8 @@ function fac49Inject(mat,mode){
       +'gFacRough=(shade-0.55)*(0.30+0.28*navy)'
       +'+seam*0.22+base*0.08'
       +'-uFacWet*0.34*ext;'
-      +'gFacMin=navy>0.5?0.30:0.05;'
+      +'gFacRough-=gFacPond*uFacWet*0.55;'
+      +'gFacMin=navy>0.5?0.30:(gFacPond>0.01?0.08:0.05);'
       +'}}')
       .replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\n'
@@ -3136,6 +3158,235 @@ function fac49Trim(){
   window.__fac49={trimTris:Math.round(tris),trimDraws:1,
     mats:[]};
   return mesh;}
+/* ============ v0.10.59 ROOF REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit: the shell roof (slab top y=8.20, parapet top
+   8.46) was a bare flat slab -- from the parking lot the
+   roofline is a clean empty silhouette against the sky,
+   and the water tank / vent pipes / parapet segments
+   placed at y=4.02 (game ceiling height) sit INSIDE the
+   hollow shell, invisible, still costing triangles.
+   This round: remove those hidden collects (below, in
+   the outdoor kit), build a real merged roof kit on the
+   shell roof -- water tank on a steel stand with ladder,
+   two HVAC condensers with fan wells/louvers, duct run,
+   vent stacks, mushroom exhausts, roof-access hut,
+   antenna mast with dish + red beacon, conduit/junction
+   boxes -- vertex-coloured, one draw call + beacon.
+   Weathering shader (mottle/rust streak/snow/wet,
+   decay field quoted from norio/tokyo-platform
+   patina.ts MIT, same recipe family as v0.10.49).
+   Roof membrane detail is in fac49 mode 3. Cabinets/
+   furniture untouched; judgement/multiplayer/collision/
+   layout untouched; interior 4000K + lights untouched. */
+function roof59Inject(mat){
+  mat.customProgramCacheKey=function(){return 'roof59';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uFacWet=fac49Uni.uWet;
+    sh.uniforms.uFacSnow=fac49Uni.uSnow;
+    sh.vertexShader='varying vec3 vRfW;varying vec3 vRfN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vRfW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vRfN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uFacWet;uniform float uFacSnow;\n'
+      +'varying vec3 vRfW;varying vec3 vRfN;\n'
+      +'float gRfRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vRfN);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'float top=smoothstep(0.6,0.9,fn.y);'
+      +'float u=adir.x>adir.z?vRfW.z:vRfW.x;'
+      +'vec2 q=top>0.5?vRfW.xz:vec2(u,-vRfW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851).rgb;'
+      +'float runs=texture2D(uFacDecay,'
+      +'vec2(u*2.64,-vRfW.y*0.149)).r;'
+      +'float shade=stain*0.58+detail.r*0.35+runs*0.26'
+      +'+detail.b*0.076+0.052;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      +'diffuseColor.rgb*=1.0-mottle*0.20;'
+      /* rust weep streaks on verticals, stronger low */
+      +'float rust=smoothstep(0.62,0.88,runs)'
+      +'*(0.35+0.65*mottle)*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.32,0.18,0.10),rust*0.30);'
+      /* grime near roof deck contact (y 8.20) */
+      +'float base=smoothstep(9.15,8.20,vRfW.y)*vert;'
+      +'diffuseColor.rgb*=1.0-base*'
+      +'(0.14+0.24*smoothstep(0.42,0.78,shade));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*uFacSnow*0.85);'
+      +'diffuseColor.rgb*=1.0-0.24*uFacWet;'
+      +'gRfRough=(shade-0.55)*0.30-uFacWet*0.30;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gRfRough,'
+      +'0.18,1.0);');};}
+function roof59Kit(){
+  var geos=[],RY=8.20; /* shell roof slab top */
+  function paint(geo,r,g,b){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=g;col[i*3+2]=b;}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function box(w,h,d,x,y,z,c,ry){
+    var geo=new THREE.BoxGeometry(w,h,d);
+    if(ry)geo.rotateY(ry);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  function cyl(rt,rb,h,seg,x,y,z,c,rx,rz){
+    var geo=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)geo.rotateX(rx);if(rz)geo.rotateZ(rz);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  var GALV=[0.52,0.55,0.57],GALVD=[0.34,0.37,0.40],
+      OFFW=[0.78,0.79,0.76],DARK=[0.13,0.14,0.15],
+      STEEL=[0.30,0.32,0.35],RUST=[0.45,0.28,0.18],
+      TANK=[0.62,0.66,0.64],HUT=[0.70,0.68,0.62],
+      DUCT=[0.58,0.60,0.62],YEL=[0.72,0.55,0.16];
+  /* ---- water tank on steel stand, front-west
+     parapet (r1 audit: deep-roof kit is occluded by
+     the 8.46 parapet from ground cameras, so the
+     skyline pieces sit near the roof perimeter,
+     like real rooftop tanks/huts) ---- */
+  [[-10.35,9.15],[-8.65,9.15],[-10.35,10.85],[-8.65,10.85]]
+  .forEach(function(p){
+    box(0.12,1.7,0.12,p[0],RY+0.85,p[1],STEEL);
+    box(0.30,0.08,0.30,p[0],RY+0.04,p[1],GALVD);});
+  box(2.0,0.10,0.10,-9.5,RY+0.90,9.15,STEEL);
+  box(2.0,0.10,0.10,-9.5,RY+0.90,10.85,STEEL);
+  box(0.10,0.10,2.0,-10.35,RY+0.90,10.0,STEEL);
+  box(0.10,0.10,2.0,-8.65,RY+0.90,10.0,STEEL);
+  cyl(1.12,1.12,0.14,24,-9.5,RY+1.77,10.0,GALVD);
+  cyl(1.08,1.08,1.75,24,-9.5,RY+2.72,10.0,TANK);
+  cyl(1.10,1.10,0.07,24,-9.5,RY+2.25,10.0,GALV);
+  cyl(1.10,1.10,0.07,24,-9.5,RY+3.15,10.0,GALV);
+  cyl(0.12,1.14,0.55,24,-9.5,RY+3.87,10.0,GALVD);
+  cyl(0.09,0.09,0.30,10,-9.5,RY+4.25,10.0,STEEL);
+  /* ladder up the south face */
+  box(0.05,3.6,0.05,-9.72,RY+1.80,11.18,STEEL);
+  box(0.05,3.6,0.05,-9.28,RY+1.80,11.18,STEEL);
+  for(var lr=0;lr<11;lr++)
+    box(0.44,0.04,0.04,-9.5,RY+0.35+lr*0.32,11.18,STEEL);
+  cyl(0.07,0.07,1.1,10,-8.55,RY+0.55,10.6,GALV);
+  /* ---- HVAC condensers ---- */
+  function hvac(x,z,ry){
+    var cs=Math.cos(ry),sn=Math.sin(ry);
+    function L(lx,ly,lz){return [x+lx*cs+lz*sn,ly,
+      z-lx*sn+lz*cs];}
+    var p;
+    p=L(0,RY+0.22,0);box(3.4,0.45,2.0,p[0],p[1],p[2],GALVD,ry);
+    p=L(0,RY+1.10,0);box(3.2,1.30,1.8,p[0],p[1],p[2],OFFW,ry);
+    p=L(0,RY+1.78,0);box(3.3,0.08,1.9,p[0],p[1],p[2],GALV,ry);
+    /* top fan well: dark disc + ring + blades + hub */
+    [-0.85,0.85].forEach(function(fx){
+      p=L(fx,RY+1.83,0);
+      cyl(0.62,0.62,0.05,24,p[0],p[1],p[2],DARK);
+      var ring=new THREE.TorusGeometry(0.62,0.035,8,28);
+      ring.rotateX(Math.PI/2);ring.translate(p[0],RY+1.87,p[2]);
+      paint(ring,GALVD[0],GALVD[1],GALVD[2]);
+      for(var bl=0;bl<3;bl++){
+        var bg=new THREE.BoxGeometry(1.05,0.03,0.20);
+        bg.rotateY(bl*Math.PI/3+0.4);
+        bg.translate(p[0],RY+1.85,p[2]);
+        paint(bg,STEEL[0],STEEL[1],STEEL[2]);}
+      cyl(0.14,0.14,0.10,12,p[0],RY+1.88,p[2],GALVD);});
+    /* side louver slats (south face) */
+    for(var lv=0;lv<5;lv++){
+      p=L(0,RY+0.70+lv*0.20,0.92);
+      box(2.9,0.07,0.05,p[0],p[1],p[2],GALVD,ry);}
+    /* corner posts + control box */
+    [[-1.58,-0.88],[1.58,-0.88],[-1.58,0.88],[1.58,0.88]]
+    .forEach(function(cn){
+      p=L(cn[0],RY+1.10,cn[1]);
+      box(0.09,1.32,0.09,p[0],p[1],p[2],GALV,ry);});
+    p=L(1.35,RY+1.00,0.95);
+    box(0.42,0.55,0.12,p[0],p[1],p[2],GALV,ry);}
+  hvac(6.2,11.15,0.06);
+  hvac(10.6,-1.5,-Math.PI/2);
+  /* ---- duct run along the front parapet ---- */
+  box(9.5,0.65,0.85,0.6,RY+0.85,12.15,DUCT);
+  box(9.5,0.08,0.92,0.6,RY+1.21,12.15,GALV);
+  for(var ds=-3.6;ds<=4.8;ds+=2.1){
+    box(0.08,0.55,0.08,ds,RY+0.28,11.9,STEEL);
+    box(0.08,0.55,0.08,ds,RY+0.28,12.4,STEEL);
+    box(0.10,0.06,0.95,ds,RY+0.55,12.15,GALVD);}
+  box(0.85,0.65,1.6,4.6,RY+0.85,11.3,DUCT);
+  cyl(0.34,0.34,0.9,16,1.8,RY+1.55,12.15,GALV);
+  cyl(0.05,0.46,0.42,16,1.8,RY+2.15,12.15,GALVD);
+  /* ---- vent stacks + mushroom exhausts ---- */
+  function vent(x,z,h,r){
+    cyl(r+0.14,r+0.18,0.22,16,x,RY+0.11,z,GALVD);
+    cyl(r,r,h,16,x,RY+0.22+h/2,z,GALV);
+    cyl(r+0.02,r+0.02,0.06,16,x,RY+0.22+h*0.55,z,GALVD);
+    cyl(0.04,r+0.20,0.34,16,x,RY+0.22+h+0.24,z,GALVD);
+    cyl(0.035,0.035,0.22,8,x,RY+0.22+h+0.05,z,STEEL);}
+  vent(-12.2,11.6,1.7,0.26);
+  vent(12.2,-11.0,1.4,0.22);
+  vent(-12.2,-11.5,1.5,0.24);
+  vent(2.8,9.2,1.25,0.19);
+  function mushroom(x,z){
+    cyl(0.30,0.34,0.80,18,x,RY+0.40,z,GALV);
+    cyl(0.16,0.52,0.42,18,x,RY+1.03,z,GALVD);
+    cyl(0.10,0.10,0.16,10,x,RY+1.30,z,STEEL);}
+  mushroom(-6.4,11.9);
+  mushroom(11.8,6.5);
+  /* ---- roof-access hut ---- */
+  box(2.4,2.60,2.6,-3.8,RY+1.30,10.4,HUT);
+  box(2.65,0.12,2.85,-3.8,RY+2.67,10.4,GALVD);
+  box(2.5,0.10,2.7,-3.8,RY+0.05,10.4,GALVD);
+  box(0.92,2.10,0.07,-3.8,RY+1.10,11.73,DARK);
+  box(0.06,0.06,0.10,-3.48,RY+1.02,11.78,STEEL);
+  for(var hl=0;hl<4;hl++)
+    box(0.70,0.06,0.05,-3.8,RY+2.05+hl*0.13,11.73,GALVD);
+  cyl(0.11,0.11,0.8,12,-3.05,RY+3.10,9.8,GALV);
+  cyl(0.03,0.19,0.24,12,-3.05,RY+3.60,9.8,GALVD);
+  /* ---- antenna mast + dish, front-east corner ---- */
+  cyl(0.05,0.07,4.6,10,12.3,RY+2.3,10.6,STEEL);
+  box(0.5,0.5,0.5,12.3,RY+0.25,10.6,GALVD);
+  [[3.4,1.5],[4.0,1.15],[4.45,0.8]].forEach(function(cb){
+    box(cb[1],0.045,0.045,12.3,RY+cb[0],10.6,STEEL);
+    box(0.045,0.045,cb[1]*0.7,12.3,RY+cb[0],10.6,STEEL);});
+  var dish=new THREE.SphereGeometry(0.55,18,8,0,
+    Math.PI*2,0,0.85);
+  dish.rotateX(-2.25);dish.translate(11.85,RY+2.55,11.05);
+  paint(dish,OFFW[0],OFFW[1],OFFW[2]);
+  cyl(0.025,0.025,0.7,6,12.05,RY+2.75,11.25,STEEL,0.9,0.5);
+  /* ---- conduit + junction boxes + gas pipe ---- */
+  cyl(0.045,0.045,15.0,8,-1.0,RY+0.16,12.75,GALV,0,Math.PI/2);
+  cyl(0.045,0.045,9.0,8,12.55,RY+0.16,4.0,GALV,Math.PI/2,0);
+  [[-6.5,12.75],[2.0,12.75],[12.55,4.0]].forEach(function(p){
+    box(0.34,0.42,0.18,p[0],RY+0.32,p[1],GALV);});
+  cyl(0.06,0.06,6.5,8,-12.35,RY+0.30,1.5,YEL,Math.PI/2,0);
+  cyl(0.06,0.06,0.6,8,-12.35,RY+0.55,-1.7,YEL);
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.55,metalness:0.35,envMapIntensity:0.55});
+  roof59Inject(mat);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var tris=merged.index?merged.index.count/3:
+    merged.attributes.position.count/3;
+  /* red beacon on the mast: night glow via storefrontMats */
+  var bMat=new THREE.MeshStandardMaterial({color:0x550f0c,
+    emissive:0xff2213,emissiveIntensity:0.6,roughness:0.4});
+  bMat.userData.sfBase=1.15;
+  storefrontMats.push(bMat);
+  var beacon=new THREE.Mesh(
+    new THREE.SphereGeometry(0.11,12,10),bMat);
+  beacon.position.set(12.3,RY+4.72,10.6);
+  beacon.matrixAutoUpdate=false;beacon.updateMatrix();
+  var grp=new THREE.Group();
+  grp.add(mesh);grp.add(beacon);
+  window.__roof59={tris:Math.round(tris),draws:2};
+  return grp;}
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -3191,6 +3442,7 @@ function fac49Trim(){
     applyShadowFlags(inner);
     scene.add(inner);storeReg(inner); /* shell + sign scale too */
     scene.add(fac49Trim()); /* v0.10.49 coping/plinth/spouts */
+    scene.add(roof59Kit()); /* v0.10.59 roof equipment */
     if(window.__fac49){var seen49={};
       inner.traverse(function(m){if(!m.isMesh)return;
         (Array.isArray(m.material)?m.material:[m.material])
@@ -4236,16 +4488,10 @@ function outdoorApplyDetail(){
      [13.85,-4,Math.PI/2],[13.85,6,Math.PI/2],
      [-7,-14.75,Math.PI],[7,-14.75,Math.PI]].forEach(function(p){
       collect('core','sculta','ac_unit',p[0],0.55,p[1],p[2],1);});
-    collect('core','sculta','water_tank',-8.5,4.02,-8,0.4,1);
-    collect('core','sculta','vent_pipe',6,4.02,-6,0,1);
-    collect('core','sculta','vent_pipe',10.5,4.02,5,0,0.8);
-    collect('core','sculta','vent_pipe',-11,4.02,7,0,0.9);
-    for(var px2=-9;px2<=9;px2+=6){
-      collect('core','facade_soft','parapet',px2,4.02,13.55,0,1);
-      collect('core','facade_soft','parapet',px2,4.02,-14.15,0,1);}
-    for(var pz2=-11;pz2<=11;pz2+=6){
-      collect('core','facade_soft','parapet',-13.35,4.02,pz2,Math.PI/2,1);
-      collect('core','facade_soft','parapet',13.35,4.02,pz2,Math.PI/2,1);}
+    /* v0.10.59: water_tank/vent_pipe/parapet collects at
+       y=4.02 removed -- they sat inside the hollow shell
+       (roof slab 8.20) invisible; real roof kit is
+       roof59Kit() on the shell roof. */
     for(var mx=-12;mx<12;mx+=1.5){
       if(mx>-5.2&&mx<-0.2)continue; /* door clear */
       collect('hi','facade_soft','mullion',mx,0.12,13.86,0,1);}
@@ -16816,7 +17062,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.58',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.59',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
