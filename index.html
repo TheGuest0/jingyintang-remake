@@ -2590,7 +2590,7 @@ function outdoorApplyDetail(){
           arr[k*at.itemSize+j]=at.array[vi*at.itemSize+j];});
       out.setAttribute(name,new THREE.BufferAttribute(arr,at.itemSize));});
     return out;}
-  var buckets={core:{},hi:{},grass:{}};
+  var buckets={core:{},hi:{},grass:{},grasscore:{}};
   function collect(bucket,kit,name,x,y,z,ry,s){
     var src=kitObj(kit,name);if(!src)return;
     s=s||1;
@@ -2612,7 +2612,7 @@ function outdoorApplyDetail(){
           var idx=geo.index.array.slice(g.start,g.start+g.count);
           geo.setIndex(new THREE.BufferAttribute(idx,1));}
         ['uv','uv1','tangent'].forEach(function(a){
-          if(a==='uv'&&mat.name==='leaf')return; /* v0.10.47 leaf spray alpha */
+          if(a==='uv'&&(mat.name==='leaf'||mat.name==='grass47'))return; /* leaf/grass alpha uv */
           if(geo.attributes[a])geo.deleteAttribute(a);});
         if(!geo.attributes.color){
           var n=geo.attributes.position.count;
@@ -2788,6 +2788,65 @@ function outdoorApplyDetail(){
         +'float back=pow(max(dot(vDir,uSunDir),0.0),5.0);'
         +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
         +'*back*1.35*(1.0-uSnow*0.7);}');};}
+
+  /* v0.10.47.1 user: 「草地和草重新設計」-- blade-cluster alpha
+     texture (procedural fan of tapered blades, near-white so
+     vertex colour tints) for the rebuilt grass_a/b/c tufts. */
+  var __grassTex=(function(){
+    var n=256,cv=document.createElement('canvas');cv.width=cv.height=n;
+    var ctx=cv.getContext('2d');ctx.clearRect(0,0,n,n);
+    var seed=47147;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    for(var i=0;i<130;i++){
+      var bx=n/2+(rng()-0.5)*n*0.72, tx=bx+(rng()-0.5)*n*0.55,
+          ty=n*(0.04+rng()*0.42), w=3.2+rng()*4.2,
+          g=195+Math.floor(rng()*60);
+      ctx.fillStyle='rgba('+(g-42)+','+g+','+(g-78)+',1)';
+      ctx.beginPath();ctx.moveTo(bx-w,n);
+      ctx.quadraticCurveTo(bx-w*0.4,(n+ty)/2,tx,ty);
+      ctx.quadraticCurveTo(bx+w*0.4,(n+ty)/2,bx+w,n);
+      ctx.closePath();ctx.fill();}
+    var tex=new THREE.CanvasTexture(cv);
+    tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+    return tex;})();
+  function grassInject(mat,withMap){
+    if(withMap){mat.map=__grassTex;mat.alphaTest=0.38;}
+    mat.side=THREE.DoubleSide;mat.roughness=0.95;
+    mat.envMapIntensity=0.32;
+    mat.customProgramCacheKey=function(){
+      return withMap?'grass471':'grass471vc';};
+    mat.onBeforeCompile=function(sh){
+      Object.keys(leafUni).forEach(function(k){
+        sh.uniforms[k]=leafUni[k];});
+      sh.vertexShader=('uniform float uWindT;varying vec3 vGrassW;'
+        +'varying float vGrassH;\n')+sh.vertexShader
+        .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'float gh=smoothstep(0.03,0.52,position.y);'
+        +'float gust=sin(uWindT*1.25-position.x*0.21-position.z*0.16)'
+        +'*0.5+0.5;'
+        +'float sway=(sin(uWindT*2.3+position.x*0.9+position.z*0.72)'
+        +'*0.018+gust*gust*0.055)*gh;'
+        +'transformed.x+=sway;transformed.z+=sway*0.58;'
+        +'vGrassW=position;vGrassH=gh;');
+      sh.fragmentShader=('uniform float uSnow;uniform float uWet;'
+        +'uniform vec3 uSunDir;uniform vec3 uSunCol;'
+        +'varying vec3 vGrassW;varying float vGrassH;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'diffuseColor.rgb*=1.0-0.30*uWet;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.90,0.93,1.0),uSnow*(0.30+0.55*vGrassH));')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor-0.30*uWet,0.4,1.0);')
+        .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n'
+        +'{vec3 vDir=normalize(vGrassW-cameraPosition);'
+        +'float back=pow(max(dot(vDir,uSunDir),0.0),4.0);'
+        +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
+        +'*back*0.95*vGrassH*(1.0-uSnow*0.7);}');};}
   function flush(bucket,parent,cast){
     Object.keys(buckets[bucket]).forEach(function(key){
       var b=buckets[bucket][key];
@@ -2798,16 +2857,8 @@ function outdoorApplyDetail(){
       mat.vertexColors=true;
       if(mat.name==='leaf'&&bucket!=='grass')leafInject(mat);
       else if(bucket!=='grass')patinaInject(mat);
-      if(bucket==='grass'){
-        mat.side=THREE.DoubleSide;
-        mat.onBeforeCompile=function(sh){
-          sh.uniforms.uWindT=outdoorGrassUni;
-          sh.vertexShader='uniform float uWindT;\n'+
-            sh.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n'+
-            'float sway=sin(uWindT*1.9+position.x*0.8+'+
-            'position.z*0.63)*0.045*max(position.y,0.0);\n'+
-            'transformed.x+=sway;transformed.z+=sway*0.6;');};}
+      if(bucket==='grass'||bucket==='grasscore')
+        grassInject(mat,mat.name==='grass47');
       var mesh=new THREE.Mesh(merged,mat);
       if(mat.name==='leaf'&&bucket!=='grass')
         mesh.customDepthMaterial=new THREE.MeshDepthMaterial({
@@ -2840,7 +2891,7 @@ function outdoorApplyDetail(){
           var tune={asphalt45:{rough:1.0,env:0.25,nrm:0.6,tint:1.0,spec:0.35,wetRough:0.5,wetEnv:0.10},
                     concrete45:{rough:1.0,env:0.3,nrm:0.6,tint:0.92,spec:0.22,wetRough:0.58,wetEnv:0.14},
                     apron45:{rough:0.98,env:0.35,nrm:0.6,tint:1.02,spec:0.4,wetRough:0.56,wetEnv:0.15},
-                    soil45:{rough:1.0,env:0.25,nrm:0.7,tint:1.0,wetRough:0.4,wetEnv:0.06},
+                    soil45:{rough:1.0,env:0.25,nrm:0.7,tint:1.0,wetRough:0.22,wetEnv:0.03},
                     paint45:{rough:0.92,env:0.22,nrm:1,tint:1.0,wetRough:0.55,wetEnv:0.12}}[mat.name];
           if(tune){mat.roughness=tune.rough;
             mat.envMapIntensity=tune.env;
@@ -2874,8 +2925,17 @@ function outdoorApplyDetail(){
           var mats=Array.isArray(o.material)?o.material:[o.material];
           mats.forEach(function(mat){
             mat.vertexColors=true;
+            /* v0.10.47.1 lawn47 PBR detail: matte, wet darkens
+               via WX_GROUND colour, snow lerps white */
+            if(mat.name==='lawn47'){mat.roughness=0.97;
+              mat.envMapIntensity=0.28;
+              if(mat.map){mat.map.anisotropy=4;
+                mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;}
+              if(mat.normalScale)mat.normalScale.set(0.7,0.7);}
             mat.userData.wxBase={rough:mat.roughness,
               env:mat.envMapIntensity||0.4,
+              wetRough:mat.name==='lawn47'?0.18:undefined,
+              wetEnv:mat.name==='lawn47'?0.03:undefined,
               color:mat.color.clone()};
             WX_GROUND.push(mat);});
           o.receiveShadow=true;o.castShadow=false;});
@@ -2925,7 +2985,11 @@ function outdoorApplyDetail(){
         (x>-15.4&&x<-13.25&&z>-14.95&&z<14.1)||
         (x>13.05&&x<15.2&&z>-14.95&&z<14.1)||
         (x>-15.4&&x<15.2&&z>-15.8&&z<-13.6);}
-    var grassN=IS_TOUCH?500:1200;
+    /* v0.10.47.1 grass redesign: grass_a lush / grass_b tall-dry
+       (shore) / grass_c flowering; denser scatter, every 6th tuft
+       in grasscore so outdoor detail low keeps a sparse lawn
+       layer instead of none (near-dense / far-sparse LOD). */
+    var grassN=IS_TOUCH?650:1600;
     for(var gi=0;gi<grassN;gi++){
       var gx,gz,zone=wxHash(gi*13);
       if(zone<0.42){gx=(wxHash(gi*3)<0.5?-1:1)*(14.1+wxHash(gi*5)*2.6);
@@ -2938,8 +3002,10 @@ function outdoorApplyDetail(){
         gx+=(gx<0?-0.95:0.95);
         gz+=(gz>20?1.15:(gz<-13?-0.85:0));}
       if(pavedAt(gx,gz))continue;
-      collect('grass','vegetation','grass_tuft',gx,0.0,gz,
-        wxHash(gi)*6.28,0.8+wxHash(gi*11)*0.9);}
+      var gv=(zone>=0.58&&wxHash(gi*17)<0.62)?'grass_b'
+        :(wxHash(gi*19)<0.24?'grass_c':'grass_a');
+      collect(gi%6===0?'grasscore':'grass','vegetation',gv,gx,0.0,gz,
+        wxHash(gi)*6.28,0.75+wxHash(gi*11)*0.55);}
     /* facade kit */
     collect('core','sculta','sign_frame',0,3.08,14.22,Math.PI,1);
     collect('core','facade_soft','ramp_wedge',1.35,0,13.95,Math.PI,1);
@@ -2997,6 +3063,7 @@ function outdoorApplyDetail(){
     flush('core',scene,true);
     flush('hi',outdoorHiGroup,true);
     flush('grass',outdoorHiGroup,false);
+    flush('grasscore',scene,false);
     outdoorApplyDetail();
     /* vending machine keeps its own textured materials */
     if(kits.vending){
@@ -15171,7 +15238,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.47',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.47.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
