@@ -1420,6 +1420,8 @@ function wxStep(dt){
     window.__fac49Uni.uSnow.value=WX.snowG;} /* v0.10.49 */
   if(window.__asp50Uni){window.__asp50Uni.uWet.value=WX.wet;
     window.__asp50Uni.uSnow.value=WX.snowG;} /* v0.10.50 */
+  if(window.__prop52Uni){window.__prop52Uni.uWet.value=WX.wet;
+    window.__prop52Uni.uSnow.value=WX.snowG;} /* v0.10.52 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -2798,6 +2800,171 @@ function outdoorApplyDetail(){
         var key=mat.name||'vc';
         (buckets[bucket][key]=buckets[bucket][key]||
           {mat:mat,geos:[]}).geos.push(geo);});});}
+
+  /* v0.10.52 outdoor props realism (loop: next fakest
+     after v0.10.51 puddles was the Sculta street props).
+     Audit: sculta.glb materials are all flat baseColorFactor
+     with no texture; the v0.10.44 patina scales (stain
+     q*.143) are building-sized, so on a 0.7m cone or 1.8m
+     bench they read as one uniform tint -- saturated
+     orange cones, flat orange-brown bench slats, plastic
+     red bikes, uniform pale guardrail, no dust, no rust,
+     no snow settling on top faces. This round: prop-scale
+     world-space shader on s43_* materials only, decay
+     field quoted from norio/tokyo-platform patina.ts
+     (MIT, same recipe as v0.10.44/49/50, own scales):
+     wood grain + silvering, painted/plastic UV chalk fade
+     + scratch-to-primer + scuffs, galvanised spangle +
+     rust bleed (metalness drops in rust), concrete
+     aggregate speckle + moss at base, rubber dust film,
+     copper verdigris; all classes get base dirt, rain
+     streaks, wet darkening and snow on up-facing tops.
+     Emissive lenses/reflectors excluded. Cabinets and
+     furniture untouched (user exclusion); judgement /
+     chart / multiplayer / collision / layout untouched;
+     indoor ~4000K and indoor lights untouched; awning
+     and procedural v0.10.42 not restored. WebGPU copy:
+     onBeforeCompile is WebGL-only (same as v0.10.44/49/50),
+     logic synced, no TSL mirror. */
+  var prop52Uni={uWet:{value:0},uSnow:{value:0}};
+  window.__prop52Uni=prop52Uni;
+  function prop52Class(name){
+    if(!/^s43_/.test(name||''))return -1;
+    if(/lens|reflector/.test(name))return -1;
+    if(/wood/.test(name))return 0;
+    if(/concrete|curb/.test(name))return 3;
+    if(/rubber|leather|chain|dark_cavity/.test(name))return 4;
+    if(/copper|brass/.test(name))return 5;
+    if(/galv|steel|rim|spoke|cast_iron|post_grey|sign_dark|crank/.test(name))return 2;
+    return 1;}
+  function prop52Inject(mat,cls){
+    if(mat.userData.prop52!=null)return;
+    mat.userData.prop52=cls;
+    var tune=[{rough:0.78,env:0.40},{rough:null,env:0.55},
+      {rough:null,env:1.05},{rough:0.95,env:0.35},
+      {rough:0.94,env:0.30},{rough:null,env:0.85}][cls];
+    if(tune.rough!=null)mat.roughness=tune.rough;
+    else if(cls===1)mat.roughness=Math.min(0.85,mat.roughness+0.07);
+    mat.envMapIntensity=tune.env;
+    mat.customProgramCacheKey=function(){return 'prop52-'+cls;};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uPropDecay={value:__decayTex};
+      sh.uniforms.uPropWet=prop52Uni.uWet;
+      sh.uniforms.uPropSnow=prop52Uni.uSnow;
+      sh.uniforms.uPropCls={value:cls};
+      sh.vertexShader='varying vec3 vPropW;varying vec3 vPropN;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vPropW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+        +'vPropN=normal;');
+      sh.fragmentShader=('uniform sampler2D uPropDecay;\n'
+        +'uniform float uPropWet;uniform float uPropSnow;\n'
+        +'uniform float uPropCls;\n'
+        +'varying vec3 vPropW;varying vec3 vPropN;\n'
+        +'float gPropRough=0.0;float gPropMetal=0.0;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec3 nrm=normalize(vPropN);vec3 dirA=abs(nrm);'
+        +'vec2 sideQ=dirA.x>0.7?vec2(vPropW.z,-vPropW.y)'
+        +':vec2(vPropW.x,-vPropW.y);'
+        +'vec2 q=dirA.y>0.68?vPropW.xz:sideQ;'
+        +'float stain=texture2D(uPropDecay,q*0.35+0.19).r;'
+        +'float mid=texture2D(uPropDecay,q*1.7+0.43).r;'
+        +'vec3 fine=texture2D(uPropDecay,q*3.5+0.67).rgb;'
+        +'float micro=texture2D(uPropDecay,q*9.0+0.29).b;'
+        +'float runs=texture2D(uPropDecay,'
+        +'vec2(q.x*7.0+0.11,q.y*0.55)).r;'
+        +'float scratch=texture2D(uPropDecay,q*4.2+0.71).g;'
+        +'float up=smoothstep(0.55,0.92,nrm.y);'
+        +'float side=1.0-dirA.y;'
+        +'float baseDirt=smoothstep(0.38,0.02,vPropW.y);'
+        +'float shade=stain*0.5+mid*0.35+fine.r*0.25;'
+        +'diffuseColor.rgb*=0.90+0.18*shade;'
+        +'diffuseColor.rgb*=1.0-baseDirt*0.34'
+        +'*(0.45+0.55*mid);'
+        +'diffuseColor.rgb*=1.0-side*runs*0.16;'
+        +'float lum=dot(diffuseColor.rgb,'
+        +'vec3(0.30,0.59,0.11));'
+        +'if(uPropCls<0.5){'
+        /* wood: grain across the slat, silvered top */
+        +'float gc=dirA.y>0.68?vPropW.z:vPropW.y;'
+        +'float grain=0.5+0.5*sin(gc*95.0'
+        +'+(fine.r-0.5)*10.0+stain*5.0);'
+        +'diffuseColor.rgb*=0.80+0.34*grain;'
+        +'diffuseColor.rgb*=0.92+0.16*micro;'
+        +'float silver=up*(0.35+0.65*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.20,0.175,0.145),silver*0.38);'
+        +'gPropRough=(shade-0.55)*0.22+grain*0.06;'
+        +'}else if(uPropCls<1.5){'
+        /* painted / plastic: chalk fade, scuff, scratches */
+        +'float chalk=(0.16+0.22*up)*(0.4+0.6*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum)*1.12+0.035,chalk);'
+        +'float scuff=smoothstep(0.60,0.92,'
+        +'mid*0.55+fine.r*0.45);'
+        +'diffuseColor.rgb*=1.0-scuff*0.32;'
+        +'float scr=smoothstep(0.55,0.95,scratch)'
+        +'*(0.35+0.65*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.30,0.31,0.32),scr*0.45);'
+        +'gPropRough=(shade-0.55)*0.28+chalk*0.35'
+        +'-scr*0.10;'
+        +'}else if(uPropCls<2.5){'
+        /* galvanised / steel: spangle + rust bleed */
+        +'float spangle=mid*0.6+fine.r*0.4;'
+        +'diffuseColor.rgb*=0.90+0.28*spangle;'
+        +'float rust=smoothstep(0.66,0.97,'
+        +'stain*0.50+runs*0.42*side+baseDirt*0.38);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.26,0.125,0.055),rust*0.45);'
+        +'gPropMetal=-rust*0.65;'
+        +'gPropRough=(spangle-0.5)*0.26+rust*0.38;'
+        +'}else if(uPropCls<3.5){'
+        /* concrete: aggregate speckle, cracks, moss */
+        +'diffuseColor.rgb*=0.86+0.26*micro;'
+        +'float agg=smoothstep(0.72,0.95,fine.r);'
+        +'diffuseColor.rgb*=1.0-agg*0.30;'
+        +'diffuseColor.rgb*=1.0-scratch*0.42;'
+        +'float moss=baseDirt*(0.30+0.70*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.075,0.16,0.045),moss*0.38);'
+        +'gPropRough=(shade-0.55)*0.18;'
+        +'}else if(uPropCls<4.5){'
+        /* rubber / leather: dust film on top */
+        +'diffuseColor.rgb*=0.90+0.20*micro;'
+        +'float dust=up*(0.35+0.65*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.15,0.145,0.13),dust*0.34);'
+        +'gPropRough=(shade-0.55)*0.15-dust*0.08;'
+        +'}else{'
+        /* copper / brass: verdigris patches */
+        +'float verd=smoothstep(0.58,0.92,'
+        +'stain*0.6+mid*0.4);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.05,0.24,0.19),verd*0.50);'
+        +'gPropMetal=-verd*0.5;'
+        +'gPropRough=(shade-0.55)*0.25+verd*0.30;'
+        +'}'
+        /* wet darkening + snow settling on tops (all) */
+        +'diffuseColor.rgb*=1.0-0.22*uPropWet;'
+        +'float snowTop=smoothstep(0.60,0.92,nrm.y)'
+        +'*uPropSnow*(0.55+0.45*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.85,0.89,0.97),snowTop*0.90);'
+        +'gPropRough+=-0.26*uPropWet+snowTop*0.30;'
+        +'}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor'
+        +'+gPropRough,0.16,1.0);')
+        .replace('#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n'
+        +'metalnessFactor=clamp(metalnessFactor'
+        +'+gPropMetal,0.0,1.0);');};}
+
+
   /* v0.10.47 leaf-spray alpha texture (procedural, near-white
      so vertex colour tints): clustered small leaves on a stem,
      alphaTest cuts the diamond card into foliage silhouette. */
@@ -2862,18 +3029,42 @@ function outdoorApplyDetail(){
         +'*back*1.35*(1.0-uSnow*0.7);}');};}
 
   /* v0.10.47.1 user: 「草地和草重新設計」-- blade-cluster alpha
-     texture (procedural fan of tapered blades, near-white so
-     vertex colour tints) for the rebuilt grass_a/b/c tufts. */
+     texture for the grass_a/b/c tufts. v0.10.54 shore-grass
+     realism (loop: next fakest named in v0.10.53 README):
+     audit -- shore verge was a uniform row of bright lime
+     spikes (6 same-height saturated cards, lush/flowering
+     tufts mixed in, uniform straight-band scatter, no shadow).
+     grass_b rebuilt in Blender (blender/shore54.py: arching
+     outer ring + upright core, olive/sage/straw palette, tan
+     seed heads, same name/origin/materials). Here: thinner
+     gradient blades (dark base -> pale tip, 26% straw) so
+     cards stop reading as solid spikes; world-space patch /
+     dry-straw / salt-bleach shader (decay field quoted from
+     norio/tokyo-platform patina.ts MIT, same recipe as
+     v0.10.44/49/50/52/53, own scales); clumped shore scatter
+     with bare gaps, seaward taper, no flowering tufts in the
+     salt spray; alpha-tested shadow casting grounds tufts.
+     Cabinets/furniture untouched; judgement/chart/multiplayer/
+     collision/layout untouched; indoor ~4000K and indoor
+     lights untouched; awning and procedural v0.10.42 not
+     restored. WebGPU copy: onBeforeCompile is WebGL-only
+     (same as v0.10.44/49/50/52/53), logic synced, no TSL
+     mirror. */
   var __grassTex=(function(){
     var n=256,cv=document.createElement('canvas');cv.width=cv.height=n;
     var ctx=cv.getContext('2d');ctx.clearRect(0,0,n,n);
     var seed=47147;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
       return seed/4294967296;}
-    for(var i=0;i<130;i++){
-      var bx=n/2+(rng()-0.5)*n*0.72, tx=bx+(rng()-0.5)*n*0.55,
-          ty=n*(0.04+rng()*0.42), w=3.2+rng()*4.2,
-          g=195+Math.floor(rng()*60);
-      ctx.fillStyle='rgba('+(g-42)+','+g+','+(g-78)+',1)';
+    for(var i=0;i<215;i++){
+      var bx=n/2+(rng()-0.5)*n*0.78, tx=bx+(rng()-0.5)*n*0.66,
+          ty=n*(0.03+rng()*0.50), w=1.7+rng()*2.7,
+          straw=rng()<0.26, g=212+Math.floor(rng()*43),
+          gr=ctx.createLinearGradient(0,n,0,ty);
+      if(straw){gr.addColorStop(0,'rgba(118,112,64,1)');
+        gr.addColorStop(1,'rgba('+(g+28)+','+(g-8)+','+(g-92)+',1)');}
+      else{gr.addColorStop(0,'rgba(78,106,56,1)');
+        gr.addColorStop(1,'rgba('+(g-58)+','+g+','+(g-86)+',1)');}
+      ctx.fillStyle=gr;
       ctx.beginPath();ctx.moveTo(bx-w,n);
       ctx.quadraticCurveTo(bx-w*0.4,(n+ty)/2,tx,ty);
       ctx.quadraticCurveTo(bx+w*0.4,(n+ty)/2,bx+w,n);
@@ -2886,10 +3077,11 @@ function outdoorApplyDetail(){
     mat.side=THREE.DoubleSide;mat.roughness=0.95;
     mat.envMapIntensity=0.32;
     mat.customProgramCacheKey=function(){
-      return withMap?'grass471':'grass471vc';};
+      return withMap?'grass54':'grass54vc';};
     mat.onBeforeCompile=function(sh){
       Object.keys(leafUni).forEach(function(k){
         sh.uniforms[k]=leafUni[k];});
+      sh.uniforms.uGrassDecay={value:__decayTex};
       sh.vertexShader=('uniform float uWindT;varying vec3 vGrassW;'
         +'varying float vGrassH;\n')+sh.vertexShader
         .replace('#include <begin_vertex>',
@@ -2903,13 +3095,29 @@ function outdoorApplyDetail(){
         +'vGrassW=position;vGrassH=gh;');
       sh.fragmentShader=('uniform float uSnow;uniform float uWet;'
         +'uniform vec3 uSunDir;uniform vec3 uSunCol;'
+        +'uniform sampler2D uGrassDecay;'
         +'varying vec3 vGrassW;varying float vGrassH;\n')
         +sh.fragmentShader
         .replace('#include <map_fragment>',
         '#include <map_fragment>\n'
+        +'{vec2 gq=vGrassW.xz;'
+        +'float gPatch=texture2D(uGrassDecay,gq*0.13+0.29).r;'
+        +'float gFine=texture2D(uGrassDecay,gq*0.85+0.61).r;'
+        +'diffuseColor.rgb*=0.96+0.34*vGrassH;'
+        +'diffuseColor.rgb*=0.86+0.28*gFine;'
+        +'float gDry=smoothstep(0.55,0.85,gPatch)'
+        +'*(0.35+0.65*vGrassH);'
+        +'float lum=dot(diffuseColor.rgb,vec3(0.333));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum*1.25,lum*1.08,lum*0.55),gDry*0.55);'
+        +'float gShore=max(smoothstep(30.9,31.7,vGrassW.z),'
+        +'smoothstep(15.6,16.4,abs(vGrassW.x)));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.44,0.42,0.23),gShore*vGrassH*0.30);'
+        +'diffuseColor.rgb*=1.0-gShore*(1.0-vGrassH)*0.25;'
         +'diffuseColor.rgb*=1.0-0.30*uWet;'
         +'diffuseColor.rgb=mix(diffuseColor.rgb,'
-        +'vec3(0.90,0.93,1.0),uSnow*(0.30+0.55*vGrassH));')
+        +'vec3(0.90,0.93,1.0),uSnow*(0.16+0.62*vGrassH*vGrassH));}')
         .replace('#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\n'
         +'roughnessFactor=clamp(roughnessFactor-0.30*uWet,0.4,1.0);')
@@ -2918,7 +3126,7 @@ function outdoorApplyDetail(){
         +'{vec3 vDir=normalize(vGrassW-cameraPosition);'
         +'float back=pow(max(dot(vDir,uSunDir),0.0),4.0);'
         +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
-        +'*back*0.95*vGrassH*(1.0-uSnow*0.7);}');};}
+        +'*back*0.82*vGrassH*(1.0-uSnow*0.7);}');};}
   /* v0.10.50 asphalt realism (user loop: keep improving
      until it looks real; cabinets/furniture excluded).
      Audit: parking.glb asphalt45 albedo texture averages
@@ -3079,6 +3287,102 @@ function outdoorApplyDetail(){
         '#include <roughnessmap_fragment>\n'
         +'roughnessFactor=clamp(roughnessFactor*1.15+0.04'
         +'+gAspRough,0.30,1.0);');};}
+
+  /* v0.10.53 shore-rock realism (loop: next fakest after
+     v0.10.52 props, as named in its README). Audit: rocks were
+     776-tri auto-smooth ico-sphere sculpts in the shared 'vc'
+     material -- smooth brown mounds with building-scale patina.
+     Geometry re-sculpted in Blender (blender/rock53.py:
+     fracture planes, strata terraces, joint grooves, ~1.9k
+     tris/rock, grey granite + lichen + wet-band vertex colour,
+     same names/origins/scales so placements/collision/layout
+     unchanged) under a dedicated 'rock53' material. This shader
+     adds world-space detail at rock scale, decay field quoted
+     from norio/tokyo-platform patina.ts (MIT, same recipe as
+     v0.10.44/49/50/52, own scales): strata banding with dark
+     seams, branching cracks, mineral grain, lichen on
+     up-facing surfaces, dark wet band + algae near sea level
+     (y~-0.38) with a wet sheen (roughness floor 0.32, never a
+     mirror), rain darkening, snow on tops. Cabinets/furniture
+     untouched; judgement/chart/multiplayer/collision/layout
+     untouched; indoor ~4000K and indoor lights untouched;
+     awning and procedural v0.10.42 not restored. WebGPU copy:
+     onBeforeCompile is WebGL-only (same as v0.10.44/49/50/52),
+     logic synced, no TSL mirror. */
+  function rock53Inject(mat){
+    if(mat.userData.rock53)return;
+    mat.userData.rock53=true;
+    mat.roughness=0.94;mat.envMapIntensity=0.48;
+    mat.customProgramCacheKey=function(){return 'rock53';};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uRockDecay={value:__decayTex};
+      sh.uniforms.uRockWet=prop52Uni.uWet;
+      sh.uniforms.uRockSnow=prop52Uni.uSnow;
+      sh.vertexShader='varying vec3 vRockW;varying vec3 vRockN;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vRockW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+        +'vRockN=normal;');
+      sh.fragmentShader=('uniform sampler2D uRockDecay;\n'
+        +'uniform float uRockWet;uniform float uRockSnow;\n'
+        +'varying vec3 vRockW;varying vec3 vRockN;\n'
+        +'float gRockRough=0.0;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec3 nrm=normalize(vRockN);vec3 dirA=abs(nrm);'
+        +'vec2 sideQ=dirA.x>0.7?vec2(vRockW.z,-vRockW.y)'
+        +':vec2(vRockW.x,-vRockW.y);'
+        +'vec2 q=dirA.y>0.68?vRockW.xz:sideQ;'
+        +'float stain=texture2D(uRockDecay,q*0.22+0.31).r;'
+        +'float mid=texture2D(uRockDecay,q*1.1+0.57).r;'
+        +'vec3 fine=texture2D(uRockDecay,q*3.4+0.13).rgb;'
+        +'float micro=texture2D(uRockDecay,q*11.0+0.41).b;'
+        +'float crack=texture2D(uRockDecay,q*1.9+0.23).g;'
+        +'float crack2=texture2D(uRockDecay,q*4.6+0.71).g;'
+        +'float shade=stain*0.5+mid*0.35+fine.r*0.25;'
+        /* strata bands following world height, warped by stain */
+        +'float band=vRockW.y*2.6+(stain-0.5)*1.3;'
+        +'float fr=fract(band);'
+        +'float strata=smoothstep(0.0,0.18,fr)'
+        +'*(1.0-smoothstep(0.68,0.96,fr));'
+        +'diffuseColor.rgb*=0.86+0.24*strata;'
+        +'float seam=smoothstep(0.09,0.0,fr)'
+        +'+smoothstep(0.91,1.0,fr);'
+        +'diffuseColor.rgb*=1.0-seam*0.20;'
+        /* mineral grain + branching cracks */
+        +'diffuseColor.rgb*=0.88+0.24*fine.r;'
+        +'diffuseColor.rgb*=0.94+0.12*micro;'
+        +'diffuseColor.rgb*=1.0-clamp(crack*0.34'
+        +'+crack2*0.18,0.0,0.52);'
+        /* lichen on up-facing, above the splash zone */
+        +'float up=smoothstep(0.30,0.78,nrm.y)'
+        +'*smoothstep(-0.10,0.25,vRockW.y);'
+        +'float lich=smoothstep(0.52,0.82,mid*0.6+stain*0.4);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.16,0.20,0.11),up*lich*0.42);'
+        +'float orange=up*smoothstep(0.88,0.98,micro)*lich;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.34,0.15,0.04),orange*0.55);'
+        /* wet band + algae near sea level (y~-0.38) */
+        +'float wetBand=smoothstep(0.10,-0.30,vRockW.y'
+        +'+(mid-0.5)*0.14);'
+        +'diffuseColor.rgb*=1.0-wetBand*0.40;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.03,0.09,0.035),wetBand*stain*0.45);'
+        /* rain darkening + snow on tops */
+        +'diffuseColor.rgb*=1.0-0.20*uRockWet;'
+        +'float snowTop=smoothstep(0.35,0.75,nrm.y)'
+        +'*uRockSnow*(0.65+0.35*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.85,0.89,0.97),snowTop*0.88);'
+        +'gRockRough=(shade-0.55)*0.20-wetBand*0.36'
+        +'-uRockWet*0.22+snowTop*0.30;'
+        +'}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor+gRockRough,'
+        +'0.32,1.0);');};}
   function flush(bucket,parent,cast){
     Object.keys(buckets[bucket]).forEach(function(key){
       var b=buckets[bucket][key];
@@ -3088,6 +3392,10 @@ function outdoorApplyDetail(){
       var mat=b.mat.clone();
       mat.vertexColors=true;
       if(mat.name==='leaf'&&bucket!=='grass')leafInject(mat);
+      else if(bucket!=='grass'){
+        if(mat.name==='rock53')rock53Inject(mat);
+        else{var pc52=prop52Class(mat.name);
+        if(pc52>=0)prop52Inject(mat,pc52);}} /* v0.10.52 props, v0.10.53 rocks */
       if(bucket==='grass'||bucket==='grasscore')
         grassInject(mat,mat.name==='grass47');
       var mesh=new THREE.Mesh(merged,mat);
@@ -3095,6 +3403,11 @@ function outdoorApplyDetail(){
         mesh.customDepthMaterial=new THREE.MeshDepthMaterial({
           depthPacking:THREE.RGBADepthPacking,map:__leafTex,
           alphaTest:0.42});
+      if((bucket==='grass'||bucket==='grasscore')
+        &&mat.name==='grass47')
+        mesh.customDepthMaterial=new THREE.MeshDepthMaterial({
+          depthPacking:THREE.RGBADepthPacking,map:__grassTex,
+          alphaTest:0.38}); /* v0.10.54 tuft shadows */
       mesh.castShadow=!!cast;mesh.receiveShadow=true;
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
       parent.add(mesh);});}
@@ -3250,10 +3563,25 @@ function outdoorApplyDetail(){
       else{gx=(wxHash(gi*3)<0.5?-1:1)*(16.2+wxHash(gi*5)*1.2);
         gz=-14.5+wxHash(gi*7)*27.3;}
       if(pavedDist(gx,gz)<0.70)continue;
-      var gv=(zone>=0.58&&wxHash(gi*17)<0.62)?'grass_b'
-        :(wxHash(gi*19)<0.24?'grass_c':'grass_a');
+      var gScale=0.75+wxHash(gi*11)*0.55,gv;
+      if(zone>=0.58&&zone<0.80){
+        /* v0.10.54 shore verge: clumped tussocks with bare
+           gaps, shorter toward the sea, no flowering tufts
+           in the salt spray; scale capped so arching blades
+           stay off the pavement (v0.10.47.2 margin) */
+        var clump=0.5+0.5*Math.sin(gx*0.52
+          +Math.sin(gx*0.21+1.7)*2.3);
+        if(wxHash(gi*23)>0.30+0.70*clump)continue;
+        gv=wxHash(gi*17)<0.86?'grass_b':'grass_a';
+        gScale=Math.min(1.18,(0.62+0.55*clump
+          +wxHash(gi*11)*0.25)
+          *(1.0-Math.max(0,gz-31.65)*0.30));
+      }else if(zone>=0.80){
+        gv=wxHash(gi*17)<0.55?'grass_b'
+          :(wxHash(gi*19)<0.20?'grass_c':'grass_a');
+      }else gv=wxHash(gi*19)<0.24?'grass_c':'grass_a';
       collect(gi%6===0?'grasscore':'grass','vegetation',gv,gx,-0.03,gz,
-        wxHash(gi)*6.28,0.75+wxHash(gi*11)*0.55);}
+        wxHash(gi)*6.28,gScale);}
     /* facade kit */
     collect('core','sculta','sign_frame',0,3.08,14.22,Math.PI,1);
     collect('core','facade_soft','ramp_wedge',1.35,0,13.95,Math.PI,1);
@@ -3310,8 +3638,8 @@ function outdoorApplyDetail(){
         -9.92+bx2*3.3,0,16.15,0,1);
     flush('core',scene,true);
     flush('hi',outdoorHiGroup,true);
-    flush('grass',outdoorHiGroup,false);
-    flush('grasscore',scene,false);
+    flush('grass',outdoorHiGroup,true); /* v0.10.54 cast */
+    flush('grasscore',scene,true);
     outdoorApplyDetail();
     /* vending machine keeps its own textured materials */
     if(kits.vending){
@@ -15701,7 +16029,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.51',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.54',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
