@@ -3247,6 +3247,167 @@ function roof59Kit(){
   grp.add(mesh);grp.add(beacon);
   window.__roof59={tris:Math.round(tris),draws:2};
   return grp;}
+/* ============ v0.10.60 SIGN FASCIA REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.59 noted next candidate): the navy sign
+   band read as a flat saturated-blue slab at noon and
+   as a regular barcode at dusk -- the GLB corrugation
+   is 0.50m pitch / 0.07m deep, far wider and deeper
+   than real fascia cladding, with one uniform colour,
+   no panel construction, no flashing, no fasteners.
+   This round: hide the corrugated front sheet (old
+   mesh removed from view, not left under the new one)
+   and build a real ACM panel fascia in its place --
+   8 panels with recessed dark joints, per-panel depth
+   offsets and tint (one replacement panel slightly
+   off-shade), top flashing cap, bottom shadow rail,
+   rows of visible fasteners, panelled side returns.
+   Letters/icon/plaque/blade sign and their emissive
+   untouched (panel front stays behind their faces).
+   Weathering shader: UV chalking stronger toward the
+   top, mottling, rain streaks under the flashing,
+   faint rust weep under fastener rows, wet darkening,
+   snow only on the flashing top (decay field quoted
+   from norio/tokyo-platform patina.ts MIT, same recipe
+   family as v0.10.49/59). Cabinets/furniture untouched;
+   judgement/multiplayer/collision/layout untouched;
+   interior 4000K + lights untouched. */
+function sign60Inject(mat){
+  mat.customProgramCacheKey=function(){return 'sign60';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uFacWet=fac49Uni.uWet;
+    sh.uniforms.uFacSnow=fac49Uni.uSnow;
+    sh.vertexShader='varying vec3 vSgW;varying vec3 vSgN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vSgW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vSgN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uFacWet;uniform float uFacSnow;\n'
+      +'varying vec3 vSgW;varying vec3 vSgN;\n'
+      +'float gSgRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vSgN);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'float top=smoothstep(0.6,0.9,fn.y);'
+      +'float u=adir.x>adir.z?vSgW.z:vSgW.x;'
+      +'vec2 q=top>0.5?vSgW.xz:vec2(u,-vSgW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851).rgb;'
+      +'float runs=texture2D(uFacDecay,'
+      +'vec2(u*2.64,-vSgW.y*0.149)).r;'
+      +'float shade=stain*0.58+detail.r*0.35+runs*0.26'
+      +'+detail.b*0.076+0.052;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      /* UV chalking: navy panels fade grey-blue, more
+         toward the sun-exposed top of the band */
+      +'float chalk=(0.25+0.75*smoothstep(4.2,5.85,vSgW.y))'
+      +'*(0.35+0.65*mottle)*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.13,0.20,0.38),chalk*0.20);'
+      +'diffuseColor.rgb*=1.0-mottle*0.09*vert;'
+      /* rain streaks running down from the flashing */
+      +'float drip=exp(-max(5.85-vSgW.y,0.0)/0.55)*vert;'
+      +'float streak=smoothstep(0.58,0.86,runs)*drip'
+      +'*(0.35+0.65*mottle);'
+      +'diffuseColor.rgb*=1.0-streak*0.16;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.34,0.38),streak*0.20);'
+      /* faint rust weep below the fastener rows */
+      +'float weep=(exp(-abs(vSgW.y-5.55)/0.16)'
+      +'+exp(-abs(vSgW.y-4.32)/0.16))*vert'
+      +'*smoothstep(0.66,0.90,runs);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.17,0.09),weep*0.16);'
+      /* dust/grime settling at the bottom rail */
+      +'float base=smoothstep(4.55,4.18,vSgW.y)*vert;'
+      +'diffuseColor.rgb*=1.0-base*'
+      +'(0.10+0.20*smoothstep(0.42,0.78,shade));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*uFacSnow*0.85);'
+      +'diffuseColor.rgb*=1.0-0.24*uFacWet;'
+      +'gSgRough=(shade-0.55)*0.34+chalk*0.16'
+      +'-uFacWet*0.30;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gSgRough,'
+      +'0.22,1.0);');};}
+function sign60Kit(){
+  var geos=[];
+  function paint(geo,r,g,b){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=g;col[i*3+2]=b;}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function box(w,h,d,x,y,z,c,rx){
+    var geo=new THREE.BoxGeometry(w,h,d);
+    if(rx)geo.rotateX(rx);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  function disc(r,x,y,z,c,side){
+    var geo=new THREE.CylinderGeometry(r,r,0.014,10);
+    if(side)geo.rotateZ(Math.PI/2);else geo.rotateX(Math.PI/2);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  /* world bounds of the GLB sign band (scale 1.02/1.01,
+     offset -0.16/-0.14): front sheet x[-14.24,13.92]
+     y[4.2,5.8], corrugation crest z=14.98, icon plate
+     face z=15.00, plaque face z=15.03, letters ahead.
+     New panel fronts stay at z<=14.965. */
+  var X0=-14.236,X1=13.916,W=X1-X0,CX=(X0+X1)/2;
+  var BACK=[0.020,0.035,0.075],FLASH=[0.30,0.34,0.40],
+      RAIL=[0.05,0.07,0.12],SCREW=[0.55,0.57,0.58];
+  /* recessed dark backing seen through the joints */
+  box(W,1.60,0.05,CX,5.0,14.885,BACK);
+  /* 8 ACM panels: tint/depth vary a little per panel,
+     panel 5 is a later replacement, slightly off-shade */
+  var TINT=[[0.095,0.195,0.445],[0.105,0.210,0.470],
+    [0.090,0.188,0.430],[0.110,0.215,0.480],
+    [0.098,0.200,0.455],[0.128,0.235,0.505],
+    [0.092,0.192,0.438],[0.102,0.205,0.465]];
+  var DEP=[0.000,0.008,-0.006,0.010,-0.004,0.012,-0.008,0.004];
+  var pw=W/8;
+  for(var i=0;i<8;i++){
+    var px=X0+pw*(i+0.5),front=14.955+DEP[i];
+    box(pw-0.028,1.50,0.055,px,5.0,front-0.0275,TINT[i]);
+    /* fastener rows near top/bottom edges */
+    [-0.42,0,0.42].forEach(function(f){
+      disc(0.019,px+f*pw,5.62,front+0.004,SCREW,0);
+      disc(0.019,px+f*pw,4.38,front+0.004,SCREW,0);});}
+  /* top flashing cap: sloped galv, drip edge proud of
+     the panels, end caps closing the band ends */
+  box(W+0.06,0.045,0.34,CX,5.845,14.86,FLASH,-0.16);
+  box(W+0.06,0.10,0.035,CX,5.795,15.005,FLASH);
+  box(0.04,0.16,0.30,X0-0.01,5.82,14.87,FLASH);
+  box(0.04,0.16,0.30,X1+0.01,5.82,14.87,FLASH);
+  /* bottom shadow rail above the existing drip trim */
+  box(W,0.07,0.06,CX,4.215,14.93,RAIL);
+  /* side returns: two panels each over the GLB return
+     boxes (outer faces x=-14.45 / x=14.13 world) */
+  [[-14.462,-1],[14.142,1]].forEach(function(s){
+    [11.68,13.50].forEach(function(zc,zi){
+      box(0.05,1.50,1.78,s[0],5.0,zc,
+        TINT[zi?2:1]);
+      [-0.7,0,0.7].forEach(function(f){
+        disc(0.019,s[0]+s[1]*0.028,5.62,zc+f,SCREW,1);
+        disc(0.019,s[0]+s[1]*0.028,4.38,zc+f,SCREW,1);});});
+    box(0.30,0.045,3.70,s[0]-s[1]*0.10,5.845,12.59,FLASH);
+    box(0.035,0.10,3.70,s[0]+s[1]*0.02,5.795,12.59,FLASH);});
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.38,metalness:0.22,envMapIntensity:0.85});
+  sign60Inject(mat);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var tris=merged.index?merged.index.count/3:
+    merged.attributes.position.count/3;
+  window.__sign60={tris:Math.round(tris),draws:1};
+  return mesh;}
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -3272,6 +3433,9 @@ function roof59Kit(){
          removed, rebuilt as apron.glb forecourt pavers */
       if(/^(ForecourtSlab|ForecourtRamp|YellowLine_)/.test(m.name))
         m.visible=false;
+      /* v0.10.60 corrugated sign sheet replaced by ACM
+         panel fascia (sign60Kit), old sheet hidden */
+      if(m.name==='SignCorrugatedFront')m.visible=false;
       var mats=Array.isArray(m.material)?m.material:[m.material];
       mats.forEach(function(mat){
         if(!mat)return;
@@ -3303,6 +3467,7 @@ function roof59Kit(){
     scene.add(inner);storeReg(inner); /* shell + sign scale too */
     scene.add(fac49Trim()); /* v0.10.49 coping/plinth/spouts */
     scene.add(roof59Kit()); /* v0.10.59 roof equipment */
+    scene.add(sign60Kit()); /* v0.10.60 sign fascia */
     if(window.__fac49){var seen49={};
       inner.traverse(function(m){if(!m.isMesh)return;
         (Array.isArray(m.material)?m.material:[m.material])
@@ -16805,7 +16970,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.59',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.60',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
