@@ -1436,6 +1436,8 @@ function wxStep(dt){
     window.__asp50Uni.uSnow.value=WX.snowG;} /* v0.10.50 */
   if(window.__prop52Uni){window.__prop52Uni.uWet.value=WX.wet;
     window.__prop52Uni.uSnow.value=WX.snowG;} /* v0.10.52 */
+  if(window.__lh56Uni){window.__lh56Uni.uWet.value=WX.wet;
+    window.__lh56Uni.uSnow.value=WX.snowG;} /* v0.10.56 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -1538,30 +1540,333 @@ scene.add(seaMesh);
     dummy.updateMatrix();rocks.setMatrixAt(ri++,dummy.matrix);}
   rocks.instanceMatrix.needsUpdate=true;
   scene.add(rocks);
-  /* distant lighthouse silhouette in the fog (SE) */
+  /* v0.10.56 lighthouse realism (loop: next fakest named
+     in v0.10.55 README). Audit: flat-topped truncated
+     cylinder + red band on a perfect cone saucer, no lamp
+     room/gallery/windows/door, night was only a glow
+     sprite. Rebuilt as one merged-geometry system at the
+     same spot/scale: noise-displaced rocky islet with
+     wet/algae/lichen vertex colour + satellite rocks +
+     foam lace ring, lathe-profile tapered tower (white +
+     red band, rims), stone plinth, spiral windows, door
+     facing the shop, corbelled gallery with railing,
+     glazed lamp room with mullions, conical roof and
+     finial, keeper's hut with pitched roof/chimney/lit
+     windows, rotating twin beams at night. Weathering
+     shader (world-space streaks/rust/chips/grime, wet
+     darkening, snow on up-facing; WebGL onBeforeCompile
+     path, same recipe family as v0.10.44/49/52, own
+     noise/scales). Cabinets/furniture untouched;
+     judgement/chart/multiplayer/collision/layout
+     untouched; indoor ~4000K and indoor lights untouched;
+     awning and procedural v0.10.42 not restored. */
   var lh=new THREE.Group();
-  var mound=new THREE.Mesh(new THREE.ConeGeometry(9,3.2,18),
-    new THREE.MeshStandardMaterial({color:0x4d5a55,
-      roughness:1}));
-  mound.position.y=-0.6;lh.add(mound);
-  var tower=new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9,1.25,7.5,12),
-    new THREE.MeshStandardMaterial({color:0xe8e2d4,
-      roughness:0.8}));
-  tower.position.y=4.6;lh.add(tower);
-  var band=new THREE.Mesh(
-    new THREE.CylinderGeometry(1.02,1.12,1.6,12),
-    new THREE.MeshStandardMaterial({color:0xb03a30,
-      roughness:0.8}));
-  band.position.y=5.6;lh.add(band);
+  var lhUni={uWet:{value:0},uSnow:{value:0}};
+  window.__lh56Uni=lhUni;
+  function lhNoiseA(a,k){return Math.sin(a*3+k)*0.45
+    +Math.sin(a*7+k*2.1)*0.30+Math.sin(a*13+k*4.3)*0.25;}
+  function lhPaint(mat){
+    mat.customProgramCacheKey=function(){return 'lh56';};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uLhWet=lhUni.uWet;
+      sh.uniforms.uLhSnow=lhUni.uSnow;
+      sh.vertexShader='varying vec3 vLhW;varying vec3 vLhN;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vLhW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+        +'vLhN=normalize(mat3(modelMatrix)*normal);');
+      sh.fragmentShader=('uniform float uLhWet;'
+        +'uniform float uLhSnow;\n'
+        +'varying vec3 vLhW;varying vec3 vLhN;\n'
+        +'float gLhRough=0.0;\n'
+        +'float lhHash(vec2 c){return fract(sin(dot(c,'
+        +'vec2(127.1,311.7)))*43758.5453);}\n'
+        +'float lhNoise(vec2 c){vec2 i=floor(c);'
+        +'vec2 f=fract(c);f=f*f*(3.0-2.0*f);'
+        +'return mix(mix(lhHash(i),lhHash(i+vec2(1,0)),f.x),'
+        +'mix(lhHash(i+vec2(0,1)),lhHash(i+vec2(1,1)),f.x),'
+        +'f.y);}\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{float lhAng=atan(vLhW.z-86.0,vLhW.x-58.0);'
+        +'float lhStreak=lhNoise(vec2(lhAng*14.0,'
+        +'vLhW.y*0.55));'
+        +'float lhMottle=lhNoise(vLhW.xz*1.4+vLhW.y*0.8);'
+        +'float lhGrain=lhNoise(vLhW.xz*9.0+vLhW.y*7.0);'
+        +'diffuseColor.rgb*=0.88+lhMottle*0.18+lhGrain*0.08;'
+        +'float lhGrime=smoothstep(3.0,1.2,vLhW.y)'
+        +'*(0.35+0.65*lhStreak);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.30,0.32,0.27),lhGrime*0.42);'
+        +'float lhRustZone=smoothstep(6.6,7.8,vLhW.y)'
+        +'*smoothstep(9.0,8.75,vLhW.y);'
+        +'float lhRust=smoothstep(0.62,0.85,lhStreak)'
+        +'*lhRustZone;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.36,0.18,0.09),lhRust*0.50);'
+        +'float lhChip=smoothstep(0.78,0.90,'
+        +'lhNoise(vec2(lhAng*26.0,vLhW.y*3.0)));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.45,0.44,0.41),lhChip*0.32);'
+        +'diffuseColor.rgb*=1.0-uLhWet*0.32;'
+        +'float lhSnow=uLhSnow'
+        +'*smoothstep(0.55,0.85,vLhN.y);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.94,0.97),lhSnow*0.85);'
+        +'gLhRough=-uLhWet*0.35;}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor+gLhRough,'
+        +'0.28,1.0);');};}
+  function lhMat(color,rough,metal){
+    var m=new THREE.MeshStandardMaterial({color:color,
+      roughness:rough,metalness:metal||0,
+      envMapIntensity:0.35});
+    lhPaint(m);return m;}
+  var lhBuckets={white:[],red:[],stone:[],dark:[],
+    roof:[],win:[]};
+  function lhAdd(bucket,geo,x,y,z,ry,rx,rz){
+    var q=new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(rx||0,ry||0,rz||0));
+    geo.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x||0,y||0,z||0),q,
+      new THREE.Vector3(1,1,1)));
+    lhBuckets[bucket].push(geo);}
+  function lhHut(bucket,geo,x,y,z,rx,rz){
+    if(rx)geo.rotateX(rx);if(rz)geo.rotateZ(rz);
+    geo.translate(x,y,z);geo.rotateY(0.6);
+    geo.translate(-3.7,0,2.7);lhBuckets[bucket].push(geo);}
+  /* rocky islet: radial rings, angular noise, vertex colour */
+  var lhRockGeos=[];
+  (function(){
+    var seg=44,rings=[[0.01,1.18],[2.2,1.08],[4.2,0.78],
+      [6.2,0.38],[8.2,-0.22],[10.6,-1.15]];
+    var pos=[],col=[],uv=[],idx=[];
+    function rockCol(x,y,z,a){
+      var n=0.5+0.5*lhNoiseA(a,y*1.7);
+      var r=0.37+n*0.11,g=0.365+n*0.10,b=0.345+n*0.09;
+      if(y<0.55&&lhNoiseA(a*2.0,3.1)>0.42){
+        r=r*0.65+0.16;g=g*0.65+0.18;b=b*0.65+0.14;}
+      var alg=Math.max(0,1-Math.abs(y+0.05)/0.42);
+      r=r*(1-alg*0.55)+0.10*alg;
+      g=g*(1-alg*0.45)+0.20*alg;
+      b=b*(1-alg*0.55)+0.09*alg;
+      var wet=Math.max(0,Math.min(1,(0.12-y)/0.5));
+      var dk=1-wet*0.62;
+      return [r*dk,g*dk,b*dk];}
+    for(var ri2=0;ri2<rings.length;ri2++){
+      for(var si=0;si<=seg;si++){
+        var a=si/seg*Math.PI*2;
+        var rr=rings[ri2][0]*(1+0.17*lhNoiseA(a,ri2*0.7)
+          *Math.min(1,ri2/2));
+        var yy=rings[ri2][1]
+          +lhNoiseA(a,ri2*1.3)*0.24*Math.min(1,ri2);
+        var xx=Math.cos(a)*rr,zz=Math.sin(a)*rr;
+        pos.push(xx,yy,zz);uv.push(xx*0.1,zz*0.1);
+        var c=rockCol(xx,yy,zz,a);col.push(c[0],c[1],c[2]);}}
+    for(var rj=0;rj<rings.length-1;rj++){
+      for(var sj=0;sj<seg;sj++){
+        var i0=rj*(seg+1)+sj,i1=i0+seg+1;
+        idx.push(i0,i1,i0+1,i0+1,i1,i1+1);}}
+    var g=new THREE.BufferGeometry();
+    g.setAttribute('position',
+      new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('color',
+      new THREE.Float32BufferAttribute(col,3));
+    g.setAttribute('uv',
+      new THREE.Float32BufferAttribute(uv,2));
+    g.setIndex(idx);g.computeVertexNormals();
+    lhRockGeos.push(g.toNonIndexed());
+    /* satellite rocks, half-submerged */
+    for(var k=0;k<8;k++){
+      var ka=k/8*Math.PI*2+0.4*wxHash(k*3+1);
+      var kd=9.5+wxHash(k*5+2)*4.5;
+      var kr=0.9+wxHash(k*7+3)*1.5;
+      var rg=new THREE.IcosahedronGeometry(kr,1);
+      var rp=rg.attributes.position;
+      var rc=[];
+      for(var vi=0;vi<rp.count;vi++){
+        var vx=rp.getX(vi),vy=rp.getY(vi),vz=rp.getZ(vi);
+        var va=Math.atan2(vz,vx);
+        var vs=1+0.30*lhNoiseA(va,vy*1.4+k);
+        rp.setXYZ(vi,vx*vs,vy*0.80*vs,vz*vs);}
+      rg.computeVertexNormals();
+      var ky=-0.42+wxHash(k*11+4)*0.35;
+      for(var vj=0;vj<rp.count;vj++){
+        var cc=rockCol(rp.getX(vj),rp.getY(vj)+ky,
+          rp.getZ(vj),Math.atan2(rp.getZ(vj),rp.getX(vj)));
+        rc.push(cc[0],cc[1],cc[2]);}
+      rg.setAttribute('color',
+        new THREE.Float32BufferAttribute(rc,3));
+      rg.rotateY(ka*2.3);
+      rg.translate(Math.cos(ka)*kd,ky,Math.sin(ka)*kd);
+      lhRockGeos.push(rg);}})();
+  var lhRockMat=new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:0.96,flatShading:true,
+    envMapIntensity:0.3});
+  lhPaint(lhRockMat);
+  lh.add(new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lhRockGeos),
+    lhRockMat));
+  /* foam lace ring around the islet (canvas alpha, fogged) */
+  var lhFoam=(function(){
+    var cv=document.createElement('canvas');
+    cv.width=cv.height=512;
+    var cx2=cv.getContext('2d');
+    for(var i=0;i<900;i++){
+      var a=wxHash(i*3+7)*Math.PI*2;
+      var rr2=150+Math.pow(wxHash(i*5+8),0.7)*100;
+      var rad=3+wxHash(i*7+9)*13;
+      var al=0.10+wxHash(i*11+10)*0.30
+        *(1-Math.abs(rr2-185)/90);
+      if(al<=0.02)continue;
+      cx2.fillStyle='rgba(240,246,248,'+al.toFixed(3)+')';
+      cx2.beginPath();
+      cx2.ellipse(256+Math.cos(a)*rr2,256+Math.sin(a)*rr2,
+        rad,rad*0.42,a+Math.PI/2,0,Math.PI*2);
+      cx2.fill();}
+    var tex=new THREE.CanvasTexture(cv);
+    var m=new THREE.Mesh(new THREE.PlaneGeometry(28,28),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,
+        opacity:0.34,depthWrite:false,color:0xdfe8ea}));
+    m.rotation.x=-Math.PI/2;m.position.y=-0.30;
+    return m;})();
+  lh.add(lhFoam);
+  /* tower: lathe profile with slight entasis */
+  function lhLathe(pts,seg2){
+    return new THREE.LatheGeometry(pts.map(function(p){
+      return new THREE.Vector2(p[0],p[1]);}),seg2||28);}
+  lhAdd('stone',new THREE.CylinderGeometry(1.5,1.74,0.78,24),
+    0,1.18,0);
+  lhAdd('stone',new THREE.CylinderGeometry(1.58,1.58,0.15,24),
+    0,1.60,0);
+  lhAdd('white',lhLathe([[1.34,1.55],[1.30,2.0],[1.22,3.4],
+    [1.13,5.2],[1.05,7.0],[0.99,8.5],[1.02,8.8]]),0,0,0);
+  lhAdd('red',lhLathe([[1.19,4.35],[1.155,5.2],[1.11,6.05]]),
+    0,0,0);
+  lhAdd('red',new THREE.TorusGeometry(1.175,0.035,8,32),
+    0,4.35,0,0,Math.PI/2);
+  lhAdd('red',new THREE.TorusGeometry(1.095,0.035,8,32),
+    0,6.05,0,0,Math.PI/2);
+  /* door + spiral windows facing the shop (NW) */
+  var lhDoorA=Math.atan2(-58,-86);
+  function lhOnTower(bucket,geo,a,r,y){
+    lhAdd(bucket,geo,Math.sin(a)*r,y,Math.cos(a)*r,a);}
+  lhOnTower('stone',new THREE.BoxGeometry(0.82,1.46,0.07),
+    lhDoorA,1.29,2.18);
+  lhOnTower('dark',new THREE.BoxGeometry(0.66,1.30,0.10),
+    lhDoorA,1.32,2.15);
+  lhOnTower('stone',new THREE.BoxGeometry(0.95,0.16,0.55),
+    lhDoorA,1.68,1.44);
+  [[3.15,lhDoorA,1.245],[5.25,lhDoorA+0.62,1.135],
+   [7.35,lhDoorA-0.58,1.035]].forEach(function(w){
+    lhOnTower('dark',new THREE.BoxGeometry(0.42,0.64,0.10),
+      w[1],w[2],w[0]);
+    lhOnTower('win',new THREE.BoxGeometry(0.30,0.50,0.12),
+      w[1],w[2]+0.01,w[0]);
+    lhOnTower('stone',new THREE.BoxGeometry(0.52,0.08,0.18),
+      w[1],w[2]+0.02,w[0]-0.36);});
+  /* gallery: corbel, deck, railing */
+  lhAdd('white',lhLathe([[1.0,8.8],[1.18,8.98],[1.42,9.18],
+    [1.48,9.30]]),0,0,0);
+  lhAdd('dark',new THREE.CylinderGeometry(1.5,1.5,0.12,28),
+    0,9.36,0);
+  for(var pi=0;pi<18;pi++){
+    var pa=pi/18*Math.PI*2;
+    lhAdd('dark',new THREE.CylinderGeometry(0.022,0.022,
+      0.58,6),Math.cos(pa)*1.42,9.71,Math.sin(pa)*1.42);}
+  lhAdd('dark',new THREE.TorusGeometry(1.42,0.028,8,40),
+    0,10.0,0,0,Math.PI/2);
+  lhAdd('dark',new THREE.TorusGeometry(1.42,0.02,8,40),
+    0,9.72,0,0,Math.PI/2);
+  /* lamp room */
+  lhAdd('dark',new THREE.CylinderGeometry(0.95,0.98,0.22,24),
+    0,9.52,0);
+  for(var mi=0;mi<8;mi++){
+    var ma=mi/8*Math.PI*2+0.2;
+    lhAdd('dark',new THREE.BoxGeometry(0.07,1.04,0.07),
+      Math.cos(ma)*0.81,10.12,Math.sin(ma)*0.81,-ma);}
+  lhAdd('dark',new THREE.TorusGeometry(0.84,0.05,8,32),
+    0,10.64,0,0,Math.PI/2);
+  lhAdd('red',new THREE.ConeGeometry(1.18,0.92,24),
+    0,11.10,0);
+  lhAdd('dark',new THREE.SphereGeometry(0.09,10,8),0,11.62,0);
+  lhAdd('dark',new THREE.CylinderGeometry(0.018,0.018,0.52,6),
+    0,11.82,0);
+  var lhGlassMat=new THREE.MeshStandardMaterial({
+    color:0x2a3438,roughness:0.15,metalness:0.1,
+    emissive:0xffd9a0,emissiveIntensity:0,
+    transparent:true,opacity:0.94,envMapIntensity:0.6});
+  var lhGlass=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.80,0.80,1.02,20),
+    lhGlassMat);
+  lhGlass.position.y=10.12;lh.add(lhGlass);
+  /* keeper's hut */
+  lhHut('white',new THREE.BoxGeometry(3.4,1.9,2.5),
+    0,1.72,0);
+  lhHut('roof',new THREE.BoxGeometry(3.95,0.12,1.58),
+    0,3.10,-0.60,0.72);
+  lhHut('roof',new THREE.BoxGeometry(3.95,0.12,1.58),
+    0,3.10,0.60,-0.72);
+  lhHut('stone',new THREE.BoxGeometry(0.44,1.05,0.44),
+    1.15,3.45,0);
+  lhHut('dark',new THREE.BoxGeometry(0.72,1.38,0.08),
+    0,1.46,-1.27);
+  [-1.05,1.05].forEach(function(wx2){
+    lhHut('dark',new THREE.BoxGeometry(0.66,0.80,0.07),
+      wx2,1.95,-1.26);
+    lhHut('win',new THREE.BoxGeometry(0.52,0.66,0.09),
+      wx2,1.95,-1.27);});
+  lhHut('stone',new THREE.BoxGeometry(3.6,0.22,2.7),
+    0,0.72,0);
+  /* merged buckets: one draw call each */
+  var lhWinMat=new THREE.MeshStandardMaterial({
+    color:0x1c2428,roughness:0.25,emissive:0xffb45e,
+    emissiveIntensity:0,envMapIntensity:0.5});
+  var lhMats={white:lhMat(0xe9e2d2,0.82),
+    red:lhMat(0xa83a30,0.78),stone:lhMat(0x8a8578,0.95),
+    dark:lhMat(0x2e3236,0.62,0.55),
+    roof:lhMat(0x5d4a42,0.9),win:lhWinMat};
+  Object.keys(lhBuckets).forEach(function(k2){
+    if(!lhBuckets[k2].length)return;
+    lh.add(new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(
+        lhBuckets[k2]),lhMats[k2]));});
+  /* rotating twin beams (night) + glow sprite */
+  var lhBeamMat=(function(){
+    var cv=document.createElement('canvas');
+    cv.width=4;cv.height=128;
+    var cx3=cv.getContext('2d');
+    var gr=cx3.createLinearGradient(0,0,0,128);
+    gr.addColorStop(0,'#ffffff');
+    gr.addColorStop(0.38,'#666666');
+    gr.addColorStop(1,'#000000');
+    cx3.fillStyle=gr;cx3.fillRect(0,0,4,128);
+    return new THREE.MeshBasicMaterial({color:0xffe9b8,
+      transparent:true,opacity:0,
+      alphaMap:new THREE.CanvasTexture(cv),
+      blending:THREE.AdditiveBlending,depthWrite:false,
+      side:THREE.DoubleSide,fog:false});})();
+  var lhBeam=new THREE.Group();
+  (function(){
+    var cg=new THREE.ConeGeometry(2.0,37,20,1,true);
+    cg.rotateZ(Math.PI/2);cg.translate(18.5,0,0);
+    var cg2=cg.clone();cg2.rotateY(Math.PI);
+    lhBeam.add(new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries([cg,cg2]),
+      lhBeamMat));})();
+  lhBeam.position.y=10.12;lh.add(lhBeam);
   var lamp=new THREE.Sprite(new THREE.SpriteMaterial({
     map:glowTexture('rgba(255,244,200,1)',
       'rgba(255,200,110,0)'),transparent:true,opacity:0,
     depthWrite:false,blending:THREE.AdditiveBlending}));
-  lamp.scale.set(7,7,1);lamp.position.y=8.8;lh.add(lamp);
+  lamp.scale.set(8,8,1);lamp.position.y=10.12;lh.add(lamp);
   lh.position.set(58,0,86);
   scene.add(lh);
   window.__lhLamp=lamp;
+  window.__lh56={beam:lhBeam,beamMat:lhBeamMat,
+    glassMat:lhGlassMat,winMat:lhWinMat,foam:lhFoam};
 })();
 /* v0.10.40.1 puddles (TSL mirror): irregular noise-edged
    patches, fresnel sky mirror, lamp streaks, sign glow.
@@ -2189,6 +2494,15 @@ function applyDayNight(){
   seaUni.uDusk.value=_dusk01;
   if(window.__lhLamp)
     window.__lhLamp.material.opacity=k.night*0.85;
+  if(window.__lh56){var _lh=window.__lh56;
+    _lh.beam.rotation.y=performance.now()*0.00011;
+    _lh.beamMat.opacity=k.night*0.16
+      *(1-WX.cloud*0.45);
+    _lh.glassMat.emissiveIntensity=k.night*2.4;
+    _lh.winMat.emissiveIntensity=k.night*1.5;
+    _lh.foam.rotation.z=performance.now()*0.000008;
+    _lh.foam.material.opacity=0.30+0.09*Math.sin(
+      performance.now()*0.00045);} /* v0.10.56 */
   /* hemi: blue-violet sky / warm ground at dusk (capped
      blend -- indoor 4000K warm-white is not overridden) */
   hemiLight.color.setHex(0xffecd3)
@@ -16088,7 +16402,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.55',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.56',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
