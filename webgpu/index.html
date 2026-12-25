@@ -1306,7 +1306,20 @@ function makeSeaMaterial(){
   var sd0=length(max(q0,vec2(0.0,0.0)))
     .add(min(max(q0.x,q0.y),0.0));
   var shoreCalm=mix(0.35,1.0,smoothstep(0.0,7.0,sd0));
-  grad=grad.mul(mix(0.38,1.0,fade)).mul(shoreCalm);
+  grad=grad.mul(mix(0.55,1.18,fade)).mul(shoreCalm);
+  /* v0.10.57 far sea (TSL mirror): wind-streak field
+     stretched along (0.95,0.31), large swell slope; both
+     survive distance where micro normals fade out */
+  var far57=smoothstep(16.0,52.0,dist);
+  var wp57=vec2(-0.31,0.95);
+  var streak57=fbmNode(vec2(dot(p,wp57).mul(0.50),
+    dot(p,vec2(0.95,0.31)).mul(0.050).sub(t.mul(0.016))));
+  var streak57b=fbmNode(vec2(dot(p,wp57).mul(1.55).add(13.1),
+    dot(p,vec2(0.95,0.31)).mul(0.15).sub(t.mul(0.030))));
+  var swell57=sin(dot(p,vec2(0.10,0.045)).add(t.mul(0.34))
+    .add(fbmNode(p.mul(0.030).add(7.3)).sub(0.5).mul(3.2)));
+  grad=grad.add(wp57.mul(streak57.sub(0.5))
+    .mul(0.14).mul(far57));
   var rgrad=rings.grad.mul(0.10).mul(fade);
   var N=normalize(vec3(
     grad.x.add(micro.x).add(rgrad.x).negate(),1.0,
@@ -1328,13 +1341,24 @@ function makeSeaMaterial(){
     smoothstep(0.2,19.0,sd));
   water=water.mul(clamp(crest.mul(2.4).add(0.5),0.0,1.0)
     .mul(0.20).add(0.90));
-  var col=mix(water,refl.mul(0.58),
-    clamp(fres.mul(0.90),0.0,1.0));
+  var col=mix(water,refl.mul(mix(0.58,0.53,far57)),
+    clamp(fres.mul(mix(0.90,0.79,far57)),0.0,1.0));
+  col=col.mul(far57.mul(streak57.sub(0.5).mul(0.20)
+    .add(streak57b.sub(0.5).mul(0.11))
+    .add(swell57.mul(0.045))).add(1.0));
+  col=mix(col,col.mul(vec3(0.90,0.96,1.04))
+    .add(seaUni.uDeep.mul(0.05)),
+    far57.mul(0.38).mul(skyUni.uNight.mul(-0.7).add(1.0)));
   var H=normalize(V.add(normalize(skyUni.uSunDir)));
   var ndh=max(dot(N,H),0.0);
-  var spec=pow(ndh,340.0).mul(3.1)
-    .add(pow(ndh,60.0).mul(0.15))
-    .add(pow(ndh,900.0).mul(2.2));
+  var spec=pow(ndh,mix(340.0,95.0,far57))
+      .mul(mix(3.1,1.15,far57))
+    .add(pow(ndh,mix(60.0,26.0,far57))
+      .mul(mix(0.15,0.38,far57)))
+    .add(pow(ndh,900.0).mul(2.2)
+      .mul(far57.mul(-0.75).add(1.0)))
+    .mul(far57.mul(-0.35).add(1.0)
+      .add(far57.mul(streak57b).mul(0.70)));
   col=col.add(skyUni.uSunCol.mul(spec).mul(skyUni.uSunI)
     .mul(skyUni.uCloud.mul(-0.85).add(1.0))
     .mul(seaUni.uRain.mul(-0.55).add(1.0)));
@@ -1359,8 +1383,13 @@ function makeSeaMaterial(){
     .mul(smoothstep(0.26,0.64,
       lace55.add(swash55.mul(0.28))));
   var caps=smoothstep(0.88,1.08,
-      crest.mul(2.2).add(lace55.mul(0.30)))
-    .mul(seaUni.uRain.mul(0.34).add(0.04));
+      crest.mul(2.2).add(lace55.mul(0.30))
+        .add(streak57b.mul(0.22)))
+    .mul(seaUni.uRain.mul(0.34).add(0.04))
+    .add(smoothstep(0.74,0.94,
+      streak57.mul(0.62).add(streak57b.mul(0.48)))
+      .mul(far57).mul(skyUni.uCloud.mul(0.05)
+        .add(seaUni.uRain.mul(0.20)).add(0.05)));
   col=col.mul(smoothstep(2.4,0.0,sd).mul(-0.16).add(1.0));
   var foam=clamp(shoreFoam.mul(0.82)
       .add(edgeFoam.mul(0.78)).add(caps),0.0,0.88)
@@ -1373,7 +1402,9 @@ function makeSeaMaterial(){
   var fogCol=skyColorNode(
     normalize(vec3(vd.x,0.035,vd.z)),false);
   var f=smoothstep(seaUni.uFogNear,seaUni.uFogFar,dist);
-  m.colorNode=mix(col,fogCol.mul(0.68),f);
+  m.colorNode=mix(col,fogCol.mul(0.68)
+    .mul(streak57.mul(0.20).add(swell57.mul(0.05))
+      .add(0.90)),f);
   return m;}
 
 /* ============ WEATHER + SEA (v0.10.39/40) ============
@@ -16402,7 +16433,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.56',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.57',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

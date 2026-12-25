@@ -1311,6 +1311,21 @@ function makeSeaMaterial(){
      '  float shoreCalm=mix(0.35,1.0,',
      '    smoothstep(0.0,7.0,sd));',
      '  grad*=mix(0.55,1.18,fade)*shoreCalm;',
+     /* v0.10.57 far sea (realism loop): micro normals fade
+        with range and grazing fresnel flattened the distant
+        sea into a uniform sky-coloured band. Wind-streak
+        field stretched along (0.95,0.31) + large swell slope
+        survive distance; glitter widens with pixel footprint;
+        whitecap streaks and fog keep the same texture. */
+     '  float far57=smoothstep(16.0,52.0,dist);',
+     '  vec2 wp57=vec2(-0.31,0.95);',
+     '  float streak57=fbm(vec2(dot(p,wp57)*0.50,',
+     '    dot(p,vec2(0.95,0.31))*0.050-uTime*0.016));',
+     '  float streak57b=fbm(vec2(dot(p,wp57)*1.55+13.1,',
+     '    dot(p,vec2(0.95,0.31))*0.15-uTime*0.030));',
+     '  float swell57=sin(dot(p,vec2(0.10,0.045))',
+     '    +uTime*0.34+(fbm(p*0.030+7.3)-0.5)*3.2);',
+     '  grad+=wp57*(streak57-0.5)*0.14*far57;',
      '  vec3 N=normalize(vec3(',
      '    -(grad.x+micro.x+rgrad.x*fade),1.0,',
      '    -(grad.y+micro.y+rgrad.y*fade)));',
@@ -1325,12 +1340,21 @@ function makeSeaMaterial(){
      '  vec3 water=mix(uShallow,uDeep,',
      '    smoothstep(0.2,19.0,sd));',
      '  water*=0.90+0.20*clamp(crest*2.4+0.5,0.0,1.0);',
-     '  vec3 col=mix(water,refl*0.58,clamp(fres*0.90,0.0,1.0));',
+     '  vec3 col=mix(water,refl*mix(0.58,0.53,far57),',
+     '    clamp(fres*mix(0.90,0.79,far57),0.0,1.0));',
+     '  col*=1.0+far57*((streak57-0.5)*0.20',
+     '    +(streak57b-0.5)*0.11+swell57*0.045);',
+     '  col=mix(col,col*vec3(0.90,0.96,1.04)+uDeep*0.05,',
+     '    far57*0.38*(1.0-uNight*0.7));',
      /* sun glitter: tight碎光 + soft sheen */
      '  vec3 H=normalize(V+normalize(uSunDir));',
      '  float ndh=max(dot(N,H),0.0);',
-     '  float spec=pow(ndh,340.0)*3.1+pow(ndh,60.0)*0.15',
-     '    +pow(ndh,900.0)*2.2;',
+     '  float spec=(pow(ndh,mix(340.0,95.0,far57))',
+     '      *mix(3.1,1.15,far57)',
+     '    +pow(ndh,mix(60.0,26.0,far57))',
+     '      *mix(0.15,0.38,far57)',
+     '    +pow(ndh,900.0)*2.2*(1.0-far57*0.75))',
+     '    *(1.0-far57*0.35+far57*streak57b*0.70);',
      '  col+=uSunCol*spec*uSunI*(1.0-uCloud*0.85)*',
      '    (1.0-uRain*0.55);',
      '  col+=vec3(0.75,0.82,0.9)*ring*0.05;',
@@ -1357,7 +1381,10 @@ function makeSeaMaterial(){
      '    p.y*0.16-p.x*0.42)+uTime*0.05);',
      '  float caps=smoothstep(0.88,1.08,',
      '    crest*2.2+lace55*0.30+streak*0.22)',
-     '    *(0.04+uRain*0.34);',
+     '    *(0.04+uRain*0.34)',
+     '    +smoothstep(0.74,0.94,',
+     '      streak57*0.62+streak57b*0.48)*far57',
+     '      *(0.05+uCloud*0.05+uRain*0.20);',
      '  col*=1.0-0.16*smoothstep(2.4,0.0,sd);',
      '  float foam=clamp(shoreFoam*0.82+edgeFoam*0.78+caps,',
      '    0.0,0.88)*(1.0-uNight*0.72);',
@@ -1368,7 +1395,8 @@ function makeSeaMaterial(){
      '  vec3 vd=normalize(vW-cameraPosition);',
      '  vec3 fogCol=skyColor(normalize(vec3(vd.x,0.035,vd.z)),0.0);',
      '  float f=smoothstep(uFogNear,uFogFar,dist);',
-     '  col=mix(col,fogCol*0.68,f);',
+     '  col=mix(col,fogCol*0.68*(0.90+0.20*streak57',
+     '    +0.05*swell57),f);',
      '  gl_FragColor=vec4(col,1.0);}'
     ].join('\n')});}
 
@@ -16662,7 +16690,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.56',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.57',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
