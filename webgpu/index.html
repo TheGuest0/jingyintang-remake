@@ -1418,6 +1418,8 @@ function wxStep(dt){
   puddleUni.uWet.value=WX.wet;
   if(window.__fac49Uni){window.__fac49Uni.uWet.value=WX.wet;
     window.__fac49Uni.uSnow.value=WX.snowG;} /* v0.10.49 */
+  if(window.__asp50Uni){window.__asp50Uni.uWet.value=WX.wet;
+    window.__asp50Uni.uSnow.value=WX.snowG;} /* v0.10.50 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -2897,6 +2899,166 @@ function outdoorApplyDetail(){
         +'float back=pow(max(dot(vDir,uSunDir),0.0),4.0);'
         +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
         +'*back*0.95*vGrassH*(1.0-uSnow*0.7);}');};}
+  /* v0.10.50 asphalt realism (user loop: keep improving
+     until it looks real; cabinets/furniture excluded).
+     Audit: parking.glb asphalt45 albedo texture averages
+     ~0.73 sRGB -- as pale as the concrete forecourt, so
+     noon read beige-grey with no layer separation and
+     night read uniform bright grey; only fine aggregate
+     noise, no large-scale mottling / patches / oil /
+     tyre polish, uniform roughness (v0.10.45.1 already
+     noted noon asphalt too pale). This round: world-
+     space shader on asphalt45 only (paint45 light wear),
+     decay field quoted from norio/tokyo-platform
+     patina.ts (MIT, same recipe as v0.10.44, own offsets
+     and values): albedo pulled to mid-dark cool grey,
+     large mottling + oxidised pale areas, repair-patch
+     rectangles with tar-seam borders (one older/paler),
+     oil stains at the 8 bay engine ends + drip trails,
+     tyre-polish bands on both road lanes / parking
+     aisle / bay entries (darker + smoother, centre-of-
+     lane dust paler), cracks + tar snakes, gutter and
+     edge-dirt grime, roughness variation throughout.
+     Wet: extra darkening only, roughness floor 0.30 and
+     env unchanged so rain sheen stays at the v0.10.45.1
+     reined-in level (user: asphalt reflection too much).
+     Snow: shader whitening on top of WX_GROUND lerp,
+     tyre bands stay darker (traffic melt). Concrete /
+     forecourt / facade / sea / vegetation untouched.
+     WebGPU copy: onBeforeCompile is WebGL-only (same as
+     v0.10.44/49), logic synced, no TSL mirror. */
+  var asp50Uni={uWet:{value:0},uSnow:{value:0}};
+  window.__asp50Uni=asp50Uni;
+  function asp50Inject(mat,mode){
+    if(mat.userData.asp50!=null)return;
+    mat.userData.asp50=mode;
+    mat.customProgramCacheKey=function(){
+      return 'asp50-'+mode;};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uAspDecay={value:__decayTex};
+      sh.uniforms.uAspWet=asp50Uni.uWet;
+      sh.uniforms.uAspSnow=asp50Uni.uSnow;
+      sh.uniforms.uAspMode={value:mode};
+      sh.vertexShader='varying vec3 vAspW;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vAspW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      sh.fragmentShader=('uniform sampler2D uAspDecay;\n'
+        +'uniform float uAspWet;uniform float uAspSnow;\n'
+        +'uniform float uAspMode;\n'
+        +'varying vec3 vAspW;\n'
+        +'float gAspRough=0.0;\n'
+        +'float aspRect(vec2 q,vec2 c,vec2 h){'
+        +'vec2 d=abs(q-c)-h;return max(d.x,d.y);}\n'
+        +'float aspG(float d,float w){float t=d/w;'
+        +'return exp(-t*t);}\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec2 q=vAspW.xz;'
+        +'float stain=texture2D(uAspDecay,q*0.045+0.37).r;'
+        +'float mid=texture2D(uAspDecay,q*0.16+0.11).r;'
+        +'vec3 detail=texture2D(uAspDecay,q*0.85+0.53).rgb;'
+        +'float crack=texture2D(uAspDecay,q*0.33+0.61).g;'
+        +'float tar=texture2D(uAspDecay,q*0.07+0.13).g;'
+        +'if(uAspMode>0.5){'
+        /* paint45: light wear only, markings stay readable */
+        +'float wear=0.72+0.38*mid+0.18*(detail.b-0.5);'
+        +'diffuseColor.rgb*=clamp(wear,0.62,1.05);'
+        +'diffuseColor.rgb*=1.0-crack*0.35;'
+        +'diffuseColor.rgb*=1.0-0.18*uAspWet;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.85,0.88,0.95),uAspSnow*0.55);'
+        +'gAspRough=(mid-0.5)*0.18-0.10*uAspWet'
+        +'+0.15*uAspSnow;'
+        +'}else{'
+        /* albedo: pale texture -> mid-dark cool asphalt */
+        +'diffuseColor.rgb*=vec3(0.365,0.375,0.405);'
+        /* large-scale mottling + oxidised pale areas */
+        +'float shade=stain*0.58+mid*0.35+detail.r*0.20;'
+        +'diffuseColor.rgb*=0.85+0.32*shade;'
+        +'float ox=smoothstep(0.62,0.92,stain)'
+        +'*(0.4+0.6*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.155,0.16,0.165),ox*0.38);'
+        +'diffuseColor.rgb*=0.94+0.12*detail.b;'
+        /* repair patches: newer darker + tar seam border */
+        +'float pd=min(min(aspRect(q,vec2(-3.2,23.8),'
+        +'vec2(1.3,0.85)),aspRect(q,vec2(7.9,19.6),'
+        +'vec2(1.5,1.0))),min(aspRect(q,vec2(-11.8,25.9),'
+        +'vec2(1.4,0.95)),aspRect(q,vec2(12.6,23.1),'
+        +'vec2(1.1,0.8))));'
+        +'pd=min(pd,aspRect(q,vec2(1.8,18.0),vec2(0.85,0.65)));'
+        +'float patchF=smoothstep(0.06,-0.06,pd)'
+        +'*(0.75+0.25*detail.r);'
+        +'diffuseColor.rgb*=1.0-patchF*0.36;'
+        +'float seam=smoothstep(0.09,0.015,abs(pd));'
+        +'diffuseColor.rgb*=1.0-seam*0.55;'
+        /* one older, paler patch */
+        +'float opd=aspRect(q,vec2(-6.4,27.2),vec2(1.6,0.7));'
+        +'float opatch=smoothstep(0.06,-0.06,opd);'
+        +'diffuseColor.rgb*=1.0+opatch*0.30;'
+        +'diffuseColor.rgb*=1.0-'
+        +'smoothstep(0.09,0.015,abs(opd))*0.40;'
+        /* oil stains at bay engine ends + drip trails */
+        +'float bx=-9.92+3.3*clamp(round((q.x+9.92)/3.3),'
+        +'0.0,7.0);'
+        +'float od=length(vec2((q.x-bx)/0.90,'
+        +'(q.y-17.7)/1.30));'
+        +'float oil=smoothstep(1.0,0.18,od)'
+        +'*(0.55+0.45*detail.r);'
+        +'float td=length(vec2((q.x-bx)/0.42,'
+        +'(q.y-19.3)/1.15));'
+        +'oil=max(oil,smoothstep(1.0,0.2,td)*0.45'
+        +'*(0.5+0.5*mid));'
+        +'oil*=smoothstep(15.6,16.3,q.y)'
+        +'*smoothstep(21.2,20.5,q.y);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.010,0.010,0.012),oil*0.85);'
+        /* tyre polish: road lanes, aisle, bay entries */
+        +'float band=aspG(abs(q.y-22.9)-0.72,0.30)'
+        +'+aspG(abs(q.y-26.3)-0.72,0.30);'
+        +'band+=0.7*aspG(q.y-20.95,0.55)'
+        +'*(0.6+0.4*mid);'
+        +'float entry=aspG(abs(q.x-bx)-0.72,0.26)'
+        +'*smoothstep(15.8,16.6,q.y)'
+        +'*smoothstep(20.9,20.2,q.y);'
+        +'band=clamp(band+0.65*entry,0.0,1.15);'
+        +'band*=0.75+0.25*detail.r;'
+        +'diffuseColor.rgb*=1.0-band*0.17;'
+        /* dusty pale lane centres */
+        +'float dust=aspG(q.y-22.9,0.55)'
+        +'+aspG(q.y-26.3,0.55);'
+        +'diffuseColor.rgb*=1.0+dust*0.10*(0.5+0.5*stain);'
+        /* cracks + tar snakes */
+        +'diffuseColor.rgb*=1.0-crack*0.32;'
+        +'float snake=smoothstep(0.78,0.96,tar);'
+        +'diffuseColor.rgb*=1.0-snake*0.36;'
+        /* gutter grime + sandy edge dirt */
+        +'float gut=aspG(q.y-20.65,0.38)'
+        +'+0.8*aspG(q.y-28.05,0.34);'
+        +'diffuseColor.rgb*=1.0-clamp(gut,0.0,1.0)*0.30'
+        +'*(0.5+0.5*mid);'
+        +'float edge=smoothstep(15.0,16.8,abs(q.x));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.19,0.165,0.125),edge*0.35'
+        +'*(0.5+0.5*stain));'
+        /* wet darkening (WX colour already darkens too) */
+        +'diffuseColor.rgb*=1.0-0.16*uAspWet;'
+        /* snow whitening, tyre bands melt through */
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.82,0.86,0.94),uAspSnow*0.58'
+        +'*(1.0-0.62*clamp(band,0.0,1.0))'
+        +'*(1.0-0.35*oil));'
+        +'gAspRough=(shade-0.55)*0.30'
+        +'-band*0.20-oil*0.34-patchF*0.12-seam*0.10'
+        +'-snake*0.14+opatch*0.06'
+        +'-0.10*uAspWet+0.20*uAspSnow;'
+        +'}}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor*1.15+0.04'
+        +'+gAspRough,0.30,1.0);');};}
   function flush(bucket,parent,cast){
     Object.keys(buckets[bucket]).forEach(function(key){
       var b=buckets[bucket][key];
@@ -2946,9 +3108,13 @@ function outdoorApplyDetail(){
             mat.envMapIntensity=tune.env;
             if(tune.tint&&mat.color)mat.color.setScalar(tune.tint);
             if(tune.spec!=null&&'specularIntensity' in mat)mat.specularIntensity=tune.spec;
+            /* v0.10.50 asphalt/paint world-space realism
+               (includes the matte roughness push below) */
+            if(mat.name==='asphalt45')asp50Inject(mat,0);
+            else if(mat.name==='paint45')asp50Inject(mat,1);
             /* matte ground: push roughness past the texture
                so grazing sun/env stops washing the road pale */
-            if(!mat.userData.matteGround){mat.userData.matteGround=true;
+            else if(!mat.userData.matteGround){mat.userData.matteGround=true;
               mat.onBeforeCompile=function(sh){
                 sh.fragmentShader=sh.fragmentShader.replace(
                   '#include <roughnessmap_fragment>',
@@ -15515,7 +15681,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.49',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.50',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
