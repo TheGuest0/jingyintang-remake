@@ -316,6 +316,8 @@
     <select id="gfxRes"><option value="auto">自動</option><option value="high">高</option><option value="eco">省電</option></select></div>
     <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
+    <div class="gfxRow"><label for="gfxIndoorCull">室內省電渲染</label>
+    <input type="checkbox" id="gfxIndoorCull"></div>
     <div class="gfxRow"><label for="gfxWeather">天氣</label>
     <select id="gfxWeather"><option value="auto">自動</option><option value="clear">晴</option><option value="cloudy">陰</option><option value="rain">雨</option><option value="snow">雪</option></select></div>
   </div>
@@ -519,7 +521,8 @@ var GFX={
     QS.get('bloom')==='0')),
   res:QS.get('res')||gfxSaved.res||'auto',
   outdoor:QS.get('outdoor')||gfxSaved.outdoor||
-    (IS_TOUCH?'low':'high')}; /* v0.10.42 Blender kit detail */
+    (IS_TOUCH?'low':'high'), /* v0.10.42 Blender kit detail */
+  indoorcull:gfxOpt('indoorcull',true)}; /* v0.10.44.2 */
 /* v0.10.38 adaptive resolution default ON (was ?adaptive=1
    opt-in); ?adaptive=0 or res=high turns it off, res=eco
    starts lower. Touch DPR cap 1.5 (was 2). */
@@ -657,8 +660,16 @@ var SKY_GLSL=[
  '    vec3(0.66,0.76,1.08),smoothstep(0.03,0.55,dir.y));',
  '  c*=mix(vec3(1.0),grade,uSkyW.x);',
  '  float wx=clamp(uCloud,0.0,1.0);',
- '  c=mix(c,vec3(lum)*vec3(0.90,0.96,1.06),wx*0.74);',
- '  c*=1.0-wx*0.40;',
+ /* v0.10.44.2 rain sky (user: 下雨的天空長得很怪):
+    photographed clouds/sun showed through the procedural
+    deck = double marble swirls. Press HDRI to a near-
+    uniform grey gradient; only luminance structure left. */
+ '  vec3 grey=mix(vec3(0.42,0.47,0.55),',
+ '    vec3(0.30,0.35,0.44),smoothstep(0.0,0.6,dir.y));',
+ '  grey*=0.55+0.75*clamp(lum,0.0,1.0);',
+ '  grey*=1.0-uNight*0.78;',
+ '  c=mix(c,grey,wx*0.94);',
+ '  c*=1.0-wx*0.22;',
  '  return c;}',
  'vec3 skyColor(vec3 dir,float clouds){',
  '  float h=dir.y;',
@@ -674,7 +685,8 @@ var SKY_GLSL=[
  '  float az=max(dot(dxz/dl,sxz/sl),0.0);',
  '  float band=pow(1.0-clamp(h,0.0,1.0),5.0)*',
  '    (0.22+0.78*pow(az,2.5));',
- '  col=mix(col,uBand,clamp(uBandI*band,0.0,0.80));',
+ '  col=mix(col,uBand,clamp(uBandI*band,0.0,0.80)*',
+ '    (1.0-uCloud*0.92));',
  '  if(uSkyReady>0.001){',
  '    vec3 hc=hdriSky(dir);',
  /* below the horizon melt to haze colour: the equirect
@@ -697,27 +709,27 @@ var SKY_GLSL=[
  '    clamp(uBandI*0.5,0.0,0.65));',
  '  col=mix(col,hazeCol,haze*mix(0.5,0.16,uSkyReady));',
  '  if(clouds>0.5&&h>-0.03){',
- '    vec2 cuv=dir.xz/(abs(h)+0.24);',
- '    cuv=cuv*0.92+vec2(uTime*0.0055,uTime*0.0021);',
+ '    vec2 cuv=dir.xz/(abs(h)+0.42);',
+ '    cuv=cuv*0.34+vec2(uTime*0.0035,uTime*0.0013);',
  '    float warp=fbm(cuv*1.6+3.1);',
- '    float d=fbm(cuv+warp*0.9);',
- '    float cover=mix(0.55,0.30,uCloud);',
- '    float alpha=smoothstep(cover,cover+0.30,d);',
- '    alpha*=smoothstep(-0.03,0.11,h);',
+ '    float d=fbm(cuv+warp*0.55);',
+ '    float cover=mix(0.55,0.16,uCloud);',
+ '    float alpha=smoothstep(cover,cover+0.42,d);',
+ '    alpha*=smoothstep(0.0,0.20,h);',
  '    alpha*=mix(0.85,0.97,uCloud)*mix(1.0,',
  '      clamp(uCloud*1.3-0.10,0.0,1.0),uSkyReady);',
  '    float d2=fbm(cuv+warp*0.9+sxz/sl*0.16);',
- '    float lit=clamp(0.48+(d-d2)*4.6,0.0,1.0);',
- '    vec3 shadowCol=mix(uTop,uHorizon,0.38)*',
- '      mix(0.82,0.48,uCloud);',
- '    shadowCol=mix(shadowCol,vec3(0.34,0.38,0.52),',
- '      clamp(uBandI,0.0,1.0)*0.38);',
+ '    float lit=clamp(0.50+(d-d2)*1.7,0.0,1.0);',
+ '    vec3 shadowCol=mix(uTop,uHorizon,0.42)*',
+ '      mix(0.86,0.62,uCloud);',
+ '    shadowCol=mix(shadowCol,vec3(0.30,0.34,0.42),',
+ '      uCloud*0.75);',
  '    vec3 litCol=mix(vec3(1.03,1.01,0.99),uBand,',
- '      clamp(uBandI,0.0,1.0)*0.72);',
- '    litCol=mix(litCol,uHorizon,uCloud*0.5);',
+ '      clamp(uBandI,0.0,1.0)*0.72*(1.0-uCloud*0.9));',
+ '    litCol=mix(litCol,vec3(0.62,0.67,0.74),uCloud*0.82);',
  '    vec3 cloudCol=mix(shadowCol,litCol,lit);',
- '    cloudCol+=uSunCol*pow(sunAmt,9.0)*0.38*uSunI*',
- '      (1.0-uCloud*0.6);',
+ '    cloudCol+=uSunCol*pow(sunAmt,6.0)*0.38*uSunI*',
+ '      (1.0-uCloud*0.88);',
  '    cloudCol*=1.0-uNight*0.82;',
  '    col=mix(col,cloudCol,clamp(alpha,0.0,1.0));}',
  /* faint stars on clear nights */
@@ -2074,7 +2086,9 @@ function applyDayNight(){
   /* v0.10.38.2 warm dusk fog on the far view only (near
      pulled in a little at dusk, indoor range unfogged) */
   scene.fog.color.copy(k.sky).lerp(k.top,0.22)
-    .lerp(k.sunCol,_dusk01*0.68);
+    .lerp(k.sunCol,_dusk01*0.68)
+    .lerp(_wxGrey,Math.min(1,WX.cloud*0.88+WX.snow*0.25)*
+      (1-k.night*0.75)); /* v0.10.44.2 fog melts into grey deck */
   scene.fog.near=55-_dusk01*20-WX.rain*30-WX.snow*26-WX.cloud*12;
   scene.fog.far=138-_dusk01*32-WX.rain*58-WX.snow*52-WX.cloud*24;
   /* sea uniforms follow sky/sun/weather; fog swallows edge */
@@ -2141,7 +2155,7 @@ function applyDayNight(){
   /* storefront sign letters / soffit LEDs glow at night */
   storefrontMats.forEach(function(m){
     m.emissiveIntensity=m.userData.sfBase*(0.55+1.9*k.night)*(1-_dusk01*0.25);});
-  indoorLights.forEach(function(l){l.intensity=(17+11*k.night)*l.userData.pool;}); /* v0.10.38 4 lights carry the old 9 (env+hemi+decals fill) */
+  indoorLights.forEach(function(l){l.intensity=(17+11*k.night)*l.userData.pool*(l.userData.cullDim||1);}); /* v0.10.38 4 lights carry the old 9 (env+hemi+decals fill) */
   MAT.glass.opacity=0.22+0.16*k.night;
   MAT.glass.color.copy(_dnGlassA).lerp(_dnGlassB,k.night);
   var m=Math.floor(gameMinutes)%1440;
@@ -6175,17 +6189,19 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       fi=document.getElementById('gfxFilm'),
       rs=document.getElementById('gfxRes'),
       wx=document.getElementById('gfxWeather'),
-      od=document.getElementById('gfxOutdoor');
+      od=document.getElementById('gfxOutdoor'),
+      ic=document.getElementById('gfxIndoorCull');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
   fi.checked=GFX.film;rs.value=GFX.res;
   if(wx)wx.value=WX.mode;
   if(od)od.value=GFX.outdoor;
+  if(ic)ic.checked=GFX.indoorcull;
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
         film:GFX.film,res:GFX.res,weather:WX.mode,
-        outdoor:GFX.outdoor}));}catch(e){}}
+        outdoor:GFX.outdoor,indoorcull:GFX.indoorcull}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
     renderer.shadowMap.enabled=GFX.shadow;
@@ -6202,6 +6218,10 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     GFX.film=fi.checked;save();});
   if(wx)wx.addEventListener('change',function(){
     WX.mode=wx.value;wxTarget();save();});
+  if(ic)ic.addEventListener('change',function(){
+    GFX.indoorcull=ic.checked;
+    if(!GFX.indoorcull)indoorCullSet(false);
+    save();});
   if(od)od.addEventListener('change',function(){
     GFX.outdoor=od.value;
     if(window.outdoorApplyDetail)outdoorApplyDetail();
@@ -14303,7 +14323,29 @@ function perfTick(now){
       '\nweather '+WX.name+' cloud '+WX.cloud.toFixed(2)+
       ' rain '+WX.rain.toFixed(2)+' snow '+WX.snow.toFixed(2)+
       '\nlights '+indoorLights.length+'+sun  batch '+
-      staticBatchInfo.before+'->'+staticBatchInfo.after;}
+      staticBatchInfo.before+'->'+staticBatchInfo.after+
+      '\nindoor '+(indoorCulled?'culled (deep hidden)':'full');}
+/* v0.10.44.2 indoor low-render (user: 戶外面向建築時
+   因為要讀取室內的模型而會卡頓): outdoors past the
+   portal, deep-interior cabinets/furniture (py<=70) stop
+   rendering; the entrance strip (py>70: counter, sdvx,
+   chubeat, dodu) stays as the lit silhouette seen through
+   the glazing. Hysteresis 104/100 on player.py (entrance
+   ~97) avoids flicker; logic/NPC behaviour untouched --
+   only group visibility. Indoor lights dim to a fill so
+   the strip still glows; full restore on entry. */
+var indoorCulled=false;
+function indoorCullSet(on){
+  if(on===indoorCulled)return;
+  indoorCulled=on;
+  OBJECTS.forEach(function(o){
+    if(o.py<=70)o.group.visible=!on;});
+  indoorLights.forEach(function(l){
+    l.userData.cullDim=on?0.35:1;});}
+function indoorCullTick(){
+  if(!GFX.indoorcull||typeof player==='undefined')return;
+  if(!indoorCulled&&player.py>104)indoorCullSet(true);
+  else if(indoorCulled&&player.py<100)indoorCullSet(false);}
 /* ============ MAIN LOOP ============ */
 function resize(){
   applyRenderScale();
@@ -14442,6 +14484,7 @@ function frame(now){
   camera.position.copy(camPos);
   camera.lookAt(tx+fx*0.9,ty,tz+fz*0.9);
   }
+  indoorCullTick();
   updateDayNight(dt);
   updateAutoDoor(dt);
   updateWCDoors(dt,now);
@@ -14458,8 +14501,8 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.44.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
-  autoDoor:autoDoor,mpRemotes:mpRemotes,
+window.__store1={version:'v0.10.44.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+  autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
   get camYaw(){return camYaw;},get camPitch(){return camPitch;},get camDist(){return camDist;},get camDistTarget(){return camDistTarget;},get catClerk(){return {loaded:catClerk.loaded,failed:catClerk.failed,visible:catClerk.group.visible,waveEnv:+catClerk.waveEnv.toFixed(2),px:+catClerk.px.toFixed(2),py:+catClerk.py.toFixed(2),mode:catClerk.mode,pressCount:catClerk.pressCount,heading:+catClerk.heading.toFixed(3),targetRot:catClerk.targetObj?catClerk.targetObj.rot:null,line:catClerk.line||'',bubbleVisible:!!(catClerk.bubble&&catClerk.bubble.visible)};},yuMenu:openYuMenu,yuDlgState:function(){return {locked:!!yuDlgLocked(),by:yuRemoteDlgBy,dlgKind:dlgKind};},dialogueState:function(){return {open:dlgOpen,shown:dlgShown,full:dlgFull,choices:dlgChoicesList.map(function(c){return c.zh;})};},yuPathProbe:function(x1,y1,x2,y2){var p=yuPathFind(x1,y1,x2,y2);return p?p.length:null;},startYuCoinTask:function(i){return startYuCoinTask(OBJECTS[i]);},maiBank:function(i){return maiBank(OBJECTS[i]);},get heroLoaded(){return !!heroTemplate;},get storefrontLoaded(){return storefrontLoaded;},get heroFailed(){return heroLoadFailed;},get mapState(){return {open:full.classList.contains('open'),zoom:mapView.scale/mapFitScale(),rot:mapView.rot,scale:mapView.scale,cx:mapView.cx,cy:mapView.cy,fit:mapFitScale()};},get camPosArr(){return camPos?[+camPos.x.toFixed(2),+camPos.y.toFixed(2),+camPos.z.toFixed(2)]:null;},setMap:function(z,r){mapView.scale=mapClampScale(mapFitScale()*Math.pow(2,(z==null?1:z)-1));if(r!=null)mapView.rot=r;drawFull();},

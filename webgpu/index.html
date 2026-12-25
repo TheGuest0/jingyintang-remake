@@ -316,6 +316,8 @@
     <select id="gfxRes"><option value="auto">自動</option><option value="high">高</option><option value="eco">省電</option></select></div>
     <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
+    <div class="gfxRow"><label for="gfxIndoorCull">室內省電渲染</label>
+    <input type="checkbox" id="gfxIndoorCull"></div>
     <div class="gfxRow"><label for="gfxWeather">天氣</label>
     <select id="gfxWeather"><option value="auto">自動</option><option value="clear">晴</option><option value="cloudy">陰</option><option value="rain">雨</option><option value="snow">雪</option></select></div>
   </div>
@@ -575,7 +577,8 @@ var GFX={
     QS.get('bloom')==='0')),
   res:QS.get('res')||gfxSaved.res||'auto',
   outdoor:QS.get('outdoor')||gfxSaved.outdoor||
-    (IS_TOUCH?'low':'high')}; /* v0.10.42 Blender kit detail */
+    (IS_TOUCH?'low':'high'), /* v0.10.42 Blender kit detail */
+  indoorcull:gfxOpt('indoorcull',true)}; /* v0.10.44.2 */
 /* v0.10.38 adaptive resolution default ON (was ?adaptive=1
    opt-in); ?adaptive=0 or res=high turns it off, res=eco
    starts lower. Touch DPR cap 1.5 (was 2). */
@@ -690,9 +693,13 @@ function hdriSkyNode(dir){
     vec3(0.66,0.76,1.08),smoothstep(0.03,0.55,dir.y));
   c=c.mul(mix(vec3(1.0),grade,skyUni.uSkyW.x));
   var wx=clamp(skyUni.uCloud,0.0,1.0);
-  c=mix(c,vec3(lum).mul(vec3(0.90,0.96,1.06)),
-    wx.mul(0.74));
-  c=c.mul(wx.mul(-0.40).add(1.0));
+  /* v0.10.44.2 rain sky: press HDRI to uniform grey */
+  var grey=mix(vec3(0.42,0.47,0.55),vec3(0.30,0.35,0.44),
+    smoothstep(0.0,0.6,dir.y))
+    .mul(clamp(lum,0.0,1.0).mul(0.75).add(0.55))
+    .mul(skyUni.uNight.mul(-0.78).add(1.0));
+  c=mix(c,grey,wx.mul(0.94));
+  c=c.mul(wx.mul(-0.22).add(1.0));
   return c;}
 function hash21Node(p){
   var q=fract(p.mul(vec2(234.34,435.345)));
@@ -740,7 +747,8 @@ function skyColorNode(dir,clouds){
   var band=pow(clamp(h,0.0,1.0).oneMinus(),5.0)
     .mul(pow(az,2.5).mul(0.78).add(0.22));
   col=mix(col,skyUni.uBand,
-    clamp(skyUni.uBandI.mul(band),0.0,0.80));
+    clamp(skyUni.uBandI.mul(band),0.0,0.80)
+      .mul(skyUni.uCloud.mul(-0.92).add(1.0)));
   var hz=mix(skyUni.uHorizon,skyUni.uBand,
     clamp(skyUni.uBandI.mul(0.5),0.0,0.65));
   var hc=mix(hz.mul(0.55),hdriSkyNode(dir),
@@ -762,32 +770,33 @@ function skyColorNode(dir,clouds){
     clamp(skyUni.uBandI.mul(0.5),0.0,0.65));
   col=mix(col,hazeCol,haze.mul(mix(0.5,0.16,skyUni.uSkyReady)));
   if(clouds){
-    var cuv=dir.xz.div(abs(h).add(0.24)).mul(0.92)
-      .add(vec2(skyUni.uTime.mul(0.0055),
-        skyUni.uTime.mul(0.0021)));
+    var cuv=dir.xz.div(abs(h).add(0.42)).mul(0.34)
+      .add(vec2(skyUni.uTime.mul(0.0035),
+        skyUni.uTime.mul(0.0013)));
     var warp=fbmNode(cuv.mul(1.6).add(3.1));
-    var d=fbmNode(cuv.add(warp.mul(0.9)));
-    var cover=mix(0.55,0.30,skyUni.uCloud);
-    var alpha=smoothstep(cover,cover.add(0.30),d)
-      .mul(smoothstep(-0.03,0.11,h))
+    var d=fbmNode(cuv.add(warp.mul(0.55)));
+    var cover=mix(0.55,0.16,skyUni.uCloud);
+    var alpha=smoothstep(cover,cover.add(0.42),d)
+      .mul(smoothstep(0.0,0.20,h))
       .mul(mix(0.85,0.97,skyUni.uCloud))
       .mul(mix(1.0,clamp(skyUni.uCloud.mul(1.3)
         .sub(0.10),0.0,1.0),skyUni.uSkyReady));
-    var d2=fbmNode(cuv.add(warp.mul(0.9))
+    var d2=fbmNode(cuv.add(warp.mul(0.55))
       .add(sxz.mul(0.16)));
-    var lit=clamp(d.sub(d2).mul(4.6).add(0.48),0.0,1.0);
-    var shadowCol=mix(skyUni.uTop,skyUni.uHorizon,0.38)
-      .mul(mix(0.82,0.48,skyUni.uCloud));
-    shadowCol=mix(shadowCol,vec3(0.34,0.38,0.52),
-      clamp(skyUni.uBandI,0.0,1.0).mul(0.38));
+    var lit=clamp(d.sub(d2).mul(1.7).add(0.50),0.0,1.0);
+    var shadowCol=mix(skyUni.uTop,skyUni.uHorizon,0.42)
+      .mul(mix(0.86,0.62,skyUni.uCloud));
+    shadowCol=mix(shadowCol,vec3(0.30,0.34,0.42),
+      skyUni.uCloud.mul(0.75));
     var litCol=mix(vec3(1.03,1.01,0.99),skyUni.uBand,
-      clamp(skyUni.uBandI,0.0,1.0).mul(0.72));
-    litCol=mix(litCol,skyUni.uHorizon,
-      skyUni.uCloud.mul(0.5));
+      clamp(skyUni.uBandI,0.0,1.0).mul(0.72)
+        .mul(skyUni.uCloud.mul(-0.9).add(1.0)));
+    litCol=mix(litCol,vec3(0.62,0.67,0.74),
+      skyUni.uCloud.mul(0.82));
     var cloudCol=mix(shadowCol,litCol,lit)
-      .add(skyUni.uSunCol.mul(pow(sunAmt,9.0)).mul(0.38)
+      .add(skyUni.uSunCol.mul(pow(sunAmt,6.0)).mul(0.38)
         .mul(skyUni.uSunI)
-        .mul(skyUni.uCloud.mul(-0.6).add(1.0)))
+        .mul(skyUni.uCloud.mul(-0.88).add(1.0)))
       .mul(skyUni.uNight.mul(-0.82).add(1.0));
     col=mix(col,cloudCol,clamp(alpha,0.0,1.0));
     var cell=floor(dir.mul(160.0));
@@ -1952,7 +1961,9 @@ function applyDayNight(){
   /* v0.10.38.2 warm dusk fog on the far view only (near
      pulled in a little at dusk, indoor range unfogged) */
   scene.fog.color.copy(k.sky).lerp(k.top,0.22)
-    .lerp(k.sunCol,_dusk01*0.68);
+    .lerp(k.sunCol,_dusk01*0.68)
+    .lerp(_wxGrey,Math.min(1,WX.cloud*0.88+WX.snow*0.25)*
+      (1-k.night*0.75)); /* v0.10.44.2 fog melts into grey deck */
   scene.fog.near=55-_dusk01*20-WX.rain*30-WX.snow*26-WX.cloud*12;
   scene.fog.far=138-_dusk01*32-WX.rain*58-WX.snow*52-WX.cloud*24;
   /* sea uniforms follow sky/sun/weather; fog swallows edge */
@@ -2019,7 +2030,7 @@ function applyDayNight(){
   /* storefront sign letters / soffit LEDs glow at night */
   storefrontMats.forEach(function(m){
     m.emissiveIntensity=m.userData.sfBase*(0.55+1.9*k.night)*(1-_dusk01*0.25);});
-  indoorLights.forEach(function(l){l.intensity=(17+11*k.night)*l.userData.pool;}); /* v0.10.38 4 lights carry the old 9 (env+hemi+decals fill) */
+  indoorLights.forEach(function(l){l.intensity=(17+11*k.night)*l.userData.pool*(l.userData.cullDim||1);}); /* v0.10.38 4 lights carry the old 9 (env+hemi+decals fill) */
   MAT.glass.opacity=0.22+0.16*k.night;
   MAT.glass.color.copy(_dnGlassA).lerp(_dnGlassB,k.night);
   var m=Math.floor(gameMinutes)%1440;
@@ -2232,7 +2243,7 @@ VEHICLES.push(buildCar(),buildBike());
   }).catch(function(err){
     var el=document.getElementById('mapLoad');
     el.className='err';el.style.display='block';
-    el.textContent='店面外觀模型載入失敗（../assets/storefront.glb）'+
+    el.textContent='店面外觀模型載入失敗（assets/storefront.glb）'+
       ((err&&err.message)||err)+'。沒有放替代模型，重新整理可再試。';
   });
   });
@@ -3002,7 +3013,7 @@ fetchGlb('../assets/interior-door.glb').then(function(gltf){
 }).catch(function(err){
   var el=document.getElementById('mapLoad');
   el.className='err';el.style.display='block';
-  el.textContent='廁所門模型載入失敗（../assets/interior-door.glb）'+
+  el.textContent='廁所門模型載入失敗（assets/interior-door.glb）'+
     ((err&&err.message)||err)+'。沒有放替代模型，重新整理可再試。';
 });
 
@@ -3698,7 +3709,7 @@ function loadHero(){
     heroLoadFailed=true;
     var el=document.getElementById('mapLoad');
     el.className='err';el.style.display='block';
-    el.textContent='玩家角色模型載入失敗（../assets/cat-v2.glb）'+
+    el.textContent='玩家角色模型載入失敗（assets/cat-v2.glb）'+
       ((err&&err.message)||err)+'。沒有放替代模型，重新整理可再試。';
   });
 }
@@ -4485,7 +4496,7 @@ function loadCatClerk(){
     catClerk.failed=true;
     var el=document.getElementById('mapLoad');
     el.className='err';el.style.display='block';
-    el.textContent='貓店員模型載入失敗（../assets/cat-clerk-v2.glb）'+
+    el.textContent='貓店員模型載入失敗（assets/cat-clerk-v2.glb）'+
       ((err&&err.message)||err)+'。沒有放替代模型，重新整理可再試。';
   });
 }
@@ -5943,17 +5954,19 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       fi=document.getElementById('gfxFilm'),
       rs=document.getElementById('gfxRes'),
       wx=document.getElementById('gfxWeather'),
-      od=document.getElementById('gfxOutdoor');
+      od=document.getElementById('gfxOutdoor'),
+      ic=document.getElementById('gfxIndoorCull');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
   fi.checked=GFX.film;rs.value=GFX.res;
   if(wx)wx.value=WX.mode;
   if(od)od.value=GFX.outdoor;
+  if(ic)ic.checked=GFX.indoorcull;
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
         film:GFX.film,res:GFX.res,weather:WX.mode,
-        outdoor:GFX.outdoor}));}catch(e){}}
+        outdoor:GFX.outdoor,indoorcull:GFX.indoorcull}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
     renderer.shadowMap.enabled=GFX.shadow;
@@ -5970,6 +5983,10 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     GFX.film=fi.checked;save();});
   if(wx)wx.addEventListener('change',function(){
     WX.mode=wx.value;wxTarget();save();});
+  if(ic)ic.addEventListener('change',function(){
+    GFX.indoorcull=ic.checked;
+    if(!GFX.indoorcull)indoorCullSet(false);
+    save();});
   if(od)od.addEventListener('change',function(){
     GFX.outdoor=od.value;
     if(window.outdoorApplyDetail)outdoorApplyDetail();
@@ -8336,7 +8353,7 @@ var MAI_SIMAI=[
 /* Space Harrier Main Theme [Reborn]: user-uploaded 114.zip
    (maidata.txt + bg.png + track.mp3), parsed from maidata
    title/artist/first/wholebpm/demo_seek/demo_len/lv/des/inote;
-   source kept at ../assets/space-harrier-maidata.txt */
+   source kept at assets/space-harrier-maidata.txt */
 var MAI_HARRIER={"title": "Space Harrier Main Theme [Reborn]", "artist": "佐野 信義「スペースハリアー」", "bpm": 125.0, "offset": 0.0, "demoSeek": 59.0, "demoLen": 16.0, "diffs": [{"lv": 6.0, "des": "-", "simai": "(125){1},,,\n{2}2,2,\n3,3,\n{4}2,2,1,1,\n8,8,7,7,\n8,8,1,1,\n2,2,3,3,\n4,4,5,5,\n4,4,5,5,\n6,6,7,7,\n8,8,1,1,\n3,3,6,6,\n{1}8b,\n2-6[2:1],\n{4},,6,5,\n{1}4-8[2:1],,\n1-5[2:1],\n{4},,6,5,\n{1}4-8[2:1],\n8-5[2:1],\n{4}1,2,3,4,\n5,6,7,8,\n8,7,6,5,\n4,3,2,1,\n1,2,1,2,\n3,4,3,4,\n5,5,6,6,\n7,7,8,8b,\n{1}1-4[2:1],\n{4},,6,7,\n{1}8-5[2:1],,\n{4}1,1,3,3,\n5,5,7,7,\n8,8,6,6,\n4,4,2,2b,\n{1}1h[4:3],\n8h[4:3],\n7h[4:3],\n6h[4:3],\n{4}7,7,8,8,\n7,7,8,8,\n1,1,2,2,\n3,3,4,4,\n{1}3-8[2:1],,\n{4}8,8,7,7,\n6,6,5,5,\n4,5,6,7,\n7,6,5,4,\n3,3,2,2,\n1,1,8,8b,\n{1}7-3[2:1],,\n{4}4,4,5,5,\n6,6,7,7,\n8b,\nE"}, {"lv": 8.3, "des": "-", "simai": "(125){1},,,\n{4}3,3,1,1,\n7,7,5,5,\n4,4,6,6,\n8,8,2,2,\n1,8,1h[4:1],8,\n4,5,3h[4:1],6,\n4,5,2h[4:1],8,\n1,1,3h[4:1],4,\n5,5,7-2[8:1],,\n6,6,4-1[8:1],,\n2,2,8-5[8:1],,\n2,3,4,1b,\n{8}6h[8:3],,,8h[8:7],,,,,\n{4},,3,1,\n{8}2h[8:3],,,3h[8:7],,,,,\n{1}1-4[2:1],\n{8}5h[8:3],,,6h[8:7],,,,,\n{4},,7,7,\n{1}8h[4:3],\n{4}3h[2:1],,4,5,\n{128}6h[8:3],,,,,{12},{4},{384}7h[384:337],,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n{1},\n{4}1,1,1,8,\n7,6,6,5,\n{8}4,5,4,,2,7,2,,\n3,6,3,,1,8,1,,\n{4}3,4,5,6,\n{16}3/6,,,3/6,,,,,1/8,,,1/8,,,,,\n{8}1h[8:3],,,3h[8:7],,,,,\n{4},,5,5,\n{8}7h[8:3],,,2h[8:7],,,,,\n{1}8-5[2:1],\n{8}5h[8:3],,,4h[8:7],,,,,\n{4},,1,8,\n{1}3h[4:3],\n{4}6h[2:1],,5,4,\n{1}2-7[4:3],,\n{4}1,1,8,8,\n4,4,5,5,\n1,2,3,4,\n5,6,7,8,\n{2}1-6[8:1],2-5[8:1],\n7-4[8:1],8-3[8:1],\n{1}6h[4:7],\n{4},5,,3,\n8,1,2,6,\n7,3,5,2,\n8,4,5,3,\n6,4,2,6,\n2/8,3/4,1/7,5/6,\n2/4,7/8,5/7,1/2,\n{1}3h[4:7],,\n{4}3,4,3,4,\n5,6,5,6,\n2/7,\nE"}, {"lv": 11.7, "des": "譜面-100号", "simai": "(125){1},,,\n{24}3,,,,,3,,,,,,,3,,,,,3,,,,,,,\n6,,,,,6,,,,,,,6,,,,,6,,,,,,,\n{2}3h[24:5],3h[24:5],\n6h[24:5],6h[24:5],\n{24}3h[24:5],,,,,7,,,,7,,,3h[24:5],,,,,7,,,,7,,,\n6h[24:5],,,,,2,,,,2,,,6h[24:5],,,,,2,,,,2,,,\n3h[24:5],,,,,7h[6:1],,,,,,,3h[24:5],,,,,7h[6:1],,,,,,,\n6h[24:5],,,,,2h[6:1],,,,,,,6h[24:5],,,,,2h[6:1],,,,,,,\n3h[24:5],,,,,7h[6:1],,,,5,,,6h[24:5],,,,,2h[6:1],,,,4,,,\n3h[24:5],,,,,7h[6:1],,,,5,,,6h[24:5],,,,,2h[6:1],,,,4,,,\n3h[24:5],,,,,7h[6:1],,,,5h[8:1],,,6h[24:5],,,,,2h[6:1],,,,4h[8:1],,,\n1h[24:5],,,,,5h[6:1],,,,3h[8:1],,,8h[24:5],,,,,4h[6:1],,,,6h[8:1],,,\n{8}1h[2:3],,,2-6[8:3],,,,,\n{4},,6h[4:1],7h[4:1],\n{8}8h[1:2],,,7-3[8:3],,,,,\n{1},\n{8}2h[2:3],,,1<6[8:3],,,,,\n{4},,5h[4:1],6h[4:1],\n{1}7h[1:2],\n1-4[2:1],\n{24}2h[24:5],,,,,3h[24:7],,,,,,,2h[24:5],,,,,3h[24:7],,,,,,,\n2h[24:5],{6},{8}3h[24:7],{6},{24}2h[24:5],{6},3h[6:1],{8}4h[8:1],\n{24}7h[24:5],,,,,6h[24:7],,,,,,,7h[24:5],,,,,6h[24:7],,,,,,,\n7h[24:5],{6},{8}6h[24:7],{6},{24}7h[24:5],{6},6h[6:1],{8}5h[8:1],\n{24}3h[24:5],,,,,4h[24:7],,,,3,,,3h[24:5],,,,,4h[24:7],,,,3,,,\n3h[24:5],,,,,4h[24:7],,,,3,,,3h[24:5],,,,,4h[6:1],,,,5h[8:1],,,\n6h[24:5],,,,,5h[24:7],,,,6,,,6h[24:5],,,,,5h[24:7],,,,6,,,\n7h[2:1],,,,,4,,,,4,,,2h[2:1],,,,,5,,,,5,,,\n{8}8h[8:11],,,7h[4:5],,,,,\n{4},,5h[8:3],4h[2:1],\n{8}2h[4:9],,,1h[2:3],,,,,\n{1},\n{384},1h[384:623],,,{32},{12},{4},{8}2h[1:1],,,,,\n{4},,6h[8:3],7h[8:9],\n{1}8h[1:2],\n{8}7b,6b,5b,4b,3b,2b,1b,,\n{4}1h[4:1],2h[4:1],4h[4:1],3h[4:1],\n8h[4:1],7h[4:1],5h[4:1],6h[4:1],\n2h[4:1],4h[4:1],5h[4:1],7h[4:1],\n3h[4:1],1h[4:1],8h[4:1],6h[4:1],\n7h[4:1],5h[4:1],3h[4:1],1h[4:1],\n2h[4:1],4h[4:1],6h[4:1],8h[4:1],\n7h[4:1],6h[4:1],5h[4:1],4h[4:1],\n3h[4:1],2h[4:1],1h[4:1],8h[4:3],\n1-4[4:3],,,8-5[4:3],\n{128},,,,,{24},,,,,{384}4h[384:577],,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n{1}5h[1:1],\n{8}4h[8:1],3h[8:1],2h[8:1],1h[8:1],8h[8:1],7h[8:1],6h[8:1],5h[8:1],\n{4}4h[2:1],6,5h[2:1],3,\n{6}4h[3:1],6,5h[3:1],3,4h[3:1],6,\n{4}7h[2:1],6,2h[2:1],3,\n{24}8h[8:3],{6},7-2[24:7],{8}1h[8:5],,,,,\n{2}8h[24:5],8h[24:5],\n1h[24:5],1h[24:5],\n{24}8h[8:1],,,,,8,,,,,,,8h[8:1],,,,,8,,,,,,,\n1h[8:1],,,,,1,,,,,,,1h[8:1],,,,,1,\nE"}, {"lv": 13.6, "des": "チャン@DP皆伝", "simai": "(125){1},\n{24}8,,,,,8,,,,,,,7,,,,,7,,,,,,,\n6,,,,,6,,,,,,,5,,,,,5,,,,,,,\n4,,,,,4,{4}3,{24}3,,,,,3,{4}2,\n{12}2,{8},{24}2,{8}1,,{12}1,{8},{24}1,{8}8,8,\n{24}8,,,,,8,{4}7,{24}7,,,,,7,{4}6,\n{12}6,{8},{24}6,{8}5,,{12}5,{8},{24}5,{8}4,4,\n{24}4,,,,,4,{4}3,{24}3,,,,,3,{4}2,\n{12}2,{8},{24}2,{8}1,,{12}1,{8},{24}1,{8}8,8,\n{24}8h[24:5],,,,,7,{4}8,{24}6h[24:5],,,,,5,{4}6,\n{12}4h[24:5],{8},{24}3,{8}4,,{12}2h[24:5],{8},{24}1,{8}2,2,\n{24}1h[24:5],,,,,2,{4}1,{24}3h[24:5],,,,,4,{4}3,\n{12}5h[24:5],{8},{24}6,{8}5,,{12}7h[24:5],{8},{24}8,{8}7,7,\n{24}8h[24:5],,,,,1,{4}2,{24}1h[24:5],,,,,8,{4}7,\n{24}4,,,,,4,,,,,,,8,,,,,8,,,,,,,\n{8}1h[4:1]/8-5[16:13],,,2h[8:5],,,,,\n{4},,2,1,\n{8}1-4[4:3]/8h[4:1],,,7h[8:5],,,,,\n{1},\n{8}1h[4:1]/6-3[4:3],,,2h[8:5],,,,,\n{4},,6,7,\n{1}8h[4:3],\n{8}1h[8:3],,,2h[8:3],,,3,,\n{24}3,,,3,,4,3,,,3,,,3,,,3,,,3,,,3/4,,,\n6,,,6,,5,6,,,6,,,6,,,6,,,6,,,5/6,,,\n8,,,8,,7,8,,,8,,,8,,,8,,,8,,,7/8,,,\n1,,,1,,2,1,,,1,,,1,,,1,,,1,,,1/2,,,\n8,,,8,,4,8,,,8,,,8,,,8,,,8,,,4/8,,,\n2,,,2,,6,2,,,2,,,2,,,2,,,2,,,2/6,,,\n{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,\n1b/8b,,,,,1b/8b,,,,,,,2b/7b,,,,,2b/7b,,,,,,,\n1/8<5[4:3],,,,,2,,,,,,,3,,,,,4,,,,,,,\n4,,,,,3,,,,,,,2/6,,,,,1,{4}7,\n{24}1>4[4:3]/8,,,,,7,,,,,,,6,,,,,5,,,,,,,\n5,,,,,6,,,,,,,7,,,,,8,,,,,,,\n1/8<5[4:3],,,,,1,,,,,,,3,,,,,3,,,,,,,\n8,,,,,8,,,,,,,{4}6,5,\n{1}4h[4:3],\n{8}3h[8:3],,,2h[8:3],,,3h[4:1],,\n{24}8,,,8,,1,8,,,8,,,8,,,8,,1,8,,,1/8,,,\n4,,,4,,5,4,,,4,,,4,,,4,,5,4,,,4/5,,,\n6,,,6,,7,6,,,6,,,6,,,6,,7,6,,,6/7,,,\n3,,,3,,2,3,,,3,,,3,,,3,,2,3,,,2/3,,,\n7,,8,7,,8,7,,,7,,,7,,8,7,,8,7,,,7/8,,,\n2,,1,2,,1,2,,,2,,,2,,1,2,,1,2,,,1/2,,,\n{12}4,{24}5,{12}4,{24}5,{12}4,{24}5,{12}4,{24}5,{12}3,{24}6,{12}3,{24}6,{12}3,{24}6,{12}3,{24}6,\n{12}2,{24}7,{12}2,{24}7,{12}2,{24}7,{12}2,{24}7,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,\n{1}1b,\n{4},7b,5b,3b,\n{24}1,,2,1,,2,1,,2,1/2,,,3,,4,3,,4,3,,4,3/4,,,\n6,,5,6,,5,6,,5,5/6,,,8,,7,8,,7,8,,7,7/8,,,\n4,,5,4,,5,4,,5,4/5,,,1,,8,1,,8,1,,8,1/8,,,\n6,,7,6,,7,6,,7,6/7,,,3,,2,3,,2,3,,2,2/3,,,\n{12}1,{24}1,{12}2,{24}2,{12}3,{24}3,{12}4,{24}4,{12}5,{24}5,{12}6,{24}6,{12}7,{24}7,{12}8,{24}8,\n{12}1,{24}8,{12}2,{24}7,{12}3,{24}6,{12}4,{24}5,4,5,4,6,3,6,2,7,2,8,1,8,\n1/8,,,,,8,,,,,,,7,,,,,7,,,,,,,\n6,,,,,6,,,,,,,5,,,,,5,,,,,,,\n3,,,3,,2,3,,,3,,,3,,,3,,2,3,,2,2/3,,,\n6,,,6,,7,6,,,6,,,6,,,6,,7,6,,7,6/7,,,\n7b,,,,,7b,\nE"}]};
 /* DEMON'S SHOT: user-uploaded DEMON_S_SHOT zip
    (maidata.txt + bg.jpg + track.mp3), BPM126 first0,
@@ -14063,7 +14080,29 @@ function perfTick(now){
       '\nweather '+WX.name+' cloud '+WX.cloud.toFixed(2)+
       ' rain '+WX.rain.toFixed(2)+' snow '+WX.snow.toFixed(2)+
       '\nlights '+indoorLights.length+'+sun  batch '+
-      staticBatchInfo.before+'->'+staticBatchInfo.after;}
+      staticBatchInfo.before+'->'+staticBatchInfo.after+
+      '\nindoor '+(indoorCulled?'culled (deep hidden)':'full');}
+/* v0.10.44.2 indoor low-render (user: 戶外面向建築時
+   因為要讀取室內的模型而會卡頓): outdoors past the
+   portal, deep-interior cabinets/furniture (py<=70) stop
+   rendering; the entrance strip (py>70: counter, sdvx,
+   chubeat, dodu) stays as the lit silhouette seen through
+   the glazing. Hysteresis 104/100 on player.py (entrance
+   ~97) avoids flicker; logic/NPC behaviour untouched --
+   only group visibility. Indoor lights dim to a fill so
+   the strip still glows; full restore on entry. */
+var indoorCulled=false;
+function indoorCullSet(on){
+  if(on===indoorCulled)return;
+  indoorCulled=on;
+  OBJECTS.forEach(function(o){
+    if(o.py<=70)o.group.visible=!on;});
+  indoorLights.forEach(function(l){
+    l.userData.cullDim=on?0.35:1;});}
+function indoorCullTick(){
+  if(!GFX.indoorcull||typeof player==='undefined')return;
+  if(!indoorCulled&&player.py>104)indoorCullSet(true);
+  else if(indoorCulled&&player.py<100)indoorCullSet(false);}
 /* ============ MAIN LOOP ============ */
 function resize(){
   applyRenderScale();
@@ -14202,6 +14241,7 @@ function frame(now){
   camera.position.copy(camPos);
   camera.lookAt(tx+fx*0.9,ty,tz+fz*0.9);
   }
+  indoorCullTick();
   updateDayNight(dt);
   updateAutoDoor(dt);
   updateWCDoors(dt,now);
@@ -14218,8 +14258,8 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.44.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
-  autoDoor:autoDoor,mpRemotes:mpRemotes,
+window.__store1={version:'v0.10.44.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+  autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
   get camYaw(){return camYaw;},get camPitch(){return camPitch;},get camDist(){return camDist;},get camDistTarget(){return camDistTarget;},get catClerk(){return {loaded:catClerk.loaded,failed:catClerk.failed,visible:catClerk.group.visible,waveEnv:+catClerk.waveEnv.toFixed(2),px:+catClerk.px.toFixed(2),py:+catClerk.py.toFixed(2),mode:catClerk.mode,pressCount:catClerk.pressCount,heading:+catClerk.heading.toFixed(3),targetRot:catClerk.targetObj?catClerk.targetObj.rot:null,line:catClerk.line||'',bubbleVisible:!!(catClerk.bubble&&catClerk.bubble.visible)};},yuMenu:openYuMenu,yuDlgState:function(){return {locked:!!yuDlgLocked(),by:yuRemoteDlgBy,dlgKind:dlgKind};},dialogueState:function(){return {open:dlgOpen,shown:dlgShown,full:dlgFull,choices:dlgChoicesList.map(function(c){return c.zh;})};},yuPathProbe:function(x1,y1,x2,y2){var p=yuPathFind(x1,y1,x2,y2);return p?p.length:null;},startYuCoinTask:function(i){return startYuCoinTask(OBJECTS[i]);},maiBank:function(i){return maiBank(OBJECTS[i]);},get heroLoaded(){return !!heroTemplate;},get storefrontLoaded(){return storefrontLoaded;},get heroFailed(){return heroLoadFailed;},get mapState(){return {open:full.classList.contains('open'),zoom:mapView.scale/mapFitScale(),rot:mapView.rot,scale:mapView.scale,cx:mapView.cx,cy:mapView.cy,fit:mapFitScale()};},get camPosArr(){return camPos?[+camPos.x.toFixed(2),+camPos.y.toFixed(2),+camPos.z.toFixed(2)]:null;},setMap:function(z,r){mapView.scale=mapClampScale(mapFitScale()*Math.pow(2,(z==null?1:z)-1));if(r!=null)mapView.rot=r;drawFull();},
