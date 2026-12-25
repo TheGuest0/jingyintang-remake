@@ -329,6 +329,11 @@
   .maiBtn8 small{font-size:clamp(8px,1.3vmin,11px);opacity:.75;line-height:1}
   .maiBtn8.off{opacity:.28;pointer-events:none}
   .maiBtn8.lit{background:radial-gradient(circle at 35% 30%,#fff3b0,#ffb02e 55%,#f06423);color:#5a2400;box-shadow:0 0 26px 8px rgba(255,176,46,.85),inset 0 -4px 10px rgba(0,0,0,.25)}
+  /* v0.10.46.2 user: 「按鍵模型按下去沒反應」-- menu/result
+     overlays no longer swallow the whole canvas: clicks
+     outside the card reach the 3D cabinet button caps */
+  #maiMenu,#maiResult{pointer-events:none}
+  #maiMenuCard,#maiResultCard,#maiResToggle,#maiResLeave{pointer-events:auto}
   body.maiDiscUiMode #maiBtn8Ring{display:none}
   /* v0.10.46.1 user: 「設定介面砍掉重做 做像選歌分類哪種的
      設定介面 然後設定裡的等級選擇和開始遊戲刪掉」--
@@ -6182,6 +6187,111 @@ setInterval(function(){
   for(var i=0;i<8;i++)if(now-maiBtn8Flash[i]<400)lit=true;
   if(lit){maiBtn8RingSync();maiDiscUiDirty=true;}
 },120);
+/* ---- v0.10.46.2 user: 「按鍵模型按下去沒反應」--
+   Root cause: the 8 cabinet buttons were only DOM ring /
+   keyboard / disc labels. The model buttons are merged
+   into the instanced cabinet mesh (no separate mesh), the
+   canvas pointer path converted every FP click to disc
+   u/v (menu phase: sensor tap, no menu action; touch disc
+   view: taps outside the disc swallowed), and the desktop
+   menu overlay covered the whole canvas. Fix: physical
+   arc-segment button caps over the model button ring
+   (measured from the cabinet: segment ring inner ~1.10R,
+   outer ~1.52R of the disc radius), raycast-picked on
+   pointerdown in FP. Menu/result phases press the same
+   maiBtn8Press as keyboard/virtual ring; during a song a
+   cap press is that lane's button judgement (same pointer
+   path as the keyboard lane keys, hold included). Hover
+   highlights, press displaces the segment into the
+   cabinet and lights it. Solo virtual ring unchanged. */
+var maiBtnHover=-1,maiBtnCapHeld={},maiBtnCapPressing={};
+function maiBtnCapsEnsure(o){
+  if(o.maiBtnCaps)return o.maiBtnCaps;
+  var grp=new THREE.Group();grp.name='maiBtnCaps';
+  var caps=[];
+  ['L','R'].forEach(function(side){
+    var g=maiScreenGeom(o,side);
+    var centre=g.origin.clone()
+      .addScaledVector(g.lat,g.centerLat)
+      .addScaledVector(g.normal,0.012);
+    var basis=new THREE.Matrix4()
+      .makeBasis(g.lat,g.planeUp,g.normal);
+    var quat=new THREE.Quaternion()
+      .setFromRotationMatrix(basis);
+    for(var lane=0;lane<8;lane++){
+      var a=maiLaneAng(lane);
+      var geo=new THREE.RingGeometry(g.radius*1.10,
+        g.radius*1.50,24,1,a-0.33,0.66);
+      var mat=new THREE.MeshStandardMaterial({
+        color:0xc9b18c,roughness:0.55,metalness:0.05,
+        emissive:0x18c8e8,emissiveIntensity:0.07,
+        polygonOffset:true,polygonOffsetFactor:-2});
+      var m=new THREE.Mesh(geo,mat);
+      m.position.copy(centre);m.quaternion.copy(quat);
+      m.userData.maiBtn={side:side,lane:lane};
+      grp.add(m);
+      caps.push({side:side,lane:lane,mesh:m,mat:mat,
+        base:centre.clone(),normal:g.normal.clone(),
+        lat:g.lat.clone(),planeUp:g.planeUp.clone(),
+        ringR:g.radius*1.30});}});
+  scene.add(grp);
+  o.maiBtnCaps=caps;o.maiBtnCapGrp=grp;
+  return caps;}
+function maiBtnCapPick(clientX,clientY){
+  if(typeof maiFP==='undefined'||!maiFP.active||!maiFP.o)
+    return null;
+  var caps=maiBtnCapsEnsure(maiFP.o).filter(function(c){
+    return c.side===maiFP.side;});
+  var ndc=new THREE.Vector2(
+    (clientX/window.innerWidth)*2-1,
+    -(clientY/window.innerHeight)*2+1);
+  var rc=new THREE.Raycaster();
+  rc.setFromCamera(ndc,camera);
+  var hits=rc.intersectObjects(
+    caps.map(function(c){return c.mesh;}),false);
+  if(!hits.length||hits[0].distance>4.5)return null;
+  return hits[0].object.userData.maiBtn.lane;}
+function maiBtnCapsTick(){
+  var now=performance.now();
+  OBJECTS.forEach(function(o){
+    if(!o.maiBtnCaps)return;
+    o.maiBtnCaps.forEach(function(c){
+      var played=typeof maiFP!=='undefined'&&maiFP.active&&
+        maiFP.o===o&&maiFP.side===c.side;
+      var flash=played?now-maiBtn8Flash[c.lane]:1e9;
+      var press=flash<420?
+        Math.sin(Math.min(1,flash/420)*Math.PI):0;
+      if(played&&Object.keys(maiBtnCapPressing).some(
+        function(k){return maiBtnCapPressing[k]===c.lane;}))
+        press=1; /* held down: stays displaced + lit */
+      var hover=played&&maiBtnHover===c.lane;
+      c.mesh.position.copy(c.base)
+        .addScaledVector(c.normal,-0.014*press);
+      c.mat.emissive.setHex(press>0.05?0xff9020:0x18c8e8);
+      c.mat.emissiveIntensity=0.07+press*1.15+
+        (hover?0.55:0);});});}
+setInterval(maiBtnCapsTick,40);
+function maiBtnCapDown(lane,pointerId){
+  maiBtnCapPressing[pointerId]=lane;
+  maiBtn8Flash[lane]=performance.now();
+  maiBtnCapsTick();maiBtn8RingSync();
+  maiDiscUiDirty=true;
+  if(maiBtn8Phase())return maiBtn8Press(lane);
+  if(typeof maiSong!=='undefined'&&maiSong&&
+     (maiSong.state==='playing'||maiSong.state==='count')){
+    var a=maiLaneAng(lane);
+    maiBtnCapHeld[pointerId]=lane;
+    maiPointerDown('kbdBtn'+pointerId,
+      Math.cos(a)*MAI_RING_R,Math.sin(a)*MAI_RING_R);
+    return true;}
+  return true; /* lit, no menu/song action this phase */}
+function maiBtnCapUp(pointerId){
+  delete maiBtnCapPressing[pointerId];
+  maiBtnCapsTick();
+  if(maiBtnCapHeld[pointerId]==null)return;
+  delete maiBtnCapHeld[pointerId];
+  maiPointerUp('kbdBtn'+pointerId);}
+
 function maiOptItems(set){
   set=set||maiSettings;
   return [
@@ -6397,6 +6507,13 @@ var touchRunHeld=false;
 var dragging=null;
 canvas.addEventListener('pointerdown',function(e){
   if(maiFPActive()){
+    /* v0.10.46.2: physical cabinet button caps first */
+    var _bl=(typeof maiBtnCapPick==='function')?
+      maiBtnCapPick(e.clientX,e.clientY):null;
+    if(_bl!=null){
+      maiBtnCapDown(_bl,e.pointerId);
+      try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+      return;}
     var uv=maiClientToNorm(e.clientX,e.clientY);
     if(uv&&typeof maiDiscTap==='function'&&maiDiscTap(uv.u,uv.v)){
       maiPointerDown(e.pointerId,uv.u,uv.v);
@@ -6412,6 +6529,12 @@ canvas.addEventListener('pointerdown',function(e){
 });
 canvas.addEventListener('pointermove',function(e){
   if(maiFPActive()){
+    if(e.pointerType==='mouse'&&!maiPointers[e.pointerId]&&
+       typeof maiBtnCapPick==='function'){
+      var _hv=maiBtnCapPick(e.clientX,e.clientY);
+      if(_hv!==maiBtnHover){maiBtnHover=_hv;
+        canvas.style.cursor=_hv!=null?'pointer':'';
+        maiBtnCapsTick();}}
     if(maiPointers[e.pointerId]){
       var uv2=maiClientToNorm(e.clientX,e.clientY);
       if(uv2)maiPointerMove(e.pointerId,uv2.u,uv2.v);}
@@ -6423,6 +6546,7 @@ canvas.addEventListener('pointermove',function(e){
   dragging.x=e.clientX;dragging.y=e.clientY;
 });
 function endDrag(e){
+  if(typeof maiBtnCapUp==='function')maiBtnCapUp(e.pointerId);
   if(maiFPActive()&&maiPointers[e.pointerId])
     maiPointerUp(e.pointerId);
   if(dragging&&e.pointerId===dragging.id)dragging=null;}
@@ -8603,6 +8727,9 @@ function refreshCoinScreen(o){
     scene.add(grp);o.screenMesh=grp;
   }
   o.screenMesh.visible=true;
+  if(PLAY_TYPES[o.model]==='maimai'&&
+     typeof maiBtnCapsEnsure==='function')
+    maiBtnCapsEnsure(o); /* v0.10.46.2 button caps */
   if(isMai){
     o.screenMesh.children.forEach(function(m){
       if(PLAY_TYPES[o.model]==='maimai'){
@@ -12767,7 +12894,8 @@ function maiSoloApply(){
   keep.add(objectsGroup);keep.add(localAvatar.group);
   if(typeof mpSelfName!=='undefined')keep.add(mpSelfName);
   if(o){if(o.screenMesh)keep.add(o.screenMesh);
-    if(o.subMesh)keep.add(o.subMesh);}
+    if(o.subMesh)keep.add(o.subMesh);
+    if(o.maiBtnCapGrp)keep.add(o.maiBtnCapGrp);}
   if(maiFP.arms){keep.add(maiFP.arms.L.grp);keep.add(maiFP.arms.R.grp);}
   maiFP.rings.forEach(function(r){keep.add(r.m);});
   camera.updateMatrixWorld();
@@ -13717,7 +13845,7 @@ function updateMaimaiFP(dt,now){
   /* head-height camera behind the side stand, that side's disc
      framed (the other disc sits at the frame edge) */
   var fpPos=new THREE.Vector3(X(player.px),1.75+player.y,Z(player.py)) /* mai FP eye: 2.5m cat, disc-framed */
-    .addScaledVector(g.front,0.60); /* v0.10.19 FP camera closer with gap 0.80 */
+    .addScaledVector(g.front,0.02); /* v0.10.46.2 user: 「第一人稱的視角有點遠」-- eye at the stand (was 0.60m behind it): disc ~27%->~43% of frame height, button ring ~65%, nothing cropped; stand/gap and judgement unchanged */
   var fpLook=g.origin.clone().addScaledVector(g.lat,g.centerLat)
     .addScaledVector(g.planeUp,-0.10);
   if(maiFP.active&&maiThirdPerson){
@@ -14797,7 +14925,8 @@ function indoorCullSet(on){
   if(on===indoorCulled)return;
   indoorCulled=on;
   OBJECTS.forEach(function(o){
-    if(o.py<=70)o.group.visible=!on;});
+    if(o.py<=70){o.group.visible=!on;
+      if(o.maiBtnCapGrp)o.maiBtnCapGrp.visible=!on;}});
   indoorLights.forEach(function(l){
     l.userData.cullDim=on?0.35:1;});}
 function indoorCullTick(){
@@ -14959,7 +15088,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.46.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.46.2',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -15271,7 +15400,7 @@ window.__store1={version:'v0.10.46.1',weather:WX,player:player,OBJECTS:OBJECTS,M
       bank:0,side:maiFP.side||'L',cd:42,local:true,
       other:['1p',0,0]},1000,null);
     return cv.toDataURL();},
-  maiOptFocusState:function(){return maiOptFocus;},maiBtn8Press:maiBtn8Press,maiBtn8State:function(){return {phase:maiBtn8Phase(),map:maiBtn8Map(maiBtn8Phase())};},
+  maiOptFocusState:function(){return maiOptFocus;},maiBtn8Press:maiBtn8Press,maiBtnCapPick:maiBtnCapPick,maiBtnCapDown:maiBtnCapDown,maiBtnCapState:function(){var o=maiFP.o;return {hover:maiBtnHover,held:Object.assign({},maiBtnCapHeld),caps:o&&o.maiBtnCaps?o.maiBtnCaps.filter(function(c){return c.side===maiFP.side;}).map(function(c){var a=maiLaneAng(c.lane);var wp=c.base.clone().addScaledVector(c.lat,Math.cos(a)*c.ringR).addScaledVector(c.planeUp,Math.sin(a)*c.ringR);var p=wp.project(camera);return {lane:c.lane,x:Math.round((p.x+1)/2*window.innerWidth),y:Math.round((1-p.y)/2*window.innerHeight),emis:+c.mat.emissiveIntensity.toFixed(2)};}):[]};},maiBtn8State:function(){return {phase:maiBtn8Phase(),map:maiBtn8Map(maiBtn8Phase())};},
   maiTransIrisShot:function(el){var cv=document.getElementById('maiTrans');
     cv.style.display='block';cv.width=cv.height=1000;
     var g=cv.getContext('2d');g.clearRect(0,0,1000,1000);
