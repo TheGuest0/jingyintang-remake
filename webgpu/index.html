@@ -317,6 +317,40 @@
   #maiConfirmCover{border-radius:50%;width:110px;height:110px}
   .maiSetRow{border-radius:999px;padding:2px 14px}
   .maiSetRow.keyFocus{background:rgba(255,95,168,.30);outline:2px solid #ff8fd8}
+  /* v0.10.46.1 user: 「我說的按鍵是maimai圓屏外的8顆按鍵」
+     -- solo fullscreen shows the 8 cabinet buttons ringing
+     the disc at their real lane angles (button 1 upper
+     right, clockwise); card shrinks to leave ring room. */
+  #maiMenuCard{width:min(82vmin,720px)}
+  #maiMenuCard.selWide{width:min(84vmin,880px)}
+  #maiBtn8Ring{position:fixed;inset:0;z-index:24;pointer-events:none}
+  .maiBtn8{position:absolute;width:9.2vmin;height:9.2vmin;max-width:92px;max-height:92px;transform:translate(-50%,-50%);border-radius:50%;border:3px solid rgba(255,255,255,.9);background:radial-gradient(circle at 35% 30%,#5a6b8c,#232c42 72%);color:#fff;font-family:inherit;font-weight:900;cursor:pointer;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-shadow:0 6px 18px rgba(0,0,0,.55),inset 0 -6px 12px rgba(0,0,0,.45);padding:2px}
+  .maiBtn8 b{white-space:nowrap;font-size:clamp(9px,1.7vmin,15px);line-height:1.15;text-align:center}
+  .maiBtn8 small{font-size:clamp(8px,1.3vmin,11px);opacity:.75;line-height:1}
+  .maiBtn8.off{opacity:.28;pointer-events:none}
+  .maiBtn8.lit{background:radial-gradient(circle at 35% 30%,#fff3b0,#ffb02e 55%,#f06423);color:#5a2400;box-shadow:0 0 26px 8px rgba(255,176,46,.85),inset 0 -4px 10px rgba(0,0,0,.25)}
+  body.maiDiscUiMode #maiBtn8Ring{display:none}
+  /* v0.10.46.1 user: 「設定介面砍掉重做 做像選歌分類哪種的
+     設定介面 然後設定裡的等級選擇和開始遊戲刪掉」--
+     OPTION rebuilt like the LV category screen: selected
+     setting enlarged centre circle, prev/next small circles
+     on the rim, no difficulty picker, no start button. */
+  .maiOptRow{display:flex;align-items:center;justify-content:center;gap:2.5%;padding:2% 1%}
+  .maiOptCircle{box-sizing:border-box;border-radius:50%;aspect-ratio:1;border:3px solid #fff;color:#fff;font-family:inherit;font-weight:900;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4%;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  .maiOptCircle.side{flex:0 0 auto;width:23%;overflow:hidden}
+  .maiOptCircle.side .maiOptDesc{display:none}
+  .maiOptCircle.side{background:linear-gradient(180deg,#59c2ff,#1e9bf0);font-size:clamp(11px,2vmin,16px)}
+  .maiOptCircle.main{flex:0 0 auto;width:42%;background:linear-gradient(180deg,#7fd4ff,#2196f3);cursor:default}
+  .maiOptCircle.main .maiOptName{font-size:clamp(15px,3vmin,24px)}
+  .maiOptCircle.main .maiOptVal{font-size:clamp(26px,6vmin,48px);color:#ff4757;-webkit-text-stroke:1.5px #fff;line-height:1.1}
+  .maiOptCircle.main .maiOptDesc{font-size:clamp(11px,2vmin,15px);opacity:.92}
+  .maiOptAdjust{display:flex;justify-content:center;gap:18px;margin-top:4px}
+  .maiOptAdjust button{width:56px;height:56px;border-radius:50%;border:3px solid #fff;color:#fff;font-size:30px;font-weight:900;cursor:pointer;font-family:inherit}
+  .maiOptMinus{background:#ff7a8a}.maiOptPlus{background:#ffb02e}
+  .maiOptDots{display:flex;justify-content:center;gap:8px;margin:10px 0 2px}
+  .maiOptDots i{width:11px;height:11px;border-radius:50%;background:rgba(36,119,224,.3)}
+  .maiOptDots i.on{background:#f06423}
+  .maiOptBack{transform:rotate(-8deg);border-radius:999px;min-height:48px;padding:10px 34px;border:3px solid #fff;background:#2477e0;color:#fff;font-size:17px;font-weight:900;cursor:pointer;font-family:inherit;margin-top:8px}
 </style>
 </head>
 <body>
@@ -415,27 +449,30 @@
 </div>
 <button id="maiResLeave" type="button">下一步</button>
 </div></div></div>
-<div id="maiMenu"><div id="maiMenuCard">
+<div id="maiMenu"><div id="maiBtn8Ring"></div><div id="maiMenuCard">
 <div id="maiMenuTitle">選歌</div><div id="maiKeyHint"></div>
 <div id="maiMenuCredit"></div>
 <div id="maiSelectView"><div id="maiSongList"></div></div>
 <div id="maiDiffView" style="display:none"><div id="maiDiffList"></div></div>
 <div id="maiFinalView" style="display:none"><div id="maiFinalList"></div></div>
 <div id="maiConfirmView" style="display:none">
-<img id="maiConfirmCover" alt=""><div id="maiConfirmSong"></div><div id="maiConfirmMeta"></div><div id="maiDiffRow"></div>
-<div class="maiSetRow"><span>TAP 速度</span><span class="maiSetCtl"><button class="maiSetBtn" id="maiTapMinus" type="button">−</button><span class="maiSetVal" id="maiTapVal"></span><button class="maiSetBtn" id="maiTapPlus" type="button">＋</button></span></div>
-<div class="maiSetRow"><span>TOUCH 速度</span><span class="maiSetCtl"><button class="maiSetBtn" id="maiTouchMinus" type="button">−</button><span class="maiSetVal" id="maiTouchVal"></span><button class="maiSetBtn" id="maiTouchPlus" type="button">＋</button></span></div>
-<div class="maiSetRow"><span>JUDGMENT TIMING A</span><span class="maiSetCtl"><button class="maiSetBtn" id="maiTimAMinus" type="button">−</button><span class="maiSetVal" id="maiTimAVal"></span><button class="maiSetBtn" id="maiTimAPlus" type="button">＋</button></span></div>
-<div class="maiSetHint">A＝音／譜面同步：FAST 多往 −、LATE 多往 ＋（譜面與音符呈現整體平移）</div>
-<div class="maiSetRow"><span>JUDGMENT TIMING B</span><span class="maiSetCtl"><button class="maiSetBtn" id="maiTimBMinus" type="button">−</button><span class="maiSetVal" id="maiTimBVal"></span><button class="maiSetBtn" id="maiTimBPlus" type="button">＋</button></span></div>
-<div class="maiSetHint">B＝目壓／判定手感：只移判定中心，不動音樂與音符（FAST 多往 −、LATE 多往 ＋）・1.0＝20ms</div>
-<div><button class="maiSetReset" id="maiTimReset" type="button">判定 Timing 重置（A/B 歸 0）</button></div>
-<div class="maiSetRow"><span>顯示 sensor</span><span class="maiSetCtl"><button class="maiDiffBtn maiSensorBtn" data-on="1" type="button">開</button><button class="maiDiffBtn maiSensorBtn" data-on="0" type="button">關</button></span></div>
-<div class="maiSetHint">遊玩畫面疊加 A／B／C／D／E 觸摸分區，觸發的區會高亮（判定不變）</div>
-<div class="maiSetRow"><span>分數顯示</span><span class="maiSetCtl"><button class="maiDiffBtn maiScoreModeBtn" data-mode="plus" type="button">0→101%</button><button class="maiDiffBtn maiScoreModeBtn" data-mode="minus" type="button">101→0%</button><button class="maiDiffBtn maiScoreModeBtn" data-mode="none" type="button">無</button></span></div>
-<div class="maiSetHint">達成率顯示方式：由 0 累加／由 101 扣減／不顯示（結算仍顯示達成率）</div>
-<div class="maiMenuBtns"><button class="maiMenuBtn" id="maiConfirmBack" type="button">返回確認</button><button class="maiMenuBtn primary" id="maiConfirmStart" type="button">TRACK START</button></div>
+<div id="maiOptView"></div>
+<!-- legacy setting controls kept hidden as the value engine;
+     the visible OPTION screen above is the category-style
+     rebuild (no difficulty picker, no start button) -->
+<div style="display:none">
+<img id="maiConfirmCover" alt=""><div id="maiConfirmSong"></div><div id="maiConfirmMeta"></div>
+<button class="maiSetBtn" id="maiTapMinus" type="button">−</button><span id="maiTapVal"></span><button class="maiSetBtn" id="maiTapPlus" type="button">＋</button>
+<button class="maiSetBtn" id="maiTouchMinus" type="button">−</button><span id="maiTouchVal"></span><button class="maiSetBtn" id="maiTouchPlus" type="button">＋</button>
+<button class="maiSetBtn" id="maiTimAMinus" type="button">−</button><span id="maiTimAVal"></span><button class="maiSetBtn" id="maiTimAPlus" type="button">＋</button>
+<button class="maiSetBtn" id="maiTimBMinus" type="button">−</button><span id="maiTimBVal"></span><button class="maiSetBtn" id="maiTimBPlus" type="button">＋</button>
+<button class="maiSetReset" id="maiTimReset" type="button">重置</button>
+<button class="maiDiffBtn maiSensorBtn" data-on="1" type="button">開</button><button class="maiDiffBtn maiSensorBtn" data-on="0" type="button">關</button>
+<button class="maiDiffBtn maiScoreModeBtn" data-mode="plus" type="button">0→101%</button><button class="maiDiffBtn maiScoreModeBtn" data-mode="minus" type="button">101→0%</button><button class="maiDiffBtn maiScoreModeBtn" data-mode="none" type="button">無</button>
+<button id="maiConfirmBack" type="button">返回確認</button>
 </div>
+</div>
+<button id="maiConfirmStart" type="button" style="display:none"></button>
 </div></div>
 <canvas id="maiTrans"></canvas>
 <div id="maiIosHint">iOS Safari 無法完全擋下滑手勢，往下滑的 Slide 可能觸發離開全螢幕提示。建議用分享選單「加入主畫面」後開啟遊玩。<button id="maiIosHintOff" type="button">知道了</button></div>
@@ -5793,68 +5830,243 @@ function tryMove(dx,dy){
   if(!collides(player.px,player.py+dy))player.py+=dy;
 }
 var keys={};
-/* v0.10.46 user: 「按按鍵也可以左右選歌 取消或確認歌曲」
-   physical buttons in menus: ◀ ▶ / A D move (cabinet left
-   buttons J U 8 = prev, right buttons 9 P ; = next),
-   Enter/Space/, confirm, Esc/Backspace/. cancel; OPTION
-   ↑↓ focus row, ◀ ▶ adjust. Clicks the same DOM controls
-   as touch/sensor, so flow is identical. */
+/* v0.10.46.1 user: 「我說的按鍵是maimai圓屏外的8顆按鍵」
+   -- menus are operated with the 8 cabinet buttons around
+   the round screen (lane 0..7 = buttons 1..8, button 1
+   upper right, clockwise, maiLaneAng). Left-side buttons
+   (7/6) go prev, right-side (2/3) next, bottom-left (5)
+   cancel/back, bottom-right (4) confirm/start, top pair
+   (8/1) difficulty -/+ or OPTION focus. Disc UI prints
+   each button's function at its rim position; solo
+   fullscreen shows virtual buttons ringing the disc;
+   pressing lights the button (disc label + ring) briefly.
+   Keyboard lane keys (9 P ; . , J U 8) press the matching
+   cabinet button; arrows/Enter/Esc stay as auxiliaries
+   mapped onto the same buttons. Clicks the same DOM
+   controls as touch/sensor: flow/judgement unchanged. */
 var maiOptFocus=0;
-function maiMenuKey(e){
-  if(typeof maiMenuPhase==='undefined'||!maiMenuPhase)return false;
-  var phase=maiMenuPhase,code=e.code;
-  var left=['ArrowLeft','KeyA','KeyJ','KeyU','Digit8'].indexOf(code)>=0;
-  var right=['ArrowRight','KeyD','Digit9','KeyP','Semicolon'].indexOf(code)>=0;
-  var up=code==='ArrowUp'||code==='KeyW';
-  var down=code==='ArrowDown'||code==='KeyS';
-  var ok=['Enter','NumpadEnter','Space','Comma'].indexOf(code)>=0;
-  var cancel=['Escape','Backspace','Period'].indexOf(code)>=0;
-  if(!left&&!right&&!up&&!down&&!ok&&!cancel&&code!=='KeyC'&&
-     code!=='KeyO')return false;
-  e.preventDefault();if(e.repeat&&!left&&!right)return true;
+var maiBtn8Flash=[0,0,0,0,0,0,0,0];
+function maiBtn8Map(phase){
+  var M={
+   lv:     [['難度＋','diffPlus'],['▶ 分類','next'],['▶ 分類','next'],
+            ['確認','confirm'],['取消','cancel'],['◀ 分類','prev'],
+            ['◀ 分類','prev'],['難度−','diffMinus']],
+   select: [['難度＋','diffPlus'],['▶ 選歌','next'],['下一分類','nextCat'],
+            ['確認','confirm'],['取消','cancel'],['◀ 選歌','prev'],
+            ['◀ 選歌','prev'],['難度−','diffMinus']],
+   diff:   [['▶ 難度','next'],['▶ 難度','next'],['▶ 難度','next'],
+            ['確認','confirm'],['取消','cancel'],['◀ 難度','prev'],
+            ['◀ 難度','prev'],['◀ 難度','prev']],
+   confirm:[['OPTION','option'],['OPTION','option'],['OPTION','option'],
+            ['START','confirm'],['取消','cancel'],['◀ 返回','cancel'],
+            null,null],
+   option: [['＋ 調整','optPlus'],['▶ 下一項','optNext'],['▶ 下一項','optNext'],
+            ['返回確認','confirm'],['返回','cancel'],['◀ 上一項','optPrev'],
+            ['◀ 上一項','optPrev'],['− 調整','optMinus']],
+   result: [null,null,null,['下一步','resNext'],['詳細','resDetail'],
+            null,null,null]};
+  return M[phase]||null;}
+function maiBtn8Phase(){
+  if(typeof maiMenuPhase!=='undefined'&&maiMenuPhase)
+    return maiMenuPhase;
+  if(typeof maiSong!=='undefined'&&maiSong&&
+     maiSong.state==='result')return 'result';
+  return null;}
+function maiBtn8Act(act){
+  var phase=maiBtn8Phase();if(!phase||!act)return false;
   var scope={lv:'#maiSongList ',select:'#maiSongList ',
     diff:'#maiDiffList ',confirm:'#maiFinalList '}[phase]||'';
   var click=function(sel,idx){var els=document.querySelectorAll(sel);
     if(els[idx||0])els[idx||0].click();};
   var clickId=function(id){var el=document.getElementById(id);
     if(el)el.click();};
-  if(phase==='option'){
-    if(up||down){maiOptFocus=(maiOptFocus+(down?1:5))%6;
-      maiMenuRender();}
-    else if(left||right){
-      var d=right?1:-1;
-      if(maiOptFocus===0)maiAdjustSpeed('tapSpeed',d*0.25);
-      else if(maiOptFocus===1)maiAdjustSpeed('touchSpeed',d*0.25);
-      else if(maiOptFocus===2)maiAdjustTiming('timingA',d*0.1);
-      else if(maiOptFocus===3)maiAdjustTiming('timingB',d*0.1);
-      else if(maiOptFocus===4)
-        click('.maiSensorBtn',maiSettings.showSensor?1:0);
-      else{var modes=['plus','minus','none'];
-        var mi=(modes.indexOf(maiSettings.scoreMode)+d+3)%3;
-        click('.maiScoreModeBtn',mi);}}
-    else if(ok)clickId('maiConfirmStart');
-    else if(cancel)clickId('maiConfirmBack');
-    return true;}
-  if(left||right){
+  if(act==='optNext'||act==='optPrev'){
+    maiOptFocus=(maiOptFocus+(act==='optNext'?1:6))%7;
+    maiMenuRender();}
+  else if(act==='optPlus'||act==='optMinus')
+    maiOptAdjust(act==='optPlus'?1:-1);
+  else if(act==='prev'||act==='next'){
+    var right=act==='next';
     if(phase==='diff'){
       var cards=document.querySelectorAll('#maiDiffList .selCard');
       var di=maiDiffIdx+(right?1:-1);
       if(cards[di])cards[di].click();}
-    else if(phase==='confirm'&&right)clickId('maiOptionCard');
     else{var ars=document.querySelectorAll(scope+'.selArrow');
-      var a=ars[left?0:ars.length-1];if(a)a.click();}}
-  else if(up||down){
-    if(phase==='lv'||phase==='select')
-      click('.selDiffBtn',down?0:1);}
-  else if(code==='KeyC'&&phase==='select')click('.selNextCat');
-  else if(code==='KeyO'&&phase==='confirm')clickId('maiOptionCard');
-  else if(ok){
-    if(phase==='confirm')clickId('maiConfirmStart');
+      var a=ars[right?ars.length-1:0];if(a)a.click();}}
+  else if(act==='diffMinus'||act==='diffPlus')
+    click('.selDiffBtn',act==='diffMinus'?0:1);
+  else if(act==='nextCat')click('.selNextCat');
+  else if(act==='option')clickId('maiOptionCard');
+  else if(act==='resDetail')clickId('maiResToggle');
+  else if(act==='resNext')clickId('maiResLeave');
+  else if(act==='confirm'){
+    if(phase==='option')clickId('maiConfirmBack');
+    else if(phase==='confirm')clickId('maiConfirmStart');
     else click(scope+'.selNext');}
-  else if(cancel){
+  else if(act==='cancel'){
     if(phase==='lv')clickId('maiMenuLeave');
+    else if(phase==='option')clickId('maiConfirmBack');
     else click(scope+'.selBack');}
+  else return false;
   maiDiscUiDirty=true;
+  return true;}
+function maiBtn8Press(lane){
+  var phase=maiBtn8Phase();if(!phase)return false;
+  var map=maiBtn8Map(phase),btn=map&&map[lane];
+  maiBtn8Flash[lane]=performance.now();
+  maiBtn8RingSync();
+  maiDiscUiDirty=true;
+  if(typeof maiDiscUiUpdate==='function')
+    maiDiscUiUpdate(performance.now());
+  if(!btn)return true; /* lit but unassigned this phase */
+  return maiBtn8Act(btn[1]);}
+function maiBtn8RingSync(){
+  var ring=document.getElementById('maiBtn8Ring');
+  if(!ring)return;
+  if(!ring.children.length){
+    for(var i=0;i<8;i++){(function(lane){
+      var b=document.createElement('button');
+      b.type='button';b.className='maiBtn8';
+      var a=maiLaneAng(lane);
+      b.style.left='calc(50% + '+(Math.cos(a)*45.5)+'vmin)';
+      b.style.top='calc(50% - '+(Math.sin(a)*45.5)+'vmin)';
+      b.innerHTML='<small>'+(lane+1)+'</small><b></b>';
+      b.addEventListener('click',function(){
+        maiBtn8Press(lane);});
+      ring.appendChild(b);})(i);}}
+  var phase=maiBtn8Phase(),map=maiBtn8Map(phase);
+  var now=performance.now();
+  for(var j=0;j<8;j++){
+    var el=ring.children[j],btn=map&&map[j];
+    el.querySelector('b').textContent=btn?btn[0]:'';
+    el.classList.toggle('off',!btn);
+    el.classList.toggle('lit',now-maiBtn8Flash[j]<260);}
+  ring.style.display=phase?'block':'none';}
+setInterval(function(){
+  var now=performance.now(),lit=false;
+  for(var i=0;i<8;i++)if(now-maiBtn8Flash[i]<400)lit=true;
+  if(lit){maiBtn8RingSync();maiDiscUiDirty=true;}
+},120);
+function maiOptItems(set){
+  set=set||maiSettings;
+  return [
+   {name:'TAP 速度',val:maiSpeedLabel(set.tapSpeed),
+    desc:'音符流速'},
+   {name:'TOUCH 速度',val:maiSpeedLabel(set.touchSpeed),
+    desc:'觸摸音符流速'},
+   {name:'TIMING A',desc:'音／譜面同步',
+    val:(set.timingA>0?'+':'')+set.timingA.toFixed(1)+' 幀'},
+   {name:'TIMING B',desc:'判定手感',
+    val:(set.timingB>0?'+':'')+set.timingB.toFixed(1)+' 幀'},
+   {name:'顯示 sensor',val:set.showSensor?'開':'關',
+    desc:'A–E 觸摸分區疊加'},
+   {name:'分數顯示',desc:'達成率顯示方式',
+    val:{plus:'0→101%',minus:'101→0%',none:'無'}[
+      set.scoreMode]||'0→101%'},
+   {name:'Timing 重置',val:'A/B 歸 0',desc:'按 ＋ 執行'}];}
+function maiOptAdjust(d){
+  if(maiOptFocus===0)maiAdjustSpeed('tapSpeed',d*0.25);
+  else if(maiOptFocus===1)maiAdjustSpeed('touchSpeed',d*0.25);
+  else if(maiOptFocus===2)maiAdjustTiming('timingA',d*0.1);
+  else if(maiOptFocus===3)maiAdjustTiming('timingB',d*0.1);
+  else if(maiOptFocus===4){
+    var b=document.querySelectorAll('.maiSensorBtn');
+    if(b[maiSettings.showSensor?1:0])
+      b[maiSettings.showSensor?1:0].click();}
+  else if(maiOptFocus===5){
+    var modes=['plus','minus','none'];
+    var mi=(modes.indexOf(maiSettings.scoreMode)+d+3)%3;
+    var sb=document.querySelectorAll('.maiScoreModeBtn');
+    if(sb[mi])sb[mi].click();}
+  else if(d>0){
+    var rb=document.getElementById('maiTimReset');
+    if(rb)rb.click();}
+  maiDiscUiDirty=true;}
+function maiOptRender(){
+  var view=document.getElementById('maiOptView');
+  if(!view)return;
+  var items=maiOptItems(),n=items.length;
+  maiOptFocus=((maiOptFocus%n)+n)%n;
+  var cur=items[maiOptFocus];
+  var prev=items[(maiOptFocus+n-1)%n];
+  var next=items[(maiOptFocus+1)%n];
+  view.innerHTML='';
+  var row=document.createElement('div');row.className='maiOptRow';
+  function circle(cls,item,onClick){
+    var b=document.createElement('button');
+    b.type='button';b.className='maiOptCircle '+cls;
+    b.innerHTML='<span class="maiOptName"></span>'+
+      '<span class="maiOptVal"></span>'+
+      '<span class="maiOptDesc"></span>';
+    b.querySelector('.maiOptName').textContent=item.name;
+    b.querySelector('.maiOptVal').textContent=item.val;
+    b.querySelector('.maiOptDesc').textContent=item.desc||'';
+    if(onClick)b.addEventListener('click',onClick);
+    return b;}
+  var pc=circle('side maiOptPrev',prev,function(){
+    maiBtn8Act('optPrev');});
+  var mc=circle('main',cur,null);
+  var nc=circle('side maiOptNext',next,function(){
+    maiBtn8Act('optNext');});
+  row.appendChild(pc);row.appendChild(mc);row.appendChild(nc);
+  view.appendChild(row);
+  var adj=document.createElement('div');
+  adj.className='maiOptAdjust';
+  var minus=document.createElement('button');
+  minus.type='button';minus.className='maiOptMinus';
+  minus.textContent='−';
+  minus.addEventListener('click',function(){
+    maiOptAdjust(-1);});
+  var plus=document.createElement('button');
+  plus.type='button';plus.className='maiOptPlus';
+  plus.textContent='＋';
+  plus.addEventListener('click',function(){
+    maiOptAdjust(1);});
+  adj.appendChild(minus);adj.appendChild(plus);
+  view.appendChild(adj);
+  var dots=document.createElement('div');
+  dots.className='maiOptDots';
+  items.forEach(function(it,i){
+    var d=document.createElement('i');
+    if(i===maiOptFocus)d.className='on';
+    dots.appendChild(d);});
+  view.appendChild(dots);
+  var back=document.createElement('button');
+  back.type='button';back.className='maiOptBack';
+  back.textContent='◀ 返回確認';
+  back.addEventListener('click',function(){
+    document.getElementById('maiConfirmBack').click();});
+  view.appendChild(back);}
+function maiMenuKey(e){
+  var phase=maiBtn8Phase();if(!phase)return false;
+  var code=e.code;
+  /* cabinet button keys press that exact button */
+  if(typeof MAI_KEY_LANES!=='undefined'&&
+     MAI_KEY_LANES[code]!=null){
+    var lane=MAI_KEY_LANES[code];
+    var btn=(maiBtn8Map(phase)||[])[lane];
+    var repeatable=btn&&['prev','next','optPlus','optMinus',
+      'diffPlus','diffMinus','optNext','optPrev']
+      .indexOf(btn[1])>=0;
+    e.preventDefault();
+    if(e.repeat&&!repeatable)return true;
+    maiBtn8Press(lane);
+    return true;}
+  /* auxiliaries mapped onto the same 8 buttons */
+  var aux={ArrowLeft:6,KeyA:6,ArrowRight:1,KeyD:1,
+    ArrowUp:7,KeyW:7,ArrowDown:0,KeyS:0,
+    Enter:3,NumpadEnter:3,Space:3,Escape:4,Backspace:4,
+    KeyC:2,KeyO:1}[code];
+  if(aux==null)return false;
+  if(code==='KeyC'&&phase!=='select')return false;
+  if(code==='KeyO'&&phase!=='confirm')return false;
+  e.preventDefault();
+  var abtn=(maiBtn8Map(phase)||[])[aux];
+  var arep=abtn&&['prev','next','optPlus','optMinus',
+    'diffPlus','diffMinus','optNext','optPrev']
+    .indexOf(abtn[1])>=0;
+  if(e.repeat&&!arep)return true;
+  maiBtn8Press(aux);
   return true;}
 window.addEventListener('keydown',function(e){
   var tag=(e.target&&e.target.tagName)||'';
@@ -11039,7 +11251,7 @@ function maiDiscArcText(g,txt,cx,cy,r,a0,px,color,flip){
     g.rotate(mid+(flip?-Math.PI/2:Math.PI/2));
     g.fillText(c,0,0);g.restore();
     a+=(flip?-1:1)*step;});}
-function maiDiscBg(g,dark){
+function maiDiscBg(g,dark,phase){
   var grad=g.createRadialGradient(500,430,80,500,500,520);
   if(dark){grad.addColorStop(0,'#2a1c52');
     grad.addColorStop(0.7,'#171038');grad.addColorStop(1,'#0b0620');}
@@ -11051,12 +11263,35 @@ function maiDiscBg(g,dark){
     g.strokeStyle=dark?'rgba(255,143,216,'+(0.5-i*0.2)+')':
       'rgba(255,255,255,'+(0.85-i*0.3)+')';
     g.lineWidth=i?3:6;g.beginPath();g.arc(500,500,r,0,7);g.stroke();});
-  var zones8=['A','B','C','D','E'];
-  maiDiscFont(g,21);g.textAlign='center';g.textBaseline='middle';
+  }
+function maiDiscBtn8Labels(g,phase,dark){
+  /* v0.10.46.1: 8 cabinet-button function labels printed
+     at each button's rim position (aligned with the real
+     buttons outside the disc), drawn over the screen
+     content; a press lights its label. */
+  var btnMap=(typeof maiBtn8Map==='function')?
+    maiBtn8Map(phase):null;
+  if(!btnMap)return;
+  var nowMs=performance.now();
   for(var i=0;i<8;i++){
-    var a=maiLaneAng(i);
-    g.fillStyle=dark?'rgba(255,215,236,.55)':'rgba(36,119,224,.5)';
-    g.fillText(zones8[i%5],500+Math.cos(a)*449,500-Math.sin(a)*449);}}
+    var btn=btnMap[i],a=maiLaneAng(i);
+    var bx=500+Math.cos(a)*452,by=500-Math.sin(a)*452;
+    var lit=typeof maiBtn8Flash!=='undefined'&&
+      nowMs-maiBtn8Flash[i]<300;
+    g.save();g.translate(bx,by);
+    var rot=-a+Math.PI/2;
+    if(Math.sin(a)<0)rot+=Math.PI; /* lower half upright */
+    g.rotate(rot);
+    g.globalAlpha=btn?1:0.30;
+    g.fillStyle=lit?'#ffb02e':
+      (dark?'rgba(8,20,34,.88)':'rgba(23,50,74,.82)');
+    maiDiscRR(g,-54,-18,108,36,18);g.fill();
+    g.strokeStyle=lit?'#fff3b0':'rgba(255,255,255,.85)';
+    g.lineWidth=lit?4:2.5;
+    maiDiscRR(g,-54,-18,108,36,18);g.stroke();
+    if(btn)maiDiscText(g,(i+1)+' '+btn[0],0,1,20,
+      lit?'#5a2400':'#fff');
+    g.restore();}}
 function maiDiscPill(g,zones,cx,cy,w,h,fill,label,px,sel,idx,rot){
   g.save();g.translate(cx,cy);g.rotate(rot||0);
   g.fillStyle='rgba(0,0,0,.22)';
@@ -11116,7 +11351,7 @@ function maiDiscFooter(g,zones,info,scope,nextLabel){
     scope+' .selBack',0,-0.30);
   maiDiscPill(g,zones,732,852,240,68,'#f06423',nextLabel+' ▶',29,
     scope+' .selNext',0,0.30);
-  maiDiscArcText(g,'◀ ▶ 選擇　Enter 確認　Esc 取消',
+  maiDiscArcText(g,'圓屏外 8 鍵操作',
     500,500,452,Math.PI/2,22,'rgba(23,50,74,.75)',true);}
 function maiDiscDiffBand(g,zones,song,di,y){
   maiDiscCircleBtn(g,zones,238,y,40,'#ff7a8a','−',38,'.selDiffBtn',0);
@@ -11132,7 +11367,7 @@ function maiDiscMenuDraw(g,info){
   var phase=info.phase;
   var titles={lv:'等級分類',select:'選歌',diff:'選難度',
     confirm:'最終確認'};
-  maiDiscBg(g,false);
+  maiDiscBg(g,false,phase);
   maiDiscHeader(g,info,titles[phase]||'選歌',false);
   if(phase==='lv'||phase==='select')maiDiscDiffBand(g,zones,song,di,292);
   if(phase==='lv'){
@@ -11297,6 +11532,7 @@ function maiDiscMenuDraw(g,info){
         '#fff',null,800);});
     maiDiscFooter(g,zones,info,'#maiFinalList','TRACK START');
   }
+  maiDiscBtn8Labels(g,phase,false);
   return {w:W,h:W,zones:zones};}
 function maiDiscSettings(info){
   if(info.local||!info.opt)return maiSettings;
@@ -11309,87 +11545,51 @@ function maiDiscSettings(info){
   if(mt)set.timingA=parseFloat(mt[1]);
   return set;}
 function maiDiscOptionDraw(g,info){
-  /* v0.10.46 circular OPTION: dark disc, centre cover,
-     setting rows as chord-width arc pills, focus ring from
-     keyboard ↑↓ (maiOptFocus), switches along the arc. */
+  /* v0.10.46.1 user: 設定介面砍掉重做像選歌分類 --
+     category-style OPTION: selected setting enlarged
+     centre circle, prev/next settings small rim circles,
+     arc title, dots; no difficulty picker, no start. */
   var W=1000,zones=[],song=MAI_SONGS[info.si||0],di=info.di||0;
   var set=maiDiscSettings(info);
-  maiDiscBg(g,true);
-  maiDiscHeader(g,info,'OPTION 設定',true);
-  maiDiscCoverCircle(g,500,292,72,song,maiDiffColor(song,di));
-  maiDiscFont(g,28);
-  maiDiscText(g,maiDiscEllip(g,song.title,520),500,392,28,'#fff');
-  var nn=maiSongNotes(song,di);
-  maiDiscText(g,song.artist+'・BPM '+song.bpm+'・'+song.len+'・'+
-    nn.notes+' NOTES'+(song.diffs?'・Lv '+song.diffs[di].lv:''),
-    500,424,21,'#ffd7ec',null,700);
-  var focus=(typeof maiOptFocus!=='undefined')?maiOptFocus:-1;
-  function chord(y){var dy=y-500;
-    return Math.max(300,2*Math.sqrt(Math.max(0,452*452-dy*dy))-70);}
-  function rowPill(y,idx){
-    var w=chord(y);
-    g.fillStyle=idx===focus?'rgba(255,95,168,.34)':
-      'rgba(255,255,255,.08)';
-    maiDiscRR(g,500-w/2,y-30,w,60,30);g.fill();
-    g.strokeStyle=idx===focus?'#ff8fd8':'rgba(140,220,255,.45)';
-    g.lineWidth=idx===focus?4:2;
-    maiDiscRR(g,500-w/2,y-30,w,60,30);g.stroke();
-    return w;}
-  var y=446;
-  if(song.diffs){
-    /* difficulty chips along a shallow arc */
-    var n=song.diffs.length;
-    song.diffs.forEach(function(d2,i){
-      var a=Math.PI/2+(i-(n-1)/2)*0.34;
-      var cx=500+Math.cos(a)*0+ (i-(n-1)/2)*168;
-      var cy=y+Math.abs(i-(n-1)/2)*10;
-      maiDiscPill(g,zones,cx,cy,156,44,
-        i===di?'rgba(255,95,168,.95)':'rgba(8,20,34,.95)',
-        'Lv '+d2.lv,24,'.maiDiffBtn',i,(i-(n-1)/2)*0.10);});
-    y+=62;}
-  function setRow(label,val,minusId,plusId,idx){
-    var w=rowPill(y,idx);
-    maiDiscText(g,label,500-w/2+34,y+1,25,'#fff','left',800);
-    maiDiscCircleBtn(g,zones,500+w/2-196,y,29,
-      'rgba(8,20,34,.95)','−',30,'#'+minusId,0);
-    maiDiscText(g,val,500+w/2-112,y+1,26,'#ffd23e');
-    maiDiscCircleBtn(g,zones,500+w/2-36,y,29,
-      'rgba(8,20,34,.95)','＋',30,'#'+plusId,0);
-    y+=62;}
-  setRow('TAP 速度',maiSpeedLabel(set.tapSpeed),
-    'maiTapMinus','maiTapPlus',0);
-  setRow('TOUCH 速度',maiSpeedLabel(set.touchSpeed),
-    'maiTouchMinus','maiTouchPlus',1);
-  setRow('TIMING A 同步',
-    (set.timingA>0?'+':'')+set.timingA.toFixed(1)+'幀',
-    'maiTimAMinus','maiTimAPlus',2);
-  setRow('TIMING B 手感',
-    (set.timingB>0?'+':'')+set.timingB.toFixed(1)+'幀',
-    'maiTimBMinus','maiTimBPlus',3);
-  /* sensor + score switches on one arc row */
-  var w5=rowPill(y,4);
-  maiDiscText(g,'顯示 sensor',500-w5/2+34,y+1,25,'#fff','left',800);
-  [['開',1],['關',0]].forEach(function(b,i){
-    var on=(b[1]===1)===!!set.showSensor;
-    maiDiscPill(g,zones,500+w5/2-150+i*104,y,92,50,
-      on?'rgba(255,95,168,.95)':'rgba(8,20,34,.95)',b[0],24,
-      '.maiSensorBtn',b[1]===1?0:1,0);});
-  y+=62;
-  var w6=rowPill(y,5);
-  maiDiscText(g,'分數顯示',500-w6/2+34,y+1,25,'#fff','left',800);
-  [['0→101%','plus'],['101→0%','minus'],['無','none']]
-    .forEach(function(b,i){
-      var on=set.scoreMode===b[1];
-      maiDiscPill(g,zones,500+w6/2-238+i*118,y,108,50,
-        on?'rgba(255,95,168,.95)':'rgba(8,20,34,.95)',b[0],21,
-        '.maiScoreModeBtn',i,0);});
-  
-  maiDiscPill(g,zones,500,888,210,52,'rgba(8,20,34,.9)',
-    'Timing 重置',22,'.maiSetReset',0,0);
-  maiDiscPill(g,zones,310,888,190,58,'#2477e0','◀ 返回確認',23,
-    '#maiConfirmBack',0,-0.20);
-  maiDiscPill(g,zones,690,888,226,58,'rgba(255,95,168,.95)',
-    'TRACK START ▶',23,'#maiConfirmStart',0,0.20);
+  var items=maiOptItems(set),n=items.length;
+  var focus=((typeof maiOptFocus!=='undefined'?
+    maiOptFocus:0)%n+n)%n;
+  maiDiscBg(g,false,'option');
+  maiDiscHeader(g,info,'OPTION 設定',false);
+  maiDiscText(g,maiDiscEllip(g,song.title,520),500,262,28,
+    '#17324a');
+  var prev=items[(focus+n-1)%n],next=items[(focus+1)%n];
+  var cur=items[focus];
+  [[prev,222,'.maiOptPrev'],[next,778,'.maiOptNext']]
+    .forEach(function(cfg){
+      maiDiscCircleBtn(g,zones,cfg[1],540,104,
+        ['#59c2ff','#1e9bf0'],null,0,cfg[2],0);
+      maiDiscFont(g,25);
+      maiDiscText(g,maiDiscEllip(g,cfg[0].name,180),
+        cfg[1],512,25,'#fff');
+      maiDiscFont(g,30);
+      maiDiscText(g,maiDiscEllip(g,cfg[0].val,180),
+        cfg[1],560,30,'#ffd23e');});
+  maiDiscCircleBtn(g,zones,500,540,168,['#7fd4ff','#2196f3'],
+    null,0,null,0);
+  maiDiscText(g,cur.name,500,462,30,'#fff');
+  maiDiscFont(g,58);g.lineWidth=5;g.strokeStyle='#fff';
+  g.textAlign='center';g.textBaseline='middle';
+  var valTxt=maiDiscEllip(g,cur.val,300);
+  g.strokeText(valTxt,500,540);g.fillStyle='#ff4757';
+  g.fillText(valTxt,500,540);
+  maiDiscText(g,cur.desc||'',500,612,24,'#fff',null,800);
+  maiDiscCircleBtn(g,zones,408,762,40,'#ff7a8a','−',38,
+    '.maiOptMinus',0);
+  maiDiscCircleBtn(g,zones,592,762,40,'#ffb02e','＋',38,
+    '.maiOptPlus',0);
+  items.forEach(function(it,i2){
+    var dx=500+(i2-(n-1)/2)*34;
+    g.fillStyle=i2===focus?'#f06423':'rgba(36,119,224,.3)';
+    g.beginPath();g.arc(dx,826,i2===focus?9:7,0,7);g.fill();});
+  maiDiscPill(g,zones,500,892,230,58,'#2477e0',
+    '◀ 返回確認',25,'#maiConfirmBack',0,0);
+  maiDiscBtn8Labels(g,'option',false);
   return {w:W,h:W,zones:zones};}
 function maiDiscCat(g,cx,cy,size){
   var img=maiCatImg();
@@ -13000,15 +13200,11 @@ function maiMenuRender(){
   document.getElementById('maiConfirmView').style.display=
     maiMenuPhase==='option'?'block':'none';
   document.getElementById('maiMenuCard').classList.toggle('selWide',
-    ['lv','select','diff','confirm'].indexOf(maiMenuPhase)>=0);
+    ['lv','select','diff','confirm','option'].indexOf(maiMenuPhase)>=0);
   document.getElementById('maiKeyHint').textContent=
-    maiMenuPhase==='option'?'↑↓ 選項　◀ ▶ 調整　Enter 開始　Esc 返回':
-    maiMenuPhase==='select'?'◀ ▶ 選歌　↑↓ 難度　C 分類　Enter 確認　Esc 取消':
-    maiMenuPhase==='confirm'?'▶ / O 設定　Enter 開始　Esc 取消':
-    '◀ ▶ 選擇　Enter 確認　Esc 取消';
-  document.querySelectorAll('#maiConfirmView .maiSetRow')
-    .forEach(function(r,i){
-      r.classList.toggle('keyFocus',i===maiOptFocus);});
+    '圓屏外 8 鍵操作（左側鍵 ◀・右側鍵 ▶・左下取消・右下確認）';
+  if(typeof maiBtn8RingSync==='function')maiBtn8RingSync();
+
   maiDiscUiDirty=true;
   if(maiMenuPhase==='lv'||maiMenuPhase==='select')maiSelectRender(st);
   if(maiMenuPhase==='diff')maiDiffRender(st);
@@ -13027,18 +13223,7 @@ function maiMenuRender(){
     song.artist+'・BPM '+song.bpm+'・'+song.len+'・'+
     nn.notes+' NOTES'+(song.diffs?
       '・Lv '+song.diffs[maiDiffIdx].lv:'');
-  var drow=document.getElementById('maiDiffRow');
-  drow.innerHTML='';
-  if(song.diffs)song.diffs.forEach(function(d,di){
-    var db=document.createElement('button');
-    db.type='button';
-    db.className='maiDiffBtn'+(di===maiDiffIdx?' sel':'');
-    db.textContent='Lv '+d.lv+(d.des&&d.des!=='-'?'・'+d.des:'');
-    db.addEventListener('click',function(){
-      maiDiffIdx=di;
-      maiSettings.diffBySong[song.id]=di;maiSettingsSave();
-      maiMenuRender();});
-    drow.appendChild(db);});
+  if(maiMenuPhase==='option')maiOptRender();
   document.getElementById('maiTapVal').textContent=
     maiSpeedLabel(maiSettings.tapSpeed);
   document.getElementById('maiTouchVal').textContent=
@@ -14531,7 +14716,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.46',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.46.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -14843,7 +15028,7 @@ window.__store1={version:'v0.10.46',weather:WX,player:player,OBJECTS:OBJECTS,MOD
       bank:0,side:maiFP.side||'L',cd:42,local:true,
       other:['1p',0,0]},1000,null);
     return cv.toDataURL();},
-  maiOptFocusState:function(){return maiOptFocus;},
+  maiOptFocusState:function(){return maiOptFocus;},maiBtn8Press:maiBtn8Press,maiBtn8State:function(){return {phase:maiBtn8Phase(),map:maiBtn8Map(maiBtn8Phase())};},
   maiTransIrisShot:function(el){var cv=document.getElementById('maiTrans');
     cv.style.display='block';cv.width=cv.height=1000;
     var g=cv.getContext('2d');g.clearRect(0,0,1000,1000);
