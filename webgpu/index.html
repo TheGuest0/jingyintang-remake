@@ -1416,6 +1416,8 @@ function wxStep(dt){
       .multiplyScalar(1-WX.wet*0.46)
       .lerp(_wxWhite,WX.snowG*0.68);}
   puddleUni.uWet.value=WX.wet;
+  if(window.__fac49Uni){window.__fac49Uni.uWet.value=WX.wet;
+    window.__fac49Uni.uSnow.value=WX.snowG;} /* v0.10.49 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -2318,6 +2320,252 @@ function buildBike(){
   return v;
 }
 VEHICLES.push(buildCar(),buildBike());
+/* ============ v0.10.49 FACADE REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit: storefront.glb shell was flat single-colour boxes
+   (upper LightConcrete 27.5x2.4m, navy sign band, charcoal
+   ribbed lower) with NO panel seams, streaks, base grime or
+   roughness variation; v0.10.44 patina only injected the
+   outdoor merged kits, never the storefront. This round:
+   world-space panel seams + per-panel tint, rain streaks
+   under parapet/sign drip lines, wall-base grime/moss/
+   splash, large-scale mottling + roughness variation
+   (decay field quoted from norio/tokyo-platform patina.ts
+   MIT, same recipe as v0.10.44, own texture/seed/values),
+   wet-weather darkening, snow only on up-facing caps.
+   Exterior faces only (normal vs building centre), so the
+   interior 4000K walls are untouched. Plus merged trim
+   geometry: parapet coping cap, base plinth (doorway
+   clear), sign drip trim, 4 side downspouts with brackets
+   (the streak sources). Sign letters/emissive untouched.
+   WebGPU copy: onBeforeCompile is WebGL-only (same as
+   v0.10.44 patina), trim geometry still renders there. */
+var fac49Uni={uWet:{value:0},uSnow:{value:0}};
+window.__fac49Uni=fac49Uni;
+var __facDecay=(function(){
+  var n=512,seed=49049;
+  function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;}
+  var cv=document.createElement('canvas');cv.width=cv.height=n;
+  var ctx=cv.getContext('2d');ctx.strokeStyle='#fff';
+  function fracture(x,y,a,d,w){
+    for(var i=0;i<d;i++){
+      a+=(rng()-.5)*1.18;
+      var px=x+Math.cos(a)*(3+15*rng()),
+          py=y+Math.sin(a)*(3+15*rng());
+      ctx.lineWidth=w*(1-i/d)+.36;
+      ctx.beginPath();ctx.moveTo(x,y);
+      ctx.lineTo(px,py);ctx.stroke();
+      if(w>1.12&&rng()<.17)
+        fracture(px,py,a+(rng()<.5?-1:1),12+rng()*8,w*.52);
+      x=px;y=py;}}
+  for(var i=0;i<22;i++)
+    fracture(n*rng(),n*rng(),rng()*6.28,17+33*rng(),.97+3*rng());
+  var crack=ctx.getImageData(0,0,n,n).data;
+  var sum=new Float32Array(n*n),arr=new Uint8Array(n*n*4);
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function sstep(x){x=Math.max(0,Math.min(1,x));
+    return x*x*(3-2*x);}
+  for(var j=0;j<8;j++){
+    var k=4<<j,step=n/k,field=new Float32Array(k*k);
+    for(var q=0;q<k*k;q++)field[q]=rng()-.5;
+    var weight=158*Math.pow(.694,j);
+    for(var y=0;y<n;y++){
+      var y0=Math.floor(y/step),y1=(y0+1)%k;
+      var v=sstep(y/step-y0);
+      for(var x=0;x<n;x++){
+        var x0=Math.floor(x/step),x1=(x0+1)%k;
+        var u=sstep(x/step-x0);
+        sum[y*n+x]+=weight*lerp(
+          lerp(field[y0*k+x0],field[y0*k+x1],u),
+          lerp(field[y1*k+x0],field[y1*k+x1],u),v);}}}
+  for(var i2=0;i2<sum.length;i2++){
+    arr[4*i2]=Math.max(0,Math.min(255,128+sum[i2]));
+    arr[4*i2+1]=crack[4*i2+3];
+    arr[4*i2+2]=rng()*255;arr[4*i2+3]=255;}
+  var tex=new THREE.DataTexture(arr,n,n);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.magFilter=THREE.LinearFilter;
+  tex.generateMipmaps=true;tex.needsUpdate=true;
+  return tex;})();
+/* mode: 0 light concrete, 1 charcoal lower, 2 navy sign,
+   3 roof, 4 trim metal/plinth (vertex-coloured) */
+function fac49Inject(mat,mode){
+  if(mat.userData.fac49!=null)return;
+  mat.userData.fac49=mode;
+  mat.customProgramCacheKey=function(){return 'fac49-'+mode;};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uFacWet=fac49Uni.uWet;
+    sh.uniforms.uFacSnow=fac49Uni.uSnow;
+    sh.uniforms.uFacMode={value:mode};
+    sh.vertexShader='varying vec3 vFacW;varying vec3 vFacN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vFacW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vFacN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uFacWet;uniform float uFacSnow;\n'
+      +'uniform float uFacMode;\n'
+      +'varying vec3 vFacW;varying vec3 vFacN;\n'
+      +'float gFacRough=0.0;float gFacMin=0.05;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vFacN);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'vec2 outD=normalize(vFacW.xz-vec2(-0.16,-0.14)'
+      +'+vec2(0.001,0.0));'
+      +'float outward=smoothstep(0.05,0.45,dot(fn.xz,outD));'
+      +'float top=smoothstep(0.6,0.9,fn.y);'
+      +'float ext=max(vert*outward,top);'
+      +'if(ext>0.003){'
+      +'float u=adir.x>adir.z?vFacW.z:vFacW.x;'
+      +'vec2 q=top>0.5?vFacW.xz:vec2(u,-vFacW.y);'
+      /* agedSurfaceTSL scales quoted v0.10.44, values ours */
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851).rgb;'
+      +'float runs=texture2D(uFacDecay,'
+      +'vec2(u*2.64,-vFacW.y*0.149)).r;'
+      +'float crack=texture2D(uFacDecay,q*0.151).g;'
+      +'float shade=stain*0.58+detail.r*0.35+runs*0.26'
+      +'+detail.b*0.076+0.052;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      +'float conc=1.0-step(0.5,uFacMode);'
+      +'float navy=step(1.5,uFacMode)*step(uFacMode,2.5);'
+      +'diffuseColor.rgb*=1.0-mottle*ext*'
+      +'(0.14+0.14*conc);'
+      +'diffuseColor.rgb*=1.0-crack*0.32*conc*vert*ext;'
+      /* panel seams: concrete 1.8x0.8 (0.8 grid lands on
+         5.8/6.6/7.4/8.2 band edges), charcoal 2.7x1.4,
+         navy fascia sections 3.45, trim none */
+      +'float pw=uFacMode<0.5?1.8:(uFacMode<1.5?2.7:3.45);'
+      +'float ph=uFacMode<0.5?0.8:1.4;'
+      +'float yOff=uFacMode<0.5?0.2:0.0;'
+      +'vec2 cell=vec2((u+0.9)/pw,(vFacW.y-yOff)/ph);'
+      +'vec2 cid=floor(cell);vec2 cf=fract(cell);'
+      +'float du=min(cf.x,1.0-cf.x)*pw;'
+      +'float dv=min(cf.y,1.0-cf.y)*ph;'
+      +'float seamV=smoothstep(0.030,0.007,du);'
+      +'float seamH=smoothstep(0.026,0.006,dv)'
+      +'*(1.0-navy)*step(uFacMode,1.5);'
+      +'float seam=max(seamV,seamH)*vert*ext'
+      +'*step(uFacMode,2.5);'
+      +'float phash=fract(sin(dot(cid,'
+      +'vec2(12.9898,78.233)))*43758.5453);'
+      +'diffuseColor.rgb*=1.0+((phash-0.5)*0.09*conc'
+      +'+(phash-0.5)*0.09*(1.0-conc))*vert*ext'
+      +'*step(uFacMode,2.5);'
+      +'diffuseColor.rgb*=1.0-seam*(0.34+0.26*navy);'
+      /* rain streaks below drip lines: parapet 8.2, sign
+         top 5.8 (navy), sign/band bottom 4.2; concentrated
+         near vertical seams where water tracks */
+      +'float drip=0.0;'
+      +'if(vFacW.y<8.25&&vFacW.y>5.7)'
+      +'drip=max(drip,exp(-(8.2-vFacW.y)/0.85));'
+      +'if(vFacW.y<4.25)drip=max(drip,'
+      +'exp(-(4.2-vFacW.y)/0.75));'
+      +'if(navy>0.5&&vFacW.y<5.85)'
+      +'drip=max(drip,exp(-(5.8-vFacW.y)/0.65));'
+      +'float streak=smoothstep(0.60,0.86,runs)*drip'
+      +'*(0.45+0.75*smoothstep(0.28,0.02,du))'
+      +'*(0.35+0.65*mottle)*vert*ext;'
+      +'diffuseColor.rgb*=1.0-streak*'
+      +'(0.10+0.16*conc+0.06*navy);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.34,0.38),streak*navy*0.27);'
+      /* wall-base grime, moss, rain splash */
+      +'float base=smoothstep(1.05,0.0,vFacW.y)*vert*ext;'
+      +'diffuseColor.rgb*=1.0-base*'
+      +'(0.16+0.30*smoothstep(0.42,0.78,shade));'
+      +'float moss=smoothstep(0.52,0.04,vFacW.y)'
+      +'*(0.30+0.70*smoothstep(0.52,0.80,detail.r))'
+      +'*vert*ext;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.09,0.17,0.05),moss*0.42);'
+      +'float splash=smoothstep(0.42,0.0,vFacW.y)'
+      +' *smoothstep(0.72,0.95,detail.b)*vert*ext;'
+      +'diffuseColor.rgb*=1.0-splash*0.30;'
+      /* up-facing: ponding stains + snow cap */
+      +'diffuseColor.rgb*=1.0-top*ext*'
+      +'smoothstep(0.58,0.95,shade)*0.30;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*ext*uFacSnow*0.85);'
+      /* wet weather: walls darken, sheen rises (rough) */
+      +'diffuseColor.rgb*=1.0-0.26*uFacWet*ext;'
+      +'gFacRough=(shade-0.55)*(0.30+0.28*navy)'
+      +'+seam*0.22+base*0.08'
+      +'-uFacWet*0.34*ext;'
+      +'gFacMin=navy>0.5?0.30:0.05;'
+      +'}}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gFacRough,'
+      +'gFacMin,1.0);');};}
+function fac49Mode(name){
+  if(/LightConcrete/.test(name))return 0;
+  if(/DarkCharcoal/.test(name))return 1;
+  if(/DeepNavy/.test(name))return 2;
+  if(/RoofGrey/.test(name))return 3;
+  if(/BlackAnodized/.test(name))return 4;
+  return -1;}
+/* merged trim: coping, plinth, sign drip, downspouts */
+function fac49Trim(){
+  var geos=[];
+  function paint(geo,r,g,b){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=g;col[i*3+2]=b;}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function box(w,h,d,x,y,z,r,g,b){
+    var geo=new THREE.BoxGeometry(w,h,d);
+    geo.translate(x,y,z);return paint(geo,r,g,b);}
+  /* parapet coping cap (galv, slight overhang both faces);
+     shell world: front z=13.83 back z=-14.11 sides
+     x=13.44/-13.76, top y=8.46 */
+  box(27.9,0.07,0.50,-0.16,8.50,13.83,0.34,0.38,0.42);
+  box(27.9,0.07,0.50,-0.16,8.50,-14.11,0.34,0.38,0.42);
+  box(0.50,0.07,27.45,13.44,8.50,-0.14,0.34,0.38,0.42);
+  box(0.50,0.07,27.45,-13.76,8.50,-0.14,0.34,0.38,0.42);
+  /* base plinth 0.38 high, doorway span x[-5.6,1.6] clear */
+  box(8.3,0.38,0.16,-9.75,0.19,13.98,0.15,0.15,0.16);
+  box(12.2,0.38,0.16,7.7,0.19,13.98,0.15,0.15,0.16);
+  box(27.9,0.38,0.16,-0.16,0.19,-14.24,0.15,0.15,0.16);
+  box(0.16,0.38,28.0,13.58,0.19,-0.14,0.15,0.15,0.16);
+  box(0.16,0.38,28.0,-13.90,0.19,-0.14,0.15,0.15,0.16);
+  /* sign fascia bottom drip trim */
+  box(27.8,0.09,0.10,-0.16,4.13,14.88,0.10,0.13,0.20);
+  /* downspouts on both side walls near corners */
+  [[13.70,12.4],[13.70,-12.6],[-14.02,12.4],[-14.02,-12.6]]
+  .forEach(function(p){
+    var pipe=new THREE.CylinderGeometry(0.055,0.055,8.15,10);
+    pipe.translate(p[0],4.22,p[1]);
+    paint(pipe,0.36,0.40,0.44);
+    var hop=new THREE.BoxGeometry(0.20,0.30,0.34);
+    hop.translate(p[0],8.28,p[1]);
+    paint(hop,0.30,0.34,0.38);
+    var shoe=new THREE.CylinderGeometry(0.055,0.06,0.5,10);
+    shoe.rotateZ(p[0]>0?-0.6:0.6);
+    shoe.translate(p[0]+(p[0]>0?0.10:-0.10),0.22,p[1]);
+    paint(shoe,0.32,0.36,0.40);
+    [1.2,3.4,5.6,7.6].forEach(function(by){
+      box(0.16,0.05,0.16,p[0],by,p[1],0.22,0.24,0.27);});});
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.5,metalness:0.45,envMapIntensity:0.6});
+  fac49Inject(mat,4);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var tris=merged.index?merged.index.count/3:
+    merged.attributes.position.count/3;
+  window.__fac49={trimTris:Math.round(tris),trimDraws:1,
+    mats:[]};
+  return mesh;}
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -2328,6 +2576,7 @@ VEHICLES.push(buildCar(),buildBike());
    own door panes / centre post / bottom rail are hidden so
    the real sliding door and walk/drive-through stay clear.
    No collision added: walls/glass colliders unchanged. */
+
 (function loadStorefront(){
   idleLoad(function(){
   fetchGlb('assets/storefront.glb').then(function(gltf){
@@ -2357,6 +2606,9 @@ VEHICLES.push(buildCar(),buildBike());
           if(lum<0.16)mat.color.multiplyScalar(3.1); /* v0.10.38.2 facade must catch golden rake */
           if(mat.metalness>0.15)mat.metalness*=0.35;
           mat.envMapIntensity=lum<0.16?0.75:0.5;}
+        /* v0.10.49 facade seams/streaks/grime (exterior) */
+        var fm49=fac49Mode(mat.name||'');
+        if(fm49>=0&&!mat.transparent)fac49Inject(mat,fm49);
         if(/LetterWhiteEmissive|WarmLED/.test(mat.name||'')&&
            storefrontMats.indexOf(mat)<0){
           /* v0.10.38.1 sign emissive down: letters stay
@@ -2368,6 +2620,14 @@ VEHICLES.push(buildCar(),buildBike());
     });
     applyShadowFlags(inner);
     scene.add(inner);storeReg(inner); /* shell + sign scale too */
+    scene.add(fac49Trim()); /* v0.10.49 coping/plinth/spouts */
+    if(window.__fac49){var seen49={};
+      inner.traverse(function(m){if(!m.isMesh)return;
+        (Array.isArray(m.material)?m.material:[m.material])
+        .forEach(function(mat){
+          if(mat&&mat.userData.fac49!=null&&!seen49[mat.name]){
+            seen49[mat.name]=1;
+            window.__fac49.mats.push(mat.name+':'+mat.userData.fac49);}});});}
     storefrontLoaded=true;
     if(sunLight)sunLight.shadow.needsUpdate=true;
     applyDayNight();
@@ -15255,7 +15515,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.48',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.49',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
