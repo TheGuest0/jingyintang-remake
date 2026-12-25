@@ -100,11 +100,14 @@ def tileable_noise(n, cells_list, seed):
 def make_image(name, arr, srgb_space=True):
     n = arr.shape[0]
     img = bpy.data.images.new(name, n, n, alpha=False)
+    # NOTE: set colorspace BEFORE pixels -- setting it after
+    # resets the generated image to black (root cause of the
+    # v0.10.45 mirror-asphalt: black albedo + roughness G=0)
+    img.colorspace_settings.name = 'sRGB' if srgb_space else 'Non-Color'
     rgba = np.ones((n, n, 4), dtype=np.float32)
     rgba[:, :, :3] = np.clip(arr, 0, 1)
     img.pixels = rgba.ravel().tolist()
-    img.colorspace_settings.name = 'sRGB' if srgb_space else 'Non-Color'
-    img.pack()
+    img.update()
     return img
 
 def normal_from_height(h, strength):
@@ -115,7 +118,7 @@ def normal_from_height(h, strength):
     return np.stack([-gx * inv * 0.5 + 0.5, gy * inv * 0.5 + 0.5,
                      nz * inv * 0.5 + 0.5], -1)
 
-def asphalt_textures(n=1024):
+def asphalt_textures(n=512):
     agg = tileable_noise(n, [(256, 1.0), (128, 0.7), (32, 0.5), (8, 0.35)], 4501)
     grain = np.random.default_rng(7).random((n, n)).astype(np.float32)
     stones = tileable_noise(n, [(180, 1.0)], 4502)
@@ -133,7 +136,7 @@ def asphalt_textures(n=1024):
             make_image("asphalt_normal", nrm, False),
             make_image("asphalt_rough", np.stack([np.ones_like(rough), rough, np.zeros_like(rough)], -1), False))
 
-def concrete_textures(n=1024):
+def concrete_textures(n=512):
     agg = tileable_noise(n, [(200, 0.8), (64, 0.6), (12, 0.5), (4, 0.4)], 4511)
     grain = np.random.default_rng(11).random((n, n)).astype(np.float32)
     base = 0.68 + 0.16 * (agg - 0.5) + 0.05 * (grain - 0.5)
@@ -347,7 +350,8 @@ if MODE in ("export", "all"):
             bpy.data.objects.remove(o, do_unlink=True)
     out = os.path.join(ROOT, "assets", "outdoor", "parking.glb")
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB',
-                              export_yup=True, export_apply=True)
+                              export_yup=True, export_apply=True,
+                              export_image_format='JPEG', export_jpeg_quality=82)
     print("exported", out, os.path.getsize(out))
     bpy.ops.wm.save_as_mainfile(
         filepath=os.path.join(ROOT, "blender", "parking45.blend"))

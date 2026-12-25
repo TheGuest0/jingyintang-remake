@@ -1018,14 +1018,11 @@ FLOORS.forEach(function(f){
   m.receiveShadow=true;m.userData.staticShell=true;
   scene.add(m);storeReg(m);
 });
-var slab=new THREE.Mesh(new THREE.PlaneGeometry(34,46.5), /* v0.10.40 island slab, sea beyond */
-  new THREE.MeshStandardMaterial({color:0x4c4e52,roughness:.95,envMapIntensity:.3}));
-slab.rotation.x=-Math.PI/2; slab.position.set(0,-0.02,7.75);
-slab.receiveShadow=true;slab.userData.staticShell=true;
-scene.add(slab);
+/* v0.10.45.1 user: 「店外灰色平面也重建」 -- the v0.10.40
+   grey island slab plane (34x46.5) removed; replaced by
+   Blender apron.glb island_base soil/grass sheet +
+   forecourt/perimeter concrete aprons (blender/apron451.py) */
 var WX_GROUND=WX_GROUND||[];
-slab.material.userData.wxBase={rough:.95,env:.3,color:slab.material.color.clone()};
-WX_GROUND.push(slab.material);
 
 
 /* ============ OUTSIDE: parking, road, vehicles (v0.4) ============
@@ -1096,7 +1093,10 @@ WX_GROUND.push(slab.material);
   var paintW=groundMat(paintTex,1.5,.85);
   var paintY=groundMat(paintTex,1.5,.85);
   paintY.color.setHex(0xe8b93a);
-  plane(49,129,124*SX,64*SZ,grass,-0.015); /* v0.10.40 trimmed to island */            /* ground */
+  /* v0.10.45.1 grass underlay plane under parking removed
+     (z-fought / poked through the new asphalt edges, user:
+     「草地穿進柏油路看起來像破圖」); apron.glb island_base
+     soil sheet sits 6cm below the road instead */
   /* v0.10.45 user: 「路面和停車場模型移除 建一個更真實的」
      old flat sidewalk/parking/road planes + painted-line
      planes removed; replaced by Blender parking.glb
@@ -1328,8 +1328,8 @@ function wxStep(dt){
   for(var i=0;i<WX_GROUND.length;i++){
     var m=WX_GROUND[i],b=m.userData.wxBase;
     if(!b)continue;
-    m.roughness=b.rough*(1-WX.wet*0.76)+WX.snowG*0.25;
-    m.envMapIntensity=b.env+WX.wet*0.30;
+    m.roughness=b.rough*(1-WX.wet*(b.wetRough==null?0.76:b.wetRough))+WX.snowG*0.25;
+    m.envMapIntensity=b.env+WX.wet*(b.wetEnv==null?0.30:b.wetEnv);
     m.color.copy(b.color)
       .multiplyScalar(1-WX.wet*0.46)
       .lerp(_wxWhite,WX.snowG*0.68);}
@@ -2250,6 +2250,10 @@ VEHICLES.push(buildCar(),buildBike());
       if(!m.isMesh)return;
       if(/^(Glass_Door_|GlazingPost\.002|GlazingRail_Bottom)/.test(m.name))
         m.visible=false;
+      /* v0.10.45.1 flat grey ForecourtSlab/Ramp/YellowLine
+         removed, rebuilt as apron.glb forecourt pavers */
+      if(/^(ForecourtSlab|ForecourtRamp|YellowLine_)/.test(m.name))
+        m.visible=false;
       var mats=Array.isArray(m.material)?m.material:[m.material];
       mats.forEach(function(mat){
         if(!mat)return;
@@ -2319,11 +2323,11 @@ window.__outdoorTick=function(dt){
 function outdoorApplyDetail(){
   outdoorHiGroup.visible=GFX.outdoor!=='low';}
 (function loadBlenderOutdoor(){
-  var kits={};var pending=6;
+  var kits={};var pending=7;
   function fail(file,err){
     console.warn('outdoor kit failed',file,err&&err.message||err);
     if(--pending===0)build();}
-  ['terrain','vegetation','facade_soft','sculta','vending','parking'].forEach(function(name){
+  ['terrain','vegetation','facade_soft','sculta','vending','parking','apron'].forEach(function(name){
     var file=OUTDOOR_BASE+name+'.glb';
     var embedded=window.__OUTDOOR_B64&&window.__OUTDOOR_B64[name];
     var load=embedded?new Promise(function(resolve,reject){
@@ -2434,24 +2438,54 @@ function outdoorApplyDetail(){
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
       parent.add(mesh);});}
   function build(){
-    /* v0.10.45 parking/road ground kit: textured PBR +
-       vertex-colour patina, weather-reactive like terrain */
-    if(kits.parking){
-      kits.parking.traverse(function(o){
+    /* v0.10.45 parking/road ground kit + v0.10.45.1 apron
+       kit (forecourt/perimeter/island base): textured PBR +
+       vertex-colour patina, weather-reactive like terrain.
+       v0.10.45.1 user: 「柏油反射太誇張」 -- root cause:
+       Blender make_image set colorspace after pixels, which
+       reset every generated texture to black (albedo black,
+       roughness G=0 = mirror). Scripts fixed + GLBs rebuilt
+       (512px JPEG PBR). Asphalt env also cut to a matte
+       aggregate sheen; wet reflection kept but reined in via
+       wetRough/wetEnv so rain streaks read without washing
+       the road white at dusk. */
+    ['parking','apron'].forEach(function(kitName){
+      if(!kits[kitName])return;
+      kits[kitName].traverse(function(o){
         if(!o.isMesh)return;
         var mats=Array.isArray(o.material)?o.material:[o.material];
         mats.forEach(function(mat){
           mat.vertexColors=true;
           if(mat.map){mat.map.anisotropy=4;
             mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;}
+          var tune={asphalt45:{rough:1.0,env:0.25,nrm:0.6,tint:1.0,spec:0.35,wetRough:0.5,wetEnv:0.10},
+                    concrete45:{rough:1.0,env:0.3,nrm:0.6,tint:0.92,spec:0.22,wetRough:0.58,wetEnv:0.14},
+                    apron45:{rough:0.98,env:0.35,nrm:0.6,tint:1.02,spec:0.4,wetRough:0.56,wetEnv:0.15},
+                    soil45:{rough:1.0,env:0.25,nrm:0.7,tint:1.0,wetRough:0.4,wetEnv:0.06},
+                    paint45:{rough:0.92,env:0.22,nrm:1,tint:1.0,wetRough:0.55,wetEnv:0.12}}[mat.name];
+          if(tune){mat.roughness=tune.rough;
+            mat.envMapIntensity=tune.env;
+            if(tune.tint&&mat.color)mat.color.setScalar(tune.tint);
+            if(tune.spec!=null&&'specularIntensity' in mat)mat.specularIntensity=tune.spec;
+            /* matte ground: push roughness past the texture
+               so grazing sun/env stops washing the road pale */
+            if(!mat.userData.matteGround){mat.userData.matteGround=true;
+              mat.onBeforeCompile=function(sh){
+                sh.fragmentShader=sh.fragmentShader.replace(
+                  '#include <roughnessmap_fragment>',
+                  '#include <roughnessmap_fragment>\n'
+                  +'roughnessFactor=clamp(roughnessFactor*1.15+0.04,0.0,1.0);');};}
+            if(mat.normalScale)mat.normalScale.set(tune.nrm,tune.nrm);}
           if(!mat.userData.wxBase){
             mat.userData.wxBase={rough:mat.roughness,
               env:mat.envMapIntensity||0.5,
+              wetRough:tune?tune.wetRough:undefined,
+              wetEnv:tune?tune.wetEnv:undefined,
               color:mat.color.clone()};
             WX_GROUND.push(mat);}});
         o.receiveShadow=true;o.castShadow=false;
         o.frustumCulled=false;o.matrixAutoUpdate=false;});
-      scene.add(kits.parking);}
+      scene.add(kits[kitName]);});
     /* terrain: weather-reactive (wet darkening / snow) */
     if(kits.terrain){
       var terr=kitObj('terrain','terrain');
@@ -2482,12 +2516,12 @@ function outdoorApplyDetail(){
     /* vegetation */
     [['tree_a',-16.1,-8,0.4],['tree_b',16.0,-5,2.1],
      ['tree_b',-16.2,5,4.0],['tree_a',16.0,9,1.2],
-     ['tree_a',-15.6,29.6,2.8],['tree_b',15.6,29.6,5.1],
+     ['tree_a',-16.3,32.3,2.8],['tree_b',16.3,32.3,5.1], /* v0.10.45.1 off the road verge */
      ['tree_a',-16.1,-13.5,0.9],['tree_b',16.0,-13.2,3.3]
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
-    [['palm',-16.2,18,0.7],['palm',16.2,20,2.9],
-     ['palm',-16.2,25.5,4.4],['palm',16.2,12.5,1.8]
+    [['palm',-17.6,18,0.7],['palm',17.6,20,2.9],
+     ['palm',-17.6,25.5,4.4],['palm',17.6,12.5,1.8] /* v0.10.45.1 trunks out of the asphalt */
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
     for(var bx=-12;bx<=12;bx+=4){
@@ -2497,7 +2531,17 @@ function outdoorApplyDetail(){
     collect('hi','vegetation','flowerbed',6.4,0,15.05,0,1);
     collect('hi','vegetation','flowerbed',-14.9,0,22,Math.PI/2,1);
     collect('hi','vegetation','flowerbed',14.9,0,24,-Math.PI/2,1);
-    /* grass tufts: side yards, back strip, shore verge */
+    /* grass tufts: side yards, back strip, shore verge.
+       v0.10.45.1 user: 「草地穿進柏油路看起來像破圖」 --
+       scatter now avoids every paved envelope (parking/road/
+       sidewalk, forecourt, perimeter aprons) with an edge
+       band; candidates that land on pavement are nudged
+       outward onto soil, dropped if still paved. */
+    function pavedAt(x,z){
+      return (x>-17.25&&x<17.25&&z>13.3&&z<31.2)||
+        (x>-15.4&&x<-13.25&&z>-14.95&&z<14.1)||
+        (x>13.05&&x<15.2&&z>-14.95&&z<14.1)||
+        (x>-15.4&&x<15.2&&z>-15.8&&z<-13.6);}
     var grassN=IS_TOUCH?500:1200;
     for(var gi=0;gi<grassN;gi++){
       var gx,gz,zone=wxHash(gi*13);
@@ -2507,6 +2551,10 @@ function outdoorApplyDetail(){
       else if(zone<0.80){gx=-16.5+wxHash(gi*5)*33;gz=28.7+wxHash(gi*7)*2.0;}
       else{gx=(wxHash(gi*3)<0.5?-1:1)*(16.2+wxHash(gi*5)*1.6);
         gz=-14+wxHash(gi*7)*44;}
+      for(var att=0;att<5&&pavedAt(gx,gz);att++){
+        gx+=(gx<0?-0.95:0.95);
+        gz+=(gz>20?1.15:(gz<-13?-0.85:0));}
+      if(pavedAt(gx,gz))continue;
       collect('grass','vegetation','grass_tuft',gx,0.0,gz,
         wxHash(gi)*6.28,0.8+wxHash(gi*11)*0.9);}
     /* facade kit */
@@ -14383,7 +14431,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.45',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.45.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
