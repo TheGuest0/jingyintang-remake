@@ -425,7 +425,7 @@ import {pass,uniform,mix,pow,max,min,normalize,positionWorld,
   vec2,vec3,vec4,screenUV,distance,smoothstep,fract,sin,cos,dot,
   cameraPosition,reflect,clamp,length,exp,abs,floor,positionLocal,
   mx_fractal_noise_float,float,texture,atan,asin,attribute,uv,
-  cross,mod,step,varying}
+  cross,mod,step,varying,uniformArray}
   from 'three/tsl';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -751,7 +751,7 @@ function skyColorNode(dir,clouds){
     .add(pow(sunAmt,160.0).mul(0.55));
   col=col.add(skyUni.uSunCol.mul(mie).mul(skyUni.uSunI)
     .mul(skyUni.uCloud.mul(-0.85).add(1.0))
-    .mul(mix(1.0,0.45,skyUni.uSkyReady)));
+    .mul(mix(1.0,0.10,skyUni.uSkyReady)));
   var disc=smoothstep(0.99965,0.99992,sunAmt);
   col=col.add(skyUni.uSunCol.mul(disc)
     .mul(mix(2.4,0.35,skyUni.uSkyReady))
@@ -760,7 +760,7 @@ function skyColorNode(dir,clouds){
   var haze=exp(abs(h).mul(-13.0));
   var hazeCol=mix(skyUni.uHorizon,skyUni.uBand,
     clamp(skyUni.uBandI.mul(0.5),0.0,0.65));
-  col=mix(col,hazeCol,haze.mul(0.5));
+  col=mix(col,hazeCol,haze.mul(mix(0.5,0.16,skyUni.uSkyReady)));
   if(clouds){
     var cuv=dir.xz.div(abs(h).add(0.24)).mul(0.92)
       .add(vec2(skyUni.uTime.mul(0.0055),
@@ -862,7 +862,6 @@ var sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({
   transparent:true,opacity:0,depthWrite:false,fog:false,
   blending:THREE.AdditiveBlending}));
 sunSprite.scale.set(16,16,1);scene.add(sunSprite);
-var cloudGroup=new THREE.Group();scene.add(cloudGroup);
 
 /* ============ INTERIOR LIGHTING ============
    The ceiling light panels really light the room: a 3x3 grid of
@@ -1412,6 +1411,86 @@ scene.add(seaMesh);
 /* v0.10.40.1 puddles (TSL mirror): irregular noise-edged
    patches, fresnel sky mirror, lamp streaks, sign glow.
    Rain rings approximated with fine noise normal jitter. */
+/* v0.10.43.2 platform-quoted ripples (TSL mirror):
+   norio/tokyo-platform (MIT) ripples.ts/water.ts; see
+   WebGL index for full notes. waveTexture seed 51512. */
+var __waveTex=(function(){
+  var n=384,seed=51512;
+  function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;}
+  var dx=new Float32Array(n*n),dz=new Float32Array(n*n);
+  var light=new Float32Array(n*n),data=new Uint8Array(n*n*4);
+  function ix(x,y){return ((x%n)+n)%n+(((y%n)+n)%n)*n;}
+  for(var i=0;i<26;i++){
+    var a=rng()*6.283,freq=2+Math.pow(rng(),1.55)*21;
+    var kx=Math.round(Math.cos(a)*freq),
+        ky=Math.round(Math.sin(a)*freq);
+    var phi=rng()*6.283,w0=.33/(1+freq*.025);
+    for(var z=0;z<n;z++)for(var x=0;x<n;x++){
+      var w=w0*Math.sin((kx*x+ky*z)*2*Math.PI/n+phi);
+      dx[z*n+x]+=w*kx/freq;dz[z*n+x]+=w*ky/freq;}}
+  for(var z2=0;z2<n;z2++)for(var x2=0;x2<n;x2++){
+    var i2=z2*n+x2,u=x2-dx[i2]*6.4,v=z2-dz[i2]*6.4;
+    var a2=Math.floor(u),b2=Math.floor(v),su=u-a2,tv=v-b2;
+    light[ix(a2,b2)]+=(1-su)*(1-tv);
+    light[ix(a2+1,b2)]+=su*(1-tv);
+    light[ix(a2,b2+1)]+=(1-su)*tv;
+    light[ix(a2+1,b2+1)]+=su*tv;
+    data[i2*4]=Math.max(0,Math.min(255,128+dx[i2]*66));
+    data[i2*4+1]=Math.max(0,Math.min(255,128+dz[i2]*66));
+    data[i2*4+3]=255;}
+  for(var z3=0;z3<n;z3++)for(var x3=0;x3<n;x3++){
+    var i3=z3*n+x3;
+    var sum=light[i3]*4+light[ix(x3-1,z3)]+light[ix(x3+1,z3)]
+      +light[ix(x3,z3+1)]+light[ix(x3,z3-1)];
+    data[i3*4+2]=Math.min(255,sum*5.6);}
+  var tex=new THREE.DataTexture(data,n,n);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.magFilter=THREE.LinearFilter;
+  tex.generateMipmaps=true;tex.needsUpdate=true;
+  return tex;})();
+var __stepVecs=Array.from({length:12},
+  function(){return new THREE.Vector4(0,0,-99,0);});
+var __stepRip={uT:uniform(0),i:0,
+  uSteps:uniformArray(__stepVecs,'vec4')};
+window.__stepRip=__stepRip;
+function ringSlopeNode(d,age,speed){
+  var r=length(d),u=r.sub(age.mul(speed));
+  var band=exp(abs(u).mul(-11))
+    .add(exp(abs(u.add(.19)).mul(-6)).mul(.44));
+  var f=cos(u.mul(59)).mul(band)
+    .mul(smoothstep(0,.09,age))
+    .mul(smoothstep(.17,1.68,age).oneMinus());
+  return d.mul(f).div(max(r,.014));}
+function noise2DNode(p){
+  return fract(fract(dot(p,vec2(.06711056,.00583715)))
+    .mul(52.9829189));}
+function waterSlopeNode(p,uRainNode){
+  var drift=vec2(.028,-.052).mul(skyUni.uTime);
+  var a=texture(__waveTex,p.mul(vec2(.33,.51)).add(drift))
+    .rg.sub(.5);
+  var b=texture(__waveTex,p.yx.mul(vec2(.61,.38))
+    .sub(drift.mul(.77))).gr.sub(.5);
+  var c=texture(__waveTex,p.mul(vec2(1.64,2.1))
+    .add(drift.mul(1.62))).rg.sub(.5);
+  var slope=a.mul(.047).add(b.mul(.031)).add(c.mul(.015))
+    .mul(.33);
+  var cell=floor(p.mul(.48));
+  var seed=noise2DNode(cell);
+  var age=mod(skyUni.uTime.add(seed.mul(24)),4.8);
+  var origin=cell.add(.3)
+    .add(vec2(seed,noise2DNode(cell.add(16))).mul(.4))
+    .div(.48);
+  slope=slope.add(ringSlopeNode(p.sub(origin),age,.47)
+    .mul(.023).mul(uRainNode));
+  for(var i=0;i<12;i++){
+    var st=__stepRip.uSteps.element(i);
+    var t=__stepRip.uT.sub(st.z);
+    var gate=step(0.0,t).mul(step(t,1.68));
+    slope=slope.add(ringSlopeNode(p.sub(st.xy),
+      max(t,0.0),.9).mul(.20).mul(st.w).mul(gate));}
+  return slope;}
 var puddleUni={uWet:uniform(0),uRain:uniform(0),
   uLampI:uniform(0)};
 var puddleMat=(function(){
@@ -1422,28 +1501,20 @@ var puddleMat=(function(){
     .add(fbmNode(p.mul(2.1)).sub(0.5).mul(0.62));
   var alpha=smoothstep(0.96,0.76,shape)
     .mul(puddleUni.uWet).mul(0.85);
-  /* v0.10.41 real ripple rings + faint wind micro-texture */
-  var prings=rainRingsNode(p,puddleUni.uRain,4.2,1.55,
-    13.7,0.42,true);
-  var grad=prings.grad.mul(0.5).mul(0.14)
-    .add(vec2(
-      fbmNode(p.mul(11.0).add(vec2(
-        skyUni.uTime.mul(0.35),
-        skyUni.uTime.mul(0.2)))).sub(0.5),
-      fbmNode(p.mul(11.0).add(31.0).sub(vec2(
-        skyUni.uTime.mul(0.28),
-        skyUni.uTime.mul(-0.22)))).sub(0.5))
-      .mul(0.045));
-  var N=normalize(vec3(grad.x.negate(),1.0,grad.y.negate()));
+  /* v0.10.43.2 platform waterSlope + range fade */
+  var range=length(cameraPosition.sub(positionWorld));
+  var slope=waterSlopeNode(p,puddleUni.uRain)
+    .mul(smoothstep(6.0,25.0,range).mul(0.83).oneMinus());
+  var N=normalize(vec3(slope.x,1.0,slope.y));
   var V=normalize(cameraPosition.sub(positionWorld));
-  var fres=pow(max(dot(V,N),0.0).oneMinus(),5.0)
-    .mul(0.98).add(0.02);
+  var fres=pow(clamp(dot(N,V),0.0,1.0).oneMinus(),4.7)
+    .mul(0.957).add(0.024);
   var R=reflect(V.negate(),N);
   R=normalize(vec3(R.x,max(R.y,0.02),R.z));
   var refl=skyColorNode(R,false).mul(0.40);
   var base=vec3(0.045,0.05,0.058);
-  var col=mix(base,refl,
-    clamp(fres.mul(1.15).add(0.08),0.0,1.0));
+  var col=mix(base.mul(vec3(0.53,0.59,0.61)).mul(1.15),refl,
+    min(0.96,fres.mul(0.95).add(0.25)));
   var rxz=R.xz.div(max(length(R.xz),0.00001));
   var signAmt=pow(max(dot(rxz,vec2(0.0,-1.0)),0.0),5.0);
   col=col.add(vec3(0.20,0.42,0.85).mul(signAmt)
@@ -1461,8 +1532,6 @@ var puddleMat=(function(){
     .add(lampSpec(-0.3,5.1,28.6));
   col=col.add(vec3(1.0,0.85,0.62).mul(ls)
     .mul(puddleUni.uLampI));
-  col=col.add(vec3(0.8,0.86,0.92).mul(prings.f)
-    .mul(puddleUni.uRain).mul(0.09));
   var rim=smoothstep(0.62,0.98,shape);
   col=mix(col,base.mul(0.8),rim.mul(0.55));
   m.colorNode=col;m.opacityNode=alpha.mul(0.94);
@@ -1826,7 +1895,7 @@ function applyDayNight(){
      ground bounce -- the platform's cold/warm separation.
      Blend is capped so the indoor 4000K warm-white stays. */
   hemiLight.intensity=(k.hemi*1.08+0.02)*(1-_dusk01*0.30); /* deepen blue-violet shade */
-  renderer.toneMappingExposure=1.02+_dusk01*0.16;
+  renderer.toneMappingExposure=1.08+_dusk01*0.08; /* optics.ts exposureU 1.08 */
   if(scene.environmentIntensity!==undefined)
     scene.environmentIntensity=0.16-_dusk01*0.11;
   /* sky dome / fog / sun glow / clouds follow the keys */
@@ -1910,13 +1979,14 @@ function applyDayNight(){
   /* horizon glow sprite rides the sun direction */
   sunSprite.position.set(sdX*100,Math.max(2,sdY*100),sdZ*100);
   var _ss=13+_dusk01*9;sunSprite.scale.set(_ss,_ss,1);
+  /* v0.10.44.1 sky cleanup (user: 「天空看起來怪怪的
+     是不是舊模型沒刪」): old sun glow sprite stacked on
+     the HDRI sun+disc+Mie = double halo. Fade it out as
+     HDRI fades in; ?sky=proc keeps it. */
   sunSprite.material.opacity=Math.min(0.5,
-    k.sunI*0.14+_dusk01*0.30)*(1-WX.cloud*0.85);
+    k.sunI*0.14+_dusk01*0.30)*(1-WX.cloud*0.85)*
+    (1-skyUni.uSkyReady.value);
   sunSprite.material.color.copy(k.sunCol);
-  cloudGroup.children.forEach(function(c){
-    c.material.opacity=(0.38+WX.cloud*0.5)*(1-k.night*0.7)+0.04;
-    c.material.color.setHex(0xffffff).lerp(k.sky,0.38)
-      .lerp(_wxGreyTop,WX.cloud*0.55);});
   /* fake beams: strong only when the sun is low; slant
      follows the sun azimuth (dusk WSW -> beams rake ENE
      through the entrance glazing, dawn mirrored) */
@@ -2430,95 +2500,11 @@ function outdoorApplyDetail(){
         return {wet:(1-q)*WX.wet,
           edge:Math.max(0.12,edgeR-Math.hypot(lx,lz))};}}
     return null;}
-  /* ripple wave-train pool: one instanced draw. Elliptical
-     expansion from the foot contact (longer along heading),
-     front decelerates, wavelength stretches with age, crest
-     train decays with radius+age, troughs darken (reflection
-     distortion), rim attenuation + faint reflected echo. */
-  var RING_N=IS_TOUCH?32:64;
-  var ringGeo=new THREE.CircleGeometry(1,48);
-  ringGeo.rotateX(-Math.PI/2);
-  var ringBirth=new Float32Array(RING_N).fill(-99);
-  var ringPos=new Float32Array(RING_N*3);
-  var ringAmp=new Float32Array(RING_N);
-  var ringDir=new Float32Array(RING_N*2);
-  var ringEdge=new Float32Array(RING_N).fill(9);
-  ringGeo.setAttribute('aBirth',
-    new THREE.InstancedBufferAttribute(ringBirth,1));
-  ringGeo.setAttribute('aPos',
-    new THREE.InstancedBufferAttribute(ringPos,3));
-  ringGeo.setAttribute('aAmp',
-    new THREE.InstancedBufferAttribute(ringAmp,1));
-  ringGeo.setAttribute('aDir',
-    new THREE.InstancedBufferAttribute(ringDir,2));
-  ringGeo.setAttribute('aEdge',
-    new THREE.InstancedBufferAttribute(ringEdge,1));
   var stepUni={uT:{value:0}};
-  var ringMat=new THREE.ShaderMaterial({transparent:true,
-    depthWrite:false,uniforms:stepUni,
-    vertexShader:[
-     'attribute float aBirth;attribute vec3 aPos;',
-     'attribute float aAmp;attribute vec2 aDir;',
-     'attribute float aEdge;uniform float uT;',
-     'varying vec2 vLocal;varying float vAge;',
-     'varying float vAmp;varying float vR;varying float vEdge;',
-     'void main(){float age=max(uT-aBirth,0.0);',
-     ' float v0=0.72+0.30*min(aAmp,2.2);',
-     ' float r=0.085+v0*age/(1.0+1.15*age);',
-     ' vLocal=position.xz;vAge=age;vAmp=aAmp;vR=r;vEdge=aEdge;',
-     ' vec2 dir=normalize(aDir+vec2(1e-5,0.0));',
-     ' vec2 perp=vec2(-dir.y,dir.x);',
-     ' vec2 off=dir*position.x*r*1.24+perp*position.z*r*0.88;',
-     ' vec3 p=vec3(aPos.x+off.x,aPos.y,aPos.z+off.y);',
-     ' gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}'].join('\n'),
-    fragmentShader:[
-     'varying vec2 vLocal;varying float vAge;',
-     'varying float vAmp;varying float vR;varying float vEdge;',
-     'float train(float dist,float age,float lambda){',
-     ' float ph=(vR-dist)/lambda;',
-     ' if(ph<0.0)return 0.0;',
-     ' float crest=pow(0.5+0.5*cos(ph*6.28318),2.4);',
-     ' float trough=pow(0.5-0.5*cos(ph*6.28318),2.0);',
-     ' return (crest*1.15-trough*0.55)*exp(-ph*0.80);}',
-     'void main(){float d=length(vLocal);',
-     ' if(d>1.0||vAge>1.9)discard;',
-     ' float dist=d*vR*1.06;',
-     ' float lambda=mix(0.040,0.108,1.0-exp(-vAge*1.7));',
-     ' float amp=vAmp*exp(-vAge*2.05)/(0.34+vR*1.45);',
-     ' float w=train(dist,vAge,lambda);',
-     ' float att=1.0-0.86*smoothstep(vEdge-0.04,vEdge+0.30,dist);',
-     ' float echoD=2.0*vEdge-dist;',
-     ' float echo=(echoD>0.0&&echoD<vR)',
-     '   ?train(echoD,vAge,lambda)*0.34:0.0;',
-     ' float crown=exp(-d*3.2)*max(0.0,1.0-vAge/0.13);',
-     ' float ang=atan(vLocal.y,vLocal.x);',
-     ' float amod=0.74+0.26*sin(ang*3.0+vAge*2.3)',
-     '   *sin(ang*5.0-vAge*1.4+1.7);',
-     ' float v=(w*att+echo)*amp*amod+crown*vAmp*0.55;',
-     ' float front=smoothstep(1.0,0.80,d);',
-     ' vec3 light=vec3(0.84,0.90,0.96);',
-     ' vec3 dark=vec3(0.035,0.045,0.055);',
-     ' vec3 col=v>=0.0?light:dark;',
-     ' float a=clamp(abs(v),0.0,1.0)*front*0.62;',
-     ' if(a<0.004)discard;',
-     ' gl_FragColor=vec4(col,a);}'].join('\n')});
-  var rings=new THREE.InstancedMesh(ringGeo,ringMat,RING_N);
-  rings.frustumCulled=false;rings.renderOrder=3;scene.add(rings);
-  var ringI=0;
   function ripple(x,z,amp,heading,speed){
-    var i=ringI++%RING_N;
-    var inf=puddleInfo(x,z);
-    ringBirth[i]=stepUni.uT.value;
-    ringPos[i*3]=x;ringPos[i*3+1]=0.02;ringPos[i*3+2]=z;
-    ringAmp[i]=amp*(0.72+Math.min(speed||1,4.2)*0.24);
-    ringDir[i*2]=Math.sin(heading||0);
-    ringDir[i*2+1]=-Math.cos(heading||0);
-    ringEdge[i]=inf?inf.edge:9;
-    ringGeo.attributes.aBirth.needsUpdate=true;
-    ringGeo.attributes.aPos.needsUpdate=true;
-    ringGeo.attributes.aAmp.needsUpdate=true;
-    ringGeo.attributes.aDir.needsUpdate=true;
-    ringGeo.attributes.aEdge.needsUpdate=true;}
+    var i=__stepRip.i++%12;
+    __stepVecs[i].set(x,z,__stepRip.uT.value,
+      amp*(0.72+Math.min(speed||1,4.2)*0.24));}
   /* splash particle pool: one Points draw, ballistic in shader */
   var SP_N=IS_TOUCH?320:720;
   var spPos=new Float32Array(SP_N*3),spVel=new Float32Array(SP_N*3),
@@ -2623,10 +2609,10 @@ function outdoorApplyDetail(){
       if(recentSlots.length>4)recentSlots.shift();
       var len=stepBuf.duration/9;
       var src=ctx.createBufferSource();src.buffer=stepBuf;
-      src.playbackRate.value=0.85+0.05*Math.min(speed,3)+
+      src.playbackRate.value=0.85+0.049*Math.min(speed,2.65)+
         Math.random()*0.09;
       var g=ctx.createGain();
-      g.gain.value=wet*Math.pow(Math.min(speed,2.65)/1.69,0.61)*0.9;
+      g.gain.value=wet*Math.pow(Math.min(speed,2.65)/1.69,0.61)*(1.01+0.12*Math.random());
       var pan=ctx.createStereoPanner?
         ctx.createStereoPanner():null;
       src.connect(g);
@@ -2687,7 +2673,7 @@ function outdoorApplyDetail(){
       footprint(x+px2,z+pz2,-heading);
       tr.wetFeet*=0.72;}}
   window.__puddleStep=function(dt){
-    stepUni.uT.value+=dt;
+    stepUni.uT.value+=dt;__stepRip.uT.value=stepUni.uT.value;
     if(WX.wet<0.05&&WX.rain<0.05)return;
     if(typeof player!=='undefined'&&player.py>97)
       stride('player',X(player.px),Z(player.py),
@@ -8354,7 +8340,7 @@ var MAI_SIMAI=[
 var MAI_HARRIER={"title": "Space Harrier Main Theme [Reborn]", "artist": "佐野 信義「スペースハリアー」", "bpm": 125.0, "offset": 0.0, "demoSeek": 59.0, "demoLen": 16.0, "diffs": [{"lv": 6.0, "des": "-", "simai": "(125){1},,,\n{2}2,2,\n3,3,\n{4}2,2,1,1,\n8,8,7,7,\n8,8,1,1,\n2,2,3,3,\n4,4,5,5,\n4,4,5,5,\n6,6,7,7,\n8,8,1,1,\n3,3,6,6,\n{1}8b,\n2-6[2:1],\n{4},,6,5,\n{1}4-8[2:1],,\n1-5[2:1],\n{4},,6,5,\n{1}4-8[2:1],\n8-5[2:1],\n{4}1,2,3,4,\n5,6,7,8,\n8,7,6,5,\n4,3,2,1,\n1,2,1,2,\n3,4,3,4,\n5,5,6,6,\n7,7,8,8b,\n{1}1-4[2:1],\n{4},,6,7,\n{1}8-5[2:1],,\n{4}1,1,3,3,\n5,5,7,7,\n8,8,6,6,\n4,4,2,2b,\n{1}1h[4:3],\n8h[4:3],\n7h[4:3],\n6h[4:3],\n{4}7,7,8,8,\n7,7,8,8,\n1,1,2,2,\n3,3,4,4,\n{1}3-8[2:1],,\n{4}8,8,7,7,\n6,6,5,5,\n4,5,6,7,\n7,6,5,4,\n3,3,2,2,\n1,1,8,8b,\n{1}7-3[2:1],,\n{4}4,4,5,5,\n6,6,7,7,\n8b,\nE"}, {"lv": 8.3, "des": "-", "simai": "(125){1},,,\n{4}3,3,1,1,\n7,7,5,5,\n4,4,6,6,\n8,8,2,2,\n1,8,1h[4:1],8,\n4,5,3h[4:1],6,\n4,5,2h[4:1],8,\n1,1,3h[4:1],4,\n5,5,7-2[8:1],,\n6,6,4-1[8:1],,\n2,2,8-5[8:1],,\n2,3,4,1b,\n{8}6h[8:3],,,8h[8:7],,,,,\n{4},,3,1,\n{8}2h[8:3],,,3h[8:7],,,,,\n{1}1-4[2:1],\n{8}5h[8:3],,,6h[8:7],,,,,\n{4},,7,7,\n{1}8h[4:3],\n{4}3h[2:1],,4,5,\n{128}6h[8:3],,,,,{12},{4},{384}7h[384:337],,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n{1},\n{4}1,1,1,8,\n7,6,6,5,\n{8}4,5,4,,2,7,2,,\n3,6,3,,1,8,1,,\n{4}3,4,5,6,\n{16}3/6,,,3/6,,,,,1/8,,,1/8,,,,,\n{8}1h[8:3],,,3h[8:7],,,,,\n{4},,5,5,\n{8}7h[8:3],,,2h[8:7],,,,,\n{1}8-5[2:1],\n{8}5h[8:3],,,4h[8:7],,,,,\n{4},,1,8,\n{1}3h[4:3],\n{4}6h[2:1],,5,4,\n{1}2-7[4:3],,\n{4}1,1,8,8,\n4,4,5,5,\n1,2,3,4,\n5,6,7,8,\n{2}1-6[8:1],2-5[8:1],\n7-4[8:1],8-3[8:1],\n{1}6h[4:7],\n{4},5,,3,\n8,1,2,6,\n7,3,5,2,\n8,4,5,3,\n6,4,2,6,\n2/8,3/4,1/7,5/6,\n2/4,7/8,5/7,1/2,\n{1}3h[4:7],,\n{4}3,4,3,4,\n5,6,5,6,\n2/7,\nE"}, {"lv": 11.7, "des": "譜面-100号", "simai": "(125){1},,,\n{24}3,,,,,3,,,,,,,3,,,,,3,,,,,,,\n6,,,,,6,,,,,,,6,,,,,6,,,,,,,\n{2}3h[24:5],3h[24:5],\n6h[24:5],6h[24:5],\n{24}3h[24:5],,,,,7,,,,7,,,3h[24:5],,,,,7,,,,7,,,\n6h[24:5],,,,,2,,,,2,,,6h[24:5],,,,,2,,,,2,,,\n3h[24:5],,,,,7h[6:1],,,,,,,3h[24:5],,,,,7h[6:1],,,,,,,\n6h[24:5],,,,,2h[6:1],,,,,,,6h[24:5],,,,,2h[6:1],,,,,,,\n3h[24:5],,,,,7h[6:1],,,,5,,,6h[24:5],,,,,2h[6:1],,,,4,,,\n3h[24:5],,,,,7h[6:1],,,,5,,,6h[24:5],,,,,2h[6:1],,,,4,,,\n3h[24:5],,,,,7h[6:1],,,,5h[8:1],,,6h[24:5],,,,,2h[6:1],,,,4h[8:1],,,\n1h[24:5],,,,,5h[6:1],,,,3h[8:1],,,8h[24:5],,,,,4h[6:1],,,,6h[8:1],,,\n{8}1h[2:3],,,2-6[8:3],,,,,\n{4},,6h[4:1],7h[4:1],\n{8}8h[1:2],,,7-3[8:3],,,,,\n{1},\n{8}2h[2:3],,,1<6[8:3],,,,,\n{4},,5h[4:1],6h[4:1],\n{1}7h[1:2],\n1-4[2:1],\n{24}2h[24:5],,,,,3h[24:7],,,,,,,2h[24:5],,,,,3h[24:7],,,,,,,\n2h[24:5],{6},{8}3h[24:7],{6},{24}2h[24:5],{6},3h[6:1],{8}4h[8:1],\n{24}7h[24:5],,,,,6h[24:7],,,,,,,7h[24:5],,,,,6h[24:7],,,,,,,\n7h[24:5],{6},{8}6h[24:7],{6},{24}7h[24:5],{6},6h[6:1],{8}5h[8:1],\n{24}3h[24:5],,,,,4h[24:7],,,,3,,,3h[24:5],,,,,4h[24:7],,,,3,,,\n3h[24:5],,,,,4h[24:7],,,,3,,,3h[24:5],,,,,4h[6:1],,,,5h[8:1],,,\n6h[24:5],,,,,5h[24:7],,,,6,,,6h[24:5],,,,,5h[24:7],,,,6,,,\n7h[2:1],,,,,4,,,,4,,,2h[2:1],,,,,5,,,,5,,,\n{8}8h[8:11],,,7h[4:5],,,,,\n{4},,5h[8:3],4h[2:1],\n{8}2h[4:9],,,1h[2:3],,,,,\n{1},\n{384},1h[384:623],,,{32},{12},{4},{8}2h[1:1],,,,,\n{4},,6h[8:3],7h[8:9],\n{1}8h[1:2],\n{8}7b,6b,5b,4b,3b,2b,1b,,\n{4}1h[4:1],2h[4:1],4h[4:1],3h[4:1],\n8h[4:1],7h[4:1],5h[4:1],6h[4:1],\n2h[4:1],4h[4:1],5h[4:1],7h[4:1],\n3h[4:1],1h[4:1],8h[4:1],6h[4:1],\n7h[4:1],5h[4:1],3h[4:1],1h[4:1],\n2h[4:1],4h[4:1],6h[4:1],8h[4:1],\n7h[4:1],6h[4:1],5h[4:1],4h[4:1],\n3h[4:1],2h[4:1],1h[4:1],8h[4:3],\n1-4[4:3],,,8-5[4:3],\n{128},,,,,{24},,,,,{384}4h[384:577],,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n{1}5h[1:1],\n{8}4h[8:1],3h[8:1],2h[8:1],1h[8:1],8h[8:1],7h[8:1],6h[8:1],5h[8:1],\n{4}4h[2:1],6,5h[2:1],3,\n{6}4h[3:1],6,5h[3:1],3,4h[3:1],6,\n{4}7h[2:1],6,2h[2:1],3,\n{24}8h[8:3],{6},7-2[24:7],{8}1h[8:5],,,,,\n{2}8h[24:5],8h[24:5],\n1h[24:5],1h[24:5],\n{24}8h[8:1],,,,,8,,,,,,,8h[8:1],,,,,8,,,,,,,\n1h[8:1],,,,,1,,,,,,,1h[8:1],,,,,1,\nE"}, {"lv": 13.6, "des": "チャン@DP皆伝", "simai": "(125){1},\n{24}8,,,,,8,,,,,,,7,,,,,7,,,,,,,\n6,,,,,6,,,,,,,5,,,,,5,,,,,,,\n4,,,,,4,{4}3,{24}3,,,,,3,{4}2,\n{12}2,{8},{24}2,{8}1,,{12}1,{8},{24}1,{8}8,8,\n{24}8,,,,,8,{4}7,{24}7,,,,,7,{4}6,\n{12}6,{8},{24}6,{8}5,,{12}5,{8},{24}5,{8}4,4,\n{24}4,,,,,4,{4}3,{24}3,,,,,3,{4}2,\n{12}2,{8},{24}2,{8}1,,{12}1,{8},{24}1,{8}8,8,\n{24}8h[24:5],,,,,7,{4}8,{24}6h[24:5],,,,,5,{4}6,\n{12}4h[24:5],{8},{24}3,{8}4,,{12}2h[24:5],{8},{24}1,{8}2,2,\n{24}1h[24:5],,,,,2,{4}1,{24}3h[24:5],,,,,4,{4}3,\n{12}5h[24:5],{8},{24}6,{8}5,,{12}7h[24:5],{8},{24}8,{8}7,7,\n{24}8h[24:5],,,,,1,{4}2,{24}1h[24:5],,,,,8,{4}7,\n{24}4,,,,,4,,,,,,,8,,,,,8,,,,,,,\n{8}1h[4:1]/8-5[16:13],,,2h[8:5],,,,,\n{4},,2,1,\n{8}1-4[4:3]/8h[4:1],,,7h[8:5],,,,,\n{1},\n{8}1h[4:1]/6-3[4:3],,,2h[8:5],,,,,\n{4},,6,7,\n{1}8h[4:3],\n{8}1h[8:3],,,2h[8:3],,,3,,\n{24}3,,,3,,4,3,,,3,,,3,,,3,,,3,,,3/4,,,\n6,,,6,,5,6,,,6,,,6,,,6,,,6,,,5/6,,,\n8,,,8,,7,8,,,8,,,8,,,8,,,8,,,7/8,,,\n1,,,1,,2,1,,,1,,,1,,,1,,,1,,,1/2,,,\n8,,,8,,4,8,,,8,,,8,,,8,,,8,,,4/8,,,\n2,,,2,,6,2,,,2,,,2,,,2,,,2,,,2/6,,,\n{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,\n1b/8b,,,,,1b/8b,,,,,,,2b/7b,,,,,2b/7b,,,,,,,\n1/8<5[4:3],,,,,2,,,,,,,3,,,,,4,,,,,,,\n4,,,,,3,,,,,,,2/6,,,,,1,{4}7,\n{24}1>4[4:3]/8,,,,,7,,,,,,,6,,,,,5,,,,,,,\n5,,,,,6,,,,,,,7,,,,,8,,,,,,,\n1/8<5[4:3],,,,,1,,,,,,,3,,,,,3,,,,,,,\n8,,,,,8,,,,,,,{4}6,5,\n{1}4h[4:3],\n{8}3h[8:3],,,2h[8:3],,,3h[4:1],,\n{24}8,,,8,,1,8,,,8,,,8,,,8,,1,8,,,1/8,,,\n4,,,4,,5,4,,,4,,,4,,,4,,5,4,,,4/5,,,\n6,,,6,,7,6,,,6,,,6,,,6,,7,6,,,6/7,,,\n3,,,3,,2,3,,,3,,,3,,,3,,2,3,,,2/3,,,\n7,,8,7,,8,7,,,7,,,7,,8,7,,8,7,,,7/8,,,\n2,,1,2,,1,2,,,2,,,2,,1,2,,1,2,,,1/2,,,\n{12}4,{24}5,{12}4,{24}5,{12}4,{24}5,{12}4,{24}5,{12}3,{24}6,{12}3,{24}6,{12}3,{24}6,{12}3,{24}6,\n{12}2,{24}7,{12}2,{24}7,{12}2,{24}7,{12}2,{24}7,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,{12}1,{24}8,\n{1}1b,\n{4},7b,5b,3b,\n{24}1,,2,1,,2,1,,2,1/2,,,3,,4,3,,4,3,,4,3/4,,,\n6,,5,6,,5,6,,5,5/6,,,8,,7,8,,7,8,,7,7/8,,,\n4,,5,4,,5,4,,5,4/5,,,1,,8,1,,8,1,,8,1/8,,,\n6,,7,6,,7,6,,7,6/7,,,3,,2,3,,2,3,,2,2/3,,,\n{12}1,{24}1,{12}2,{24}2,{12}3,{24}3,{12}4,{24}4,{12}5,{24}5,{12}6,{24}6,{12}7,{24}7,{12}8,{24}8,\n{12}1,{24}8,{12}2,{24}7,{12}3,{24}6,{12}4,{24}5,4,5,4,6,3,6,2,7,2,8,1,8,\n1/8,,,,,8,,,,,,,7,,,,,7,,,,,,,\n6,,,,,6,,,,,,,5,,,,,5,,,,,,,\n3,,,3,,2,3,,,3,,,3,,,3,,2,3,,2,2/3,,,\n6,,,6,,7,6,,,6,,,6,,,6,,7,6,,7,6/7,,,\n7b,,,,,7b,\nE"}]};
 /* DEMON'S SHOT: user-uploaded DEMON_S_SHOT zip
    (maidata.txt + bg.jpg + track.mp3), BPM126 first0,
-   single difficulty 13+; source ../assets/demons-shot-maidata.txt.
+   single difficulty 13+; source assets/demons-shot-maidata.txt.
    Chart uses EX/BREAK/firework Cf/pseudo-EACH `/V-chain/
    same-start star/long SLIDE -- parser+judgement support all:
    firework = touch judgement + firework burst visual,
@@ -9612,7 +9598,7 @@ function maiSongHud(){
 
 /* ---- v0.10.10 user-provided note skins (Skins.zip) ----
    TOUCH / TOUCH HOLD / SLIDE track / star / wifi (w) drawn
-   from ../assets/skins/*.png; TAP/HOLD have no skin in the pack
+   from assets/skins/*.png; TAP/HOLD have no skin in the pack
    and keep the vector style. Judgement/chart/ring untouched.
    Vector drawing remains as fallback until images load. */
 var MAI_SKINS={},MAI_SKIN_READY=0,MAI_SKIN_TOTAL=0;
@@ -14232,7 +14218,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.43.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.44.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

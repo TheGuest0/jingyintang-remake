@@ -52,3 +52,13 @@ MajdataPlay 的子模組**皆未納入本版**，對應功能改以 web 標準�
   使用者提供/指定使用。
 
 - Space Harrier Main Theme [Reborn] 曲目包（maidata.txt + bg.png + track.mp3）由使用者上傳 `114.zip` 並指定加入正式版選歌清單；譜面解析自 maidata inote_2–5，原始檔保留於 `assets/space-harrier-maidata.txt`。
+
+## norio/tokyo-platform (MIT)
+Puddle ripple model, wave-slope texture generation, water
+fresnel/film parameters, patina decay-map generation,
+scene-capture PMREM probe approach and footstep audio
+parameters are quoted/adapted from norio/tokyo-platform
+(src/ripples.ts, src/water.ts, src/audio.ts, src/patina.ts,
+src/illumination.ts, src/optics.ts), MIT License.
+No artwork assets (probe data, posters, VRM) are used.
+Puddle footstep sample: freesound j1987, CC0.
