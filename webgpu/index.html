@@ -1097,20 +1097,19 @@ WX_GROUND.push(slab.material);
   var paintY=groundMat(paintTex,1.5,.85);
   paintY.color.setHex(0xe8b93a);
   plane(49,129,124*SX,64*SZ,grass,-0.015); /* v0.10.40 trimmed to island */            /* ground */
-  plane(49,101.5,120*SX,7*SZ,concrete,0.0);           /* sidewalk */
-  plane(49,114,120*SX,18*SZ,asphalt,0.002);           /* parking lot */
-  plane(49,136,150*SX,26*SZ,asphalt,0.001);           /* road */
-  plane(49,124.2,120*SX,0.35,paintW,0.006);
-  for(var bx=8;bx<=92;bx+=12){                        /* parking bay lines */
-    plane(bx,114,0.14,17*SZ,paintW,0.006);
-  }
-  for(var rx=-16;rx<=114;rx+=10)plane(rx,136,4.5*SX,0.32,paintY,0.006); /* road dashes */
+  /* v0.10.45 user: 「路面和停車場模型移除 建一個更真實的」
+     old flat sidewalk/parking/road planes + painted-line
+     planes removed; replaced by Blender parking.glb
+     (blender/parking45.py: drainage falls, gutter, road
+     crown, raised sidewalk+ramp, puddle hollows aligned to
+     the puddle registry, aggregate asphalt/concrete PBR
+     textures, worn markings as geometry). Loaded with the
+     outdoor kits below. Grass underlay plane stays. */
   /* street lamps + light so vehicles are lit outside */
   streetLampMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff2d8,emissiveIntensity:0.15});
   var lampPoolGeos=[];
   [[16,106],[82,106],[49,150]].forEach(function(lp){
-    box(X(lp[0]),2.6,Z(lp[1]),0.14,5.2,0.14,MAT.frame);
-    box(X(lp[0]),5.25,Z(lp[1]),0.7,0.14,0.34,streetLampMat);
+    /* v0.10.45 old lamp pole/head boxes removed (Sculta street_lamp) */
     var pl=new THREE.PointLight(0xfff2d8,0,30,1.8);
     pl.position.set(X(lp[0]),5.1,Z(lp[1]));scene.add(pl);streetLights.push(pl);
     /* v0.10.38.1 night glow sprite + ground light pool */
@@ -2320,11 +2319,11 @@ window.__outdoorTick=function(dt){
 function outdoorApplyDetail(){
   outdoorHiGroup.visible=GFX.outdoor!=='low';}
 (function loadBlenderOutdoor(){
-  var kits={};var pending=5;
+  var kits={};var pending=6;
   function fail(file,err){
     console.warn('outdoor kit failed',file,err&&err.message||err);
     if(--pending===0)build();}
-  ['terrain','vegetation','facade_soft','sculta','vending'].forEach(function(name){
+  ['terrain','vegetation','facade_soft','sculta','vending','parking'].forEach(function(name){
     var file=OUTDOOR_BASE+name+'.glb';
     var embedded=window.__OUTDOOR_B64&&window.__OUTDOOR_B64[name];
     var load=embedded?new Promise(function(resolve,reject){
@@ -2435,6 +2434,24 @@ function outdoorApplyDetail(){
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
       parent.add(mesh);});}
   function build(){
+    /* v0.10.45 parking/road ground kit: textured PBR +
+       vertex-colour patina, weather-reactive like terrain */
+    if(kits.parking){
+      kits.parking.traverse(function(o){
+        if(!o.isMesh)return;
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(mat){
+          mat.vertexColors=true;
+          if(mat.map){mat.map.anisotropy=4;
+            mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;}
+          if(!mat.userData.wxBase){
+            mat.userData.wxBase={rough:mat.roughness,
+              env:mat.envMapIntensity||0.5,
+              color:mat.color.clone()};
+            WX_GROUND.push(mat);}});
+        o.receiveShadow=true;o.castShadow=false;
+        o.frustumCulled=false;o.matrixAutoUpdate=false;});
+      scene.add(kits.parking);}
     /* terrain: weather-reactive (wet darkening / snow) */
     if(kits.terrain){
       var terr=kitObj('terrain','terrain');
@@ -2540,9 +2557,9 @@ function outdoorApplyDetail(){
     for(var cx2=-16;cx2<16;cx2+=2){
       if(cx2>-5&&cx2<1)continue; /* entrance crossing */
       collect('core','sculta','curb',cx2,0,15.78,0,1);}
-    collect('hi','sculta','drain',-8,0.005,20.65,0,1);
-    collect('hi','sculta','drain',6,0.005,20.65,0,1);
-    collect('hi','sculta','drain',-2,0.005,28.35,0,1);
+    collect('hi','sculta','drain',-8,-0.014,20.65,0,1);
+    collect('hi','sculta','drain',6,-0.014,20.65,0,1);
+    collect('hi','sculta','drain',-2,-0.008,28.35,0,1);
     for(var bx2=0;bx2<8;bx2++)
       collect('hi','sculta','parking_stop',
         -9.92+bx2*3.3,0,16.15,0,1);
@@ -14366,7 +14383,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.44.4',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.45',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
