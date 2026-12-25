@@ -1462,6 +1462,8 @@ function wxStep(dt){
     window.__prop52Uni.uSnow.value=WX.snowG;} /* v0.10.52 */
   if(window.__lh56Uni){window.__lh56Uni.uWet.value=WX.wet;
     window.__lh56Uni.uSnow.value=WX.snowG;} /* v0.10.56 */
+  if(window.__cat58Uni){window.__cat58Uni.uCatWet.value=WX.wet;
+    window.__cat58Uni.uCatSnow.value=WX.snowG;} /* v0.10.58 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -5660,18 +5662,115 @@ var CAT_COLORS=[0xffb7d5,0xa8d8ff,0xb5e7a0,0xffe29a,0xd3b8ff,
   0xffc4a3,0x9fe8dd,0xf9f871,0xff9e9e,0xa3c8ff];
 var localCatColorIdx=Math.floor(Math.random()*CAT_COLORS.length);
 var heroAvatars=[];
+/* v0.10.58 character realism (realism loop): the cats are the
+   centre of every frame yet were flat matte plastic -- uniform
+   albedo, no grounding AO, hard-edged circular blob shadow at
+   every hour, and receiveShadow off so they stayed sunlit
+   inside the building's shadow. CatBody + clerk cloth/hair get
+   a surface shader (local-space fur grain so it sticks to the
+   skin while walking, baked-style underside/height AO, warm
+   sun rim + faint sky rim, rain-wet darkening, snow dusting on
+   up-facing fur; decay/AO recipe family after tokyo-platform
+   patina.ts, MIT), blobs become soft radial gradients that
+   stretch away from the sun outdoors and settle indoors, and
+   characters receive the static shadow map. Face/blush keep
+   their flat design; model, bones, logic untouched. WebGL
+   onBeforeCompile path (same as v0.10.44/49/52). */
+var cat58Uni={uCatWet:{value:0},uCatSnow:{value:0},
+  uCatSunDir:skyUni.uSunDir,uCatSunCol:skyUni.uSunCol,
+  uCatSunI:skyUni.uSunI,uCatNight:skyUni.uNight};
+window.__cat58Uni=cat58Uni;
+function cat58Inject(mat){
+  if(!mat||mat.userData.cat58)return mat;
+  mat.userData.cat58=true;
+  mat.customProgramCacheKey=function(){return 'cat58';};
+  mat.onBeforeCompile=function(sh){
+    for(var k in cat58Uni)sh.uniforms[k]=cat58Uni[k];
+    sh.vertexShader=('varying vec3 vCatW;varying vec3 vCatL;\n'
+      +sh.vertexShader)
+      .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvCatL=position;')
+      .replace('#include <project_vertex>',
+        '#include <project_vertex>\n'
+        +'vCatW=(inverse(viewMatrix)*vec4(mvPosition.xyz,1.0)).xyz;');
+    sh.fragmentShader=('uniform float uCatWet;uniform float uCatSnow;'
+      +'uniform vec3 uCatSunDir;uniform vec3 uCatSunCol;'
+      +'uniform float uCatSunI;uniform float uCatNight;'
+      +'varying vec3 vCatW;varying vec3 vCatL;'
+      +'float gCatRough=0.0;vec3 gCatTint=vec3(1.0);\n'
+      +'float catHash(vec2 c){return fract(sin(dot(c,'
+      +'vec2(127.1,311.7)))*43758.5453);}\n'
+      +'float catNoise(vec2 c){vec2 i=floor(c);vec2 f=fract(c);'
+      +'f=f*f*(3.0-2.0*f);'
+      +'return mix(mix(catHash(i),catHash(i+vec2(1,0)),f.x),'
+      +'mix(catHash(i+vec2(0,1)),catHash(i+vec2(1,1)),f.x),f.y);}\n'
+      +sh.fragmentShader)
+      .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec3 cWN=normalize(mat3(inverse(viewMatrix))*vNormal);'
+        /* fur grain in bind-pose local space: vertical strands
+           + fine speckle, sticks to the surface while walking */
+        +'float strand=catNoise(vec2((vCatL.x+vCatL.z)*46.0,'
+        +'vCatL.y*9.0));'
+        +'float speck=catNoise(vCatL.xz*120.0+vCatL.y*57.0);'
+        +'float grain=strand*0.65+speck*0.35;'
+        +'diffuseColor.rgb*=0.925+grain*0.16;'
+        /* baked-style AO: undersides + lower body ground the
+           figure the way the platform probe grounds props */
+        +'diffuseColor.rgb*=1.0-0.20*clamp(-cWN.y,0.0,1.0);'
+        +'diffuseColor.rgb*=0.80+0.20*smoothstep(0.02,1.05,vCatL.y);'
+        /* rain-wet fur: darker, clumped strands */
+        +'diffuseColor.rgb*=1.0-uCatWet*(0.24+0.14*strand);'
+        /* snow dusting on up-facing fur/head/shoulders */
+        +'float snowM=smoothstep(0.45,0.85,cWN.y)'
+        +'*(0.45+0.55*catNoise(vCatL.xz*26.0+vCatL.y*13.0));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.93,0.95,0.98),snowM*uCatSnow*0.50);'
+        +'gCatTint=diffuseColor.rgb;'
+        +'gCatRough=(grain-0.5)*0.18-uCatWet*0.38'
+        +'+snowM*uCatSnow*0.10;}')
+      .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor+gCatRough,0.40,1.0);')
+      .replace('#include <emissivemap_fragment>',
+        /* warm sun rim through the fur edge + faint sky rim so
+           the silhouette separates from dark interiors */
+        '{vec3 cWN2=normalize(mat3(inverse(viewMatrix))*vNormal);'
+        +'vec3 cV=normalize(cameraPosition-vCatW);'
+        +'float fres=pow(1.0-max(dot(cWN2,cV),0.0),3.0);'
+        +'float wrap=pow(clamp(dot(cWN2,normalize(uCatSunDir))'
+        +'*0.5+0.5,0.0,1.0),3.0);'
+        +'totalEmissiveRadiance+=uCatSunCol*gCatTint*fres*wrap'
+        +'*uCatSunI*0.68;'
+        +'totalEmissiveRadiance+=vec3(0.45,0.55,0.72)*gCatTint*fres'
+        +'*(0.030+0.035*uCatNight);}'
+        +'\n#include <emissivemap_fragment>');};
+  return mat;}
+var _blob58Tex=null;
+function blob58Texture(){
+  if(_blob58Tex)return _blob58Tex;
+  var cv=document.createElement('canvas');cv.width=cv.height=128;
+  var g=cv.getContext('2d');
+  var rg=g.createRadialGradient(64,64,4,64,64,62);
+  rg.addColorStop(0,'rgba(0,0,0,0.92)');
+  rg.addColorStop(0.55,'rgba(0,0,0,0.74)');
+  rg.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=rg;g.fillRect(0,0,128,128);
+  _blob58Tex=new THREE.CanvasTexture(cv);
+  return _blob58Tex;}
 function heroClone(tint,heightM){
   var root=THREE.SkeletonUtils.clone(heroTemplate);
   root.scale.setScalar(heroScaleFor(heightM||2.5));
   root.traverse(function(o){
     if(o.isMesh){
-      o.castShadow=false;o.receiveShadow=false;
+      o.castShadow=false;o.receiveShadow=true; /* v0.10.58 */
       o.frustumCulled=false;
       var mats=Array.isArray(o.material)?o.material:[o.material];
       var cloned=mats.map(function(m){
         var c=m.clone();
         if(c.color&&tint&&(!c.name||c.name==='CatBody'))
           c.color.multiply(new THREE.Color(tint)); /* face/blush stay */
+        if(!c.name||c.name==='CatBody')cat58Inject(c); /* v0.10.58 */
         if(c.name==='FaceDark'||c.name==='BlushPink'){
           /* v0.10.21 mouth tube sits flush with body surface and was
              swallowed (mouth invisible); pull face forward in depth */
@@ -5714,8 +5813,9 @@ function updateFace(av){
 function makeAvatar(pal){
   pal=pal||{};
   var group=new THREE.Group();
-  var blob=new THREE.Mesh(new THREE.CircleGeometry(0.95,28),
-    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.18,depthWrite:false}));
+  var blob=new THREE.Mesh(new THREE.PlaneGeometry(2.35,2.35),
+    new THREE.MeshBasicMaterial({map:blob58Texture(),
+      transparent:true,opacity:0.34,depthWrite:false}));
   blob.rotation.x=-Math.PI/2; blob.position.y=0.012; group.add(blob);
   var av={group:group,blob:blob,tint:pal.tint||null,model:null,bones:null,rest:null,heightM:pal.heightM||2.5};
   if(heroTemplate)attachHero(av);
@@ -6526,9 +6626,9 @@ scene.add(catClerk.group);
   scene.add(stool);storeReg(stool);catClerk.stool=stool;
 })();
 (function(){
-  var blob=new THREE.Mesh(new THREE.CircleGeometry(0.55,28),
-    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,
-      opacity:0.18,depthWrite:false}));
+  var blob=new THREE.Mesh(new THREE.PlaneGeometry(1.45,1.45),
+    new THREE.MeshBasicMaterial({map:blob58Texture(),
+      transparent:true,opacity:0.30,depthWrite:false}));
   blob.rotation.x=-Math.PI/2;blob.position.y=0.012;
   catClerk.group.add(blob);
   /* the clerk is Yu: player-style Minecraft nameplate */
@@ -6544,8 +6644,12 @@ function loadCatClerk(){
   fetchGlb('assets/cat-clerk-v2.glb').then(function(gltf){
     catClerk.model=gltf.scene;
     catClerk.model.traverse(function(m){
-      if(m.isMesh){m.castShadow=false;m.receiveShadow=false;
-        m.frustumCulled=false;}});
+      if(m.isMesh){m.castShadow=false;m.receiveShadow=true;
+        m.frustumCulled=false;
+        var ms=Array.isArray(m.material)?m.material:[m.material];
+        ms.forEach(function(mm){
+          if(mm.name!=='FaceDark'&&mm.name!=='BlushPink'
+            &&mm.name!=='ClerkGlassesSilver')cat58Inject(mm);});}});
     catClerk.model.scale.setScalar(YU_SCALE);
     catClerk.group.add(catClerk.model);
     var cb=collectBones(catClerk.model);
@@ -6926,9 +7030,31 @@ function animateAvatar(av,phase,blend,airK,now,y){
   updateFace(av);
   if(av.bones)['UpperArm_L','LowerArm_L','UpperArm_R','LowerArm_R']
     .forEach(function(k){var b=av.bones[k];if(b)b.scale.set(1,1,1);}); /* v0.10.19 arm-stretch reset; mai IK reapplies */
-  av.blob.position.y=0.012-(y||0);
-  av.blob.scale.setScalar(1-Math.min(0.45,(y||0)*0.4));
-  av.blob.material.opacity=0.18*(1-Math.min(0.55,(y||0)*0.5));
+  /* v0.10.58 sun-directional soft blob: stretches away from
+     the sun outdoors (long at dusk, round at noon, faint under
+     cloud/night), settles to a plain contact shadow indoors.
+     Blob is a child of the heading-rotated group, so the world
+     offset/ellipse are counter-rotated into local space. */
+  var _gp=av.group.position;
+  var _in=_gp.x>-14.11&&_gp.x<13.59&&_gp.z>-14.64&&_gp.z<14.06;
+  var _sd=skyUni.uSunDir.value,_si=skyUni.uSunI.value;
+  var _base=(av.heightM||2.5)/2.5
+    *(1-Math.min(0.45,(y||0)*0.4));
+  var _len=1,_ox=0,_oz=0,_op=0.36;
+  if(!_in&&_si>0.03&&_sd.y>0.02){
+    var _el=Math.max(_sd.y,0.16);
+    _len=Math.min(3.1,0.85/_el);
+    var _off=Math.min(1.15,0.42/_el-0.30);
+    var _hl=Math.hypot(_sd.x,_sd.z)||1;
+    _ox=-_sd.x/_hl*_off;_oz=-_sd.z/_hl*_off;
+    _op=0.24+0.38*_si*(1-WX.cloud*0.72);}
+  else if(!_in)_op=0.15; /* night outdoors: moonlight contact */
+  var _hd=av.group.rotation.y,_ch=Math.cos(_hd),_sh=Math.sin(_hd);
+  av.blob.position.set(_ox*_ch-_oz*_sh,0.012-(y||0),
+    _ox*_sh+_oz*_ch);
+  av.blob.rotation.z=Math.atan2(-(_ox*_ch-_oz*_sh),-(_ox*_sh+_oz*_ch));
+  av.blob.scale.set(_base*0.86,_base*_len,1);
+  av.blob.material.opacity=_op*(1-Math.min(0.55,(y||0)*0.5));
   if(!av.bones)return;
   var t=now*0.001;
   var swing=Math.sin(phase)*blend;
@@ -16690,7 +16816,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.57',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.58',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
