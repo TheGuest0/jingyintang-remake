@@ -1825,7 +1825,7 @@ snowGeo.setAttribute('aSeed',
 var snowUni={uTime:skyUni.uTime,uSnowA:{value:0},
   uCam:{value:new THREE.Vector3()}};
 var snowPts=new THREE.Points(snowGeo,new THREE.ShaderMaterial({
-  transparent:true,depthWrite:false,uniforms:snowUni,
+  transparent:true,depthWrite:false,depthTest:true,uniforms:snowUni,
   vertexShader:[
    'attribute vec4 aSeed;uniform float uTime;',
    'uniform vec3 uCam;varying float vA;varying float vSpin;',
@@ -1841,7 +1841,16 @@ var snowPts=new THREE.Points(snowGeo,new THREE.ShaderMaterial({
    ' float d=max(1.0,-mv.z);',
    ' gl_PointSize=(1.6+aSeed.w*2.6)*24.0/d;',
    ' vA=smoothstep(28.0,17.0,d)*smoothstep(0.35,1.4,d);',
+   /* v0.10.44.4 user: 「第三張圖看起來像室內也會下雪」
+      envelope cull only removed flakes below roof height;
+      flakes above the roof / beyond side walls still showed
+      indoors. Camera inside the building: keep only flakes
+      south of the entrance glass (z>14, seen through glass),
+      cull everything else so no snow renders indoors. */
+   ' float camIn=step(-13.76,uCam.x)*step(uCam.x,13.24)',
+   '  *step(-14.29,uCam.z)*step(uCam.z,13.71)*step(uCam.y,4.2);',
    ' if(p.y<4.2&&p.x>-13.96&&p.x<13.44&&p.z>-14.49&&p.z<13.91)vA=0.0;',
+   ' if(camIn>0.5&&p.z<14.0)vA=0.0;',
    ' vSpin=aSeed.w*6.283+uTime*(0.4+aSeed.w);',
    ' gl_Position=projectionMatrix*mv;}'].join('\n'),
   fragmentShader:[
@@ -2470,15 +2479,16 @@ function outdoorApplyDetail(){
     var pos=geo.attributes.position;if(!pos)return geo;
     var idx=geo.index?geo.index.array:null;
     var n=idx?idx.length:pos.count,keep=[];
+    /* v0.10.44.4 audit: centroid test let cross-wall
+       triangles survive (centroid outdoors, leaf face poking
+       in). Any vertex inside the envelope +0.35m safety
+       margin now deletes the whole triangle. */
     function inside(i){
       var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-      return y<4.2&&x>-13.96&&x<13.44&&z>-14.49&&z<13.91;}
+      return y<4.35&&x>-14.11&&x<13.59&&z>-14.64&&z<14.06;}
     for(var t=0;t+2<n;t+=3){
       var a=idx?idx[t]:t,b=idx?idx[t+1]:t+1,c=idx?idx[t+2]:t+2;
-      var cx=(pos.getX(a)+pos.getX(b)+pos.getX(c))/3,
-          cy=(pos.getY(a)+pos.getY(b)+pos.getY(c))/3,
-          cz=(pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3;
-      if(!(cy<4.2&&cx>-13.96&&cx<13.44&&cz>-14.49&&cz<13.91))
+      if(!(inside(a)||inside(b)||inside(c)))
         keep.push(a,b,c);}
     if(keep.length===n)return geo;
     if(idx){geo.setIndex(keep);return geo;}
@@ -14599,7 +14609,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.44.3',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.44.4',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
