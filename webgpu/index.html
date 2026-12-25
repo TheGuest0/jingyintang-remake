@@ -713,12 +713,15 @@ function rainRingsNode(p,uRainNode,scale,rate,salt,
     var ph=fract(skyUni.uTime.mul(rate).add(hsh.mul(9.0)));
     var dv=pp.sub(ctr);
     var d=max(length(dv),0.0001);
-    var ring=smoothstep(0.024,0.0,
-        abs(d.sub(ph.mul(ringR))))
-      .mul(ph.oneMinus()).mul(ph.oneMinus());
-    if(echo)ring=ring.add(smoothstep(0.020,0.0,
-        abs(d.sub(ph.mul(ringR)).add(0.07)))
-      .mul(ph.oneMinus()).mul(0.4));
+    /* v0.10.43.1: per-cell amp, growing width, exp decay */
+    var wid=mix(0.012,0.045,ph);
+    var amp=hash21Node(c.add(2.9)).mul(0.9).add(0.4)
+      .mul(exp(ph.mul(-2.8)));
+    var ring=smoothstep(wid,0.0,
+        abs(d.sub(ph.mul(ringR)))).mul(amp);
+    if(echo)ring=ring.add(smoothstep(wid.mul(0.9),0.0,
+        abs(d.sub(ph.mul(ringR)).add(ph.mul(0.05)).add(0.055)))
+      .mul(amp).mul(0.38));
     ring=ring.mul(gate);
     f=f.add(ring);
     grad=grad.add(dv.div(d).mul(ring));}
@@ -1233,15 +1236,16 @@ function makeSeaMaterial(){
   var sd=length(max(q,vec2(0.0,0.0)))
     .add(min(max(q.x,q.y),0.0));
   var water=mix(seaUni.uShallow,seaUni.uDeep,
-    smoothstep(0.5,16.0,sd));
+    smoothstep(0.2,19.0,sd));
   water=water.mul(clamp(crest.mul(2.4).add(0.5),0.0,1.0)
     .mul(0.20).add(0.90));
   var col=mix(water,refl.mul(0.58),
     clamp(fres.mul(0.90),0.0,1.0));
   var H=normalize(V.add(normalize(skyUni.uSunDir)));
   var ndh=max(dot(N,H),0.0);
-  var spec=pow(ndh,520.0).mul(3.4)
-    .add(pow(ndh,70.0).mul(0.16));
+  var spec=pow(ndh,340.0).mul(3.1)
+    .add(pow(ndh,60.0).mul(0.15))
+    .add(pow(ndh,900.0).mul(2.2));
   col=col.add(skyUni.uSunCol.mul(spec).mul(skyUni.uSunI)
     .mul(skyUni.uCloud.mul(-0.85).add(1.0))
     .mul(seaUni.uRain.mul(-0.55).add(1.0)));
@@ -1249,15 +1253,15 @@ function makeSeaMaterial(){
     .mul(fade).mul(0.05));
   var foamN=fbmNode(p.mul(0.85)
     .add(vec2(t.mul(0.10),t.mul(-0.07))));
-  var shore=smoothstep(2.4,0.15,
-      sd.add(foamN.sub(0.5).mul(2.6)))
-    .mul(smoothstep(0.30,0.72,
-      foamN.add(sin(sd.mul(1.7).sub(t.mul(1.35)))
-        .mul(0.28))));
-  var caps=smoothstep(0.90,1.05,
-      crest.mul(2.2).add(foamN.mul(0.4)))
-    .mul(seaUni.uRain.mul(0.35).add(0.05));
-  var foam=clamp(shore.mul(0.62).add(caps),0.0,0.80)
+  var shore=smoothstep(3.4,0.10,
+      sd.add(foamN.sub(0.5).mul(3.0)))
+    .mul(smoothstep(0.34,0.78,
+      foamN.add(sin(sd.mul(1.35).sub(t.mul(1.15)))
+        .mul(0.24))));
+  var caps=smoothstep(0.86,1.06,
+      crest.mul(2.2).add(foamN.mul(0.34)))
+    .mul(seaUni.uRain.mul(0.34).add(0.04));
+  var foam=clamp(shore.mul(0.52).add(caps),0.0,0.78)
     .mul(skyUni.uNight.mul(-0.78).add(1.0));
   col=mix(col,vec3(0.93,0.95,0.96),foam);
   col=mix(col,vec3(0.60,0.66,0.72),
@@ -2334,8 +2338,6 @@ function outdoorApplyDetail(){
       collect('grass','vegetation','grass_tuft',gx,0.0,gz,
         wxHash(gi)*6.28,0.8+wxHash(gi*11)*0.9);}
     /* facade kit */
-    collect('core','facade_soft','awning_canvas',-2.2,2.78,13.92,Math.PI,1);
-    collect('core','sculta','awning_frame',-2.2,2.78,13.92,Math.PI,1);
     collect('core','sculta','sign_frame',0,3.08,14.22,Math.PI,1);
     collect('core','facade_soft','ramp_wedge',1.35,0,13.95,Math.PI,1);
     collect('core','sculta','ramp_rail',1.35,0,13.95,Math.PI,1);
@@ -2409,53 +2411,114 @@ function outdoorApplyDetail(){
 (function puddleSteps(){
   var PUD=window.__PUDDLES||[];
   function puddleAt(x,z){
-    if(WX.wet<0.12)return 0;
+    var inf=puddleInfo(x,z);return inf?inf.wet:0;}
+  /* v0.10.43.1 stepping ripple rework (user: 「腳踩過水的水
+     波紋」假): footfall wave train instead of one bright ring.
+     puddleInfo also gives distance to the puddle edge so the
+     shader can attenuate + echo-reflect at the rim. */
+  function puddleInfo(x,z){
+    if(WX.wet<0.12)return null;
     for(var i=0;i<PUD.length;i++){
       var p=PUD[i],dx=x-p.x,dz=z-p.z;
       var c=Math.cos(-p.rot),s=Math.sin(-p.rot);
       var lx=dx*c-dz*s,lz=dx*s+dz*c;
       var q=(lx*lx)/(p.rx*p.rx)+(lz*lz)/(p.rz*p.rz);
-      if(q<1)return (1-q)*WX.wet;}
-    return 0;}
-  /* ripple ring pool: one instanced draw, age in shader */
+      if(q<1){
+        var ang=Math.atan2(lz,lx);
+        var edgeR=1/Math.sqrt(Math.pow(Math.cos(ang)/p.rx,2)+
+          Math.pow(Math.sin(ang)/p.rz,2));
+        return {wet:(1-q)*WX.wet,
+          edge:Math.max(0.12,edgeR-Math.hypot(lx,lz))};}}
+    return null;}
+  /* ripple wave-train pool: one instanced draw. Elliptical
+     expansion from the foot contact (longer along heading),
+     front decelerates, wavelength stretches with age, crest
+     train decays with radius+age, troughs darken (reflection
+     distortion), rim attenuation + faint reflected echo. */
   var RING_N=IS_TOUCH?32:64;
-  var ringGeo=new THREE.RingGeometry(0.82,1.0,40);
+  var ringGeo=new THREE.CircleGeometry(1,48);
   ringGeo.rotateX(-Math.PI/2);
   var ringBirth=new Float32Array(RING_N).fill(-99);
   var ringPos=new Float32Array(RING_N*3);
   var ringAmp=new Float32Array(RING_N);
+  var ringDir=new Float32Array(RING_N*2);
+  var ringEdge=new Float32Array(RING_N).fill(9);
   ringGeo.setAttribute('aBirth',
     new THREE.InstancedBufferAttribute(ringBirth,1));
   ringGeo.setAttribute('aPos',
     new THREE.InstancedBufferAttribute(ringPos,3));
   ringGeo.setAttribute('aAmp',
     new THREE.InstancedBufferAttribute(ringAmp,1));
+  ringGeo.setAttribute('aDir',
+    new THREE.InstancedBufferAttribute(ringDir,2));
+  ringGeo.setAttribute('aEdge',
+    new THREE.InstancedBufferAttribute(ringEdge,1));
   var stepUni={uT:{value:0}};
   var ringMat=new THREE.ShaderMaterial({transparent:true,
     depthWrite:false,uniforms:stepUni,
     vertexShader:[
      'attribute float aBirth;attribute vec3 aPos;',
-     'attribute float aAmp;uniform float uT;',
-     'varying float vA;',
-     'void main(){float age=uT-aBirth;',
-     ' float r=0.10+age*0.85;',
-     ' vA=aAmp*exp(-age*2.6)*step(0.0,age)*step(age,1.7);',
-     ' vec3 p=position*vec3(r,1.0,r)+aPos;',
+     'attribute float aAmp;attribute vec2 aDir;',
+     'attribute float aEdge;uniform float uT;',
+     'varying vec2 vLocal;varying float vAge;',
+     'varying float vAmp;varying float vR;varying float vEdge;',
+     'void main(){float age=max(uT-aBirth,0.0);',
+     ' float v0=0.72+0.30*min(aAmp,2.2);',
+     ' float r=0.085+v0*age/(1.0+1.15*age);',
+     ' vLocal=position.xz;vAge=age;vAmp=aAmp;vR=r;vEdge=aEdge;',
+     ' vec2 dir=normalize(aDir+vec2(1e-5,0.0));',
+     ' vec2 perp=vec2(-dir.y,dir.x);',
+     ' vec2 off=dir*position.x*r*1.24+perp*position.z*r*0.88;',
+     ' vec3 p=vec3(aPos.x+off.x,aPos.y,aPos.z+off.y);',
      ' gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}'].join('\n'),
     fragmentShader:[
-     'varying float vA;',
-     'void main(){gl_FragColor=vec4(0.85,0.92,0.97,vA*0.55);}'].join('\n')});
+     'varying vec2 vLocal;varying float vAge;',
+     'varying float vAmp;varying float vR;varying float vEdge;',
+     'float train(float dist,float age,float lambda){',
+     ' float ph=(vR-dist)/lambda;',
+     ' if(ph<0.0)return 0.0;',
+     ' float crest=pow(0.5+0.5*cos(ph*6.28318),2.4);',
+     ' float trough=pow(0.5-0.5*cos(ph*6.28318),2.0);',
+     ' return (crest*1.15-trough*0.55)*exp(-ph*0.80);}',
+     'void main(){float d=length(vLocal);',
+     ' if(d>1.0||vAge>1.9)discard;',
+     ' float dist=d*vR*1.06;',
+     ' float lambda=mix(0.040,0.108,1.0-exp(-vAge*1.7));',
+     ' float amp=vAmp*exp(-vAge*2.05)/(0.34+vR*1.45);',
+     ' float w=train(dist,vAge,lambda);',
+     ' float att=1.0-0.86*smoothstep(vEdge-0.04,vEdge+0.30,dist);',
+     ' float echoD=2.0*vEdge-dist;',
+     ' float echo=(echoD>0.0&&echoD<vR)',
+     '   ?train(echoD,vAge,lambda)*0.34:0.0;',
+     ' float crown=exp(-d*3.2)*max(0.0,1.0-vAge/0.13);',
+     ' float ang=atan(vLocal.y,vLocal.x);',
+     ' float amod=0.74+0.26*sin(ang*3.0+vAge*2.3)',
+     '   *sin(ang*5.0-vAge*1.4+1.7);',
+     ' float v=(w*att+echo)*amp*amod+crown*vAmp*0.55;',
+     ' float front=smoothstep(1.0,0.80,d);',
+     ' vec3 light=vec3(0.84,0.90,0.96);',
+     ' vec3 dark=vec3(0.035,0.045,0.055);',
+     ' vec3 col=v>=0.0?light:dark;',
+     ' float a=clamp(abs(v),0.0,1.0)*front*0.62;',
+     ' if(a<0.004)discard;',
+     ' gl_FragColor=vec4(col,a);}'].join('\n')});
   var rings=new THREE.InstancedMesh(ringGeo,ringMat,RING_N);
   rings.frustumCulled=false;rings.renderOrder=3;scene.add(rings);
   var ringI=0;
-  function ripple(x,z,amp){
+  function ripple(x,z,amp,heading,speed){
     var i=ringI++%RING_N;
+    var inf=puddleInfo(x,z);
     ringBirth[i]=stepUni.uT.value;
     ringPos[i*3]=x;ringPos[i*3+1]=0.02;ringPos[i*3+2]=z;
-    ringAmp[i]=amp;
+    ringAmp[i]=amp*(0.72+Math.min(speed||1,4.2)*0.24);
+    ringDir[i*2]=Math.sin(heading||0);
+    ringDir[i*2+1]=-Math.cos(heading||0);
+    ringEdge[i]=inf?inf.edge:9;
     ringGeo.attributes.aBirth.needsUpdate=true;
     ringGeo.attributes.aPos.needsUpdate=true;
-    ringGeo.attributes.aAmp.needsUpdate=true;}
+    ringGeo.attributes.aAmp.needsUpdate=true;
+    ringGeo.attributes.aDir.needsUpdate=true;
+    ringGeo.attributes.aEdge.needsUpdate=true;}
   /* splash particle pool: one Points draw, ballistic in shader */
   var SP_N=IS_TOUCH?320:720;
   var spPos=new Float32Array(SP_N*3),spVel=new Float32Array(SP_N*3),
@@ -2604,7 +2667,7 @@ function outdoorApplyDetail(){
         var fx=Math.sin(heading),fz=-Math.cos(heading);
         spray(x-fx*1.2,z-fz*1.2,speed,-fx,-fz,
           IS_TOUCH?7:14,1.1);
-        ripple(x,z,0.8);}
+        ripple(x,z,0.8,heading,speed);}
       return;}
     tr.acc+=dist;
     var strideLen=speed>3.2?1.05:0.72;
@@ -2615,8 +2678,7 @@ function outdoorApplyDetail(){
         pz2=Math.sin(heading)*0.14*tr.side;
     if(wet>0.04){
       tr.wetFeet=1;
-      ripple(x+px2,z+pz2,0.55+wet*0.7);
-      ripple(x+px2,z+pz2,0.35);
+      ripple(x+px2,z+pz2,0.55+wet*0.7,heading,speed);
       spray(x+px2,z+pz2,speed,
         dist>0?dx/dist:0,dist>0?dz/dist:0,
         Math.round((IS_TOUCH?7:14)*(0.5+wet)),0.55);
@@ -2640,7 +2702,7 @@ function outdoorApplyDetail(){
         stride(v,X(v.px),Z(v.py),v.heading,dt,true);}};
   window.__puddleAt=puddleAt;
   window.__puddleSplash=function(x,z,speed){
-    ripple(x,z,1);spray(x,z,speed||1.6,0,0,16,0.6);
+    ripple(x,z,1,0,speed||1.6);spray(x,z,speed||1.6,0,0,16,0.6);
     stepSound(speed||1.6,1,1);};
 })();
 
@@ -14170,7 +14232,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.43',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.43.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},

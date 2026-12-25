@@ -22,9 +22,11 @@ Deepens ONLY terrain.glb (terrain + rock_a/b/c) and vegetation.glb
 Same object names, origins, scales, material names (vc/leaf) and
 coordinate convention as v42 (Blender y = -game z, export_yup).
 Exports to blender/out43/ (NOT assets/outdoor; parent integrates).
-facade_soft.glb: awning_canvas / ramp_wedge split exact from v42
-joined awning/ramp (pair with Sculta awning_frame/ramp_rail, no
-z-fight duplicates) + parapet/mullion same-name fallback nodes.
+facade_soft.glb: ramp_wedge split exact from v42 joined ramp
+(pair with Sculta ramp_rail, no z-fight duplicates) +
+parapet/mullion same-name fallback nodes.
+v0.10.43.1: awning removed (user: 「雨棚不需要」) -- canvas here
+and Sculta awning_frame both deleted.
 Previews to shots/blender43-*.png.
 Run: blender -b --python outdoor43.py -- [preview|export|all]
 """
@@ -702,42 +704,12 @@ def build_grass_tuft(name, seed):
 
 
 # ---------- 4. FACADE SOFT (split from v42 joined nodes for Sculta) ----------
-# Sculta provides awning_frame / ramp_rail skeletons only; canvas and
-# wedge live in v42 joined awning/ramp nodes and cannot be separated
-# there. These reproduce the v42 canvas/valance and wedge/strips
-# EXACTLY (same origin/coords) as standalone nodes so parent can pair
-# them with the Sculta skeletons without z-fighting duplicates.
+# Sculta provides ramp_rail skeleton only; wedge lives in v42
+# joined ramp node and cannot be separated there. This reproduces
+# the v42 wedge/strips EXACTLY (same origin/coords) as a standalone
+# node so parent can pair it with the Sculta skeleton without
+# z-fighting duplicates. (v0.10.43.1: awning canvas removed.)
 # parapet/mullion retained same-name as fallback nodes.
-def build_awning_canvas(name):
-    parts = []
-    NX, NY = 48, 8
-    verts, faces = [], []
-    for j in range(NY+1):
-        for i in range(NX+1):
-            x = -6 + 12*i/NX; y = 1.7*j/NY
-            z = 0.34*(1-j/NY) + math.sin(i/NX*math.tau*12)*0.045*(j/NY) \
-                - 0.16*(j/NY)**2
-            verts.append((x, y, z))
-    for j in range(NY):
-        for i in range(NX):
-            a = j*(NX+1)+i; faces.append((a, a+1, a+NX+2, a+NX+1))
-    me = bpy.data.meshes.new(name+"_canvas")
-    me.from_pydata(verts, [], faces); me.update()
-    o = bpy.data.objects.new(name+"_canvas", me); scene.collection.objects.link(o)
-    def fn(x, y, z, n):
-        stripe = 0.5+0.5*math.sin(x*math.tau*2.0)
-        teal = (0.10, 0.42, 0.44); cream = (0.92, 0.88, 0.78)
-        k = 1.0 if stripe > 0.5 else 0.0
-        return tuple(teal[i]*k+cream[i]*(1-k) for i in range(3))
-    paint(o, fn); finish(o, "paint")
-    sol = o.modifiers.new("sol", 'SOLIDIFY'); sol.thickness = 0.025
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.modifier_apply(modifier=sol.name)
-    parts.append(o)
-    parts.append(box(name+"_valance", (0, 1.72, -0.30), (12, 0.04, 0.34),
-                     (0.10, 0.42, 0.44), mat="paint", bevel=0.01))
-    return join_objs(parts, name)
-
 def build_ramp_wedge(name):
     verts = [(-0.9, 0, 0.30), (0.9, 0, 0.30), (0.9, 3.4, 0.0), (-0.9, 3.4, 0.0),
              (-0.9, 0, 0.0), (0.9, 0, 0.0)]
@@ -794,7 +766,6 @@ reg("vegetation", build_bush("bush", 41))
 reg("vegetation", build_flowerbed("flowerbed", 53))
 reg("vegetation", build_grass_tuft("grass_tuft", 61))
 
-reg("facade_soft", build_awning_canvas("awning_canvas"))
 reg("facade_soft", build_ramp_wedge("ramp_wedge"))
 reg("facade_soft", build_parapet("parapet"))
 reg("facade_soft", build_mullions("mullion"))
@@ -899,8 +870,7 @@ if MODE in ("preview", "all"):
         (36, -48, 40), (math.radians(58.9), 0, math.radians(32.9)),
         ground_rgb=(0.10, 0.32, 0.42), ground_z=-0.38)
     preview("blender43-facade-soft.png",
-        {"awning_canvas": (0, 1.8, 2.6, math.pi),
-         "ramp_wedge": (-4.8, 0.6, 0, 2.8),
+        {"ramp_wedge": (-4.8, 0.6, 0, 2.8),
          "parapet": (-3.0, 3.4, 0, 0), "mullion": (6.2, -1.8, 0, 0)},
         (0, -16, 6.2), (math.radians(71), 0, 0))
 

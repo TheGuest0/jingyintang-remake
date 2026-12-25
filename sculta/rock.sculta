@@ -1,0 +1,46 @@
+# v0.10.43.1 Sculta rock trial (user: 「礁石讓sculta生生看好了」).
+# Sculta has no noise-displacement operator; organic form comes from
+# SDF smooth booleans: a cluster of icosphere lobes smooth_add'ed
+# onto a flattened core, smooth_cut dents/hollows, strata groove
+# cuts, then voxel remesh + decimate to faceted rock. Z-up metres,
+# origin at rock centre (matches Blender rock_a/b/c convention,
+# placements scale 0.55-2.05 at the waterline). Wet/algae vertex
+# colour cannot be baked here; JS tints by height/normal if adopted.
+# TRIAL RESULT (3 rounds, shots/sculta43-rock.png vs
+# blender43-rock.png): no noise-displacement operator in the
+# language, so SDF clusters read as smooth blobs (or crumpled/
+# perforated when pushed) -- clearly below Blender sculpted
+# strata/cracks/wet-algae vertex colour. NOT adopted; Blender
+# rocks stay. Script kept as the trial record.
+def rock_lobe(seed, i) = icosphere(0.20 + rand(i, seed) * 0.20, subdiv=2)
+  | scale(1.0 + rand(i + 40, seed) * 0.7, 0.8 + rand(i + 41, seed) * 0.5,
+          0.65 + rand(i + 42, seed) * 0.5)
+  | rot(rand(i + 50, seed) * 50, rand(i + 51, seed) * 50,
+        rand(i + 52, seed) * 360)
+  | move(cos(i * 2.39996 + seed) * (0.24 + rand(i + 60, seed) * 0.22),
+         sin(i * 2.39996 + seed) * (0.20 + rand(i + 61, seed) * 0.20),
+         (rand(i + 62, seed) - 0.42) * 0.42)
+def rock_dent(seed, i) = icosphere(0.10 + rand(i, seed + 7) * 0.10, subdiv=2)
+  | move(cos(i * 2.7 + seed * 1.3) * (0.66 + rand(i + 70, seed) * 0.18),
+         sin(i * 2.7 + seed * 1.3) * (0.58 + rand(i + 71, seed) * 0.16),
+         0.10 + (rand(i + 72, seed) - 0.5) * 0.45)
+def rock_groove(seed, i) = box(1.7, 1.5, 0.035)
+  | rot((rand(i, seed + 9) - 0.5) * 16, (rand(i + 80, seed) - 0.5) * 16,
+        rand(i + 81, seed) * 40)
+  | move(0, 0, -0.18 + i * 0.17 + rand(i + 82, seed) * 0.05)
+flat()
+def make_rock(seed, sx, sy, sz) = icosphere(0.55, subdiv=2)
+  | scale(sx, sy, sz)
+  | smooth_add(union([rock_lobe(seed, i) for i in range(9)]), 0.055)
+  | cut(box(3.2, 3.2, 0.6) | move(0, 0, -0.72))
+  | remesh(voxel_size=0.034)
+  | decimate(faces=760)
+  | mat("s431_rock", color=(0.42, 0.40, 0.37), roughness=0.95)
+rock_a = make_rock(7, 1.28, 0.95, 0.74) | move(-1.7, 0, 0.05)
+  | group("rock_a")
+rock_b = make_rock(19, 1.45, 1.02, 0.80) | move(0, 0, 0.05)
+  | group("rock_b")
+rock_c = make_rock(31, 1.05, 0.88, 0.66) | move(1.7, 0, 0.05)
+  | group("rock_c")
+assert size_x(rock_b) > 1.1
+assert size_z(rock_a) > 0.55

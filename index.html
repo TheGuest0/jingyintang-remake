@@ -1129,9 +1129,17 @@ function makeSeaMaterial(){
     vertexShader:[
      'uniform float uTime;varying vec3 vW;',
      'void main(){vec4 w=modelMatrix*vec4(position,1.0);',
-     '  w.y+=sin(dot(w.xz,vec2(0.30,0.12))+uTime*0.62)*0.055',
-     '      +sin(dot(w.xz,vec2(-0.18,0.34))-uTime*0.50)*0.045',
-     '      +sin(dot(w.xz,vec2(0.55,-0.40))+uTime*0.95)*0.025;',
+     /* v0.10.43.1 Gerstner-ish swell (user: 「水波紋很假」):',
+        horizontal pinch + sharpened crests, no pure-sine sheet */
+     '  float g1=dot(w.xz,vec2(0.30,0.12))+uTime*0.62;',
+     '  float g2=dot(w.xz,vec2(-0.18,0.34))-uTime*0.50;',
+     '  float g3=dot(w.xz,vec2(0.55,-0.40))+uTime*0.95;',
+     '  w.xz+=vec2(0.30,0.12)*cos(g1)*0.10',
+     '       +vec2(-0.18,0.34)*cos(g2)*0.08',
+     '       +vec2(0.55,-0.40)*cos(g3)*0.035;',
+     '  w.y+=pow(0.5+0.5*sin(g1),1.6)*0.10-0.045',
+     '      +pow(0.5+0.5*sin(g2),1.6)*0.082-0.037',
+     '      +sin(g3)*0.025;',
      '  vW=w.xyz;',
      '  gl_Position=projectionMatrix*viewMatrix*w;}'
     ].join('\n'),
@@ -1157,11 +1165,13 @@ function makeSeaMaterial(){
      '    float hsh=hash21(c);',
      '    if(hsh>uRain*0.85)continue;',
      '    vec2 ctr=c+vec2(hash21(c+7.1),hash21(c+3.7));',
-     '    float ph=fract(uTime*1.35+hsh*7.0);',
+     '    float spd=0.30+hash21(c+5.3)*0.22;',
+     '    float ph=fract(uTime*(0.9+hash21(c+9.1)*0.9)+hsh*7.0);',
      '    vec2 dv=p-ctr;float d=max(length(dv),1e-4);',
-     '    float ring=smoothstep(0.035,0.0,',
-     '      abs(d-ph*0.40))*(1.0-ph)*(1.0-ph);',
-     '    f+=ring;grad+=dv/d*ring*0.10;}',
+     '    float wid=mix(0.016,0.05,ph);',
+     '    float ring=smoothstep(wid,0.0,abs(d-ph*spd))',
+     '      *exp(-ph*2.6)*(0.45+hash21(c+2.9)*0.85);',
+     '    f+=ring;grad+=dv/d*ring*0.085;}',
      '  return f;}',
      'void main(){vec2 p=vW.xz;',
      '  float dist=length(cameraPosition-vW);',
@@ -1194,6 +1204,12 @@ function makeSeaMaterial(){
      '  float g0=vnoise(dp2);',
      '  micro+=vec2(vnoise(dp2+vec2(e,0.0))-g0,',
      '    vnoise(dp2+vec2(0.0,e))-g0)/e*0.016*fade;',
+     /* ridged chop: creased micro-normal breaks glitter */
+     '  vec2 dp3=p*1.35+vec2(uTime*0.13,uTime*0.09);',
+     '  float r0=1.0-abs(vnoise(dp3)*2.0-1.0);',
+     '  micro+=vec2((1.0-abs(vnoise(dp3+vec2(e,0.0))*2.0-1.0))-r0,',
+     '    (1.0-abs(vnoise(dp3+vec2(0.0,e))*2.0-1.0))-r0)',
+     '    /e*0.020*fade;',
      '  vec2 rgrad=vec2(0.0);',
      '  float ring=rings(p*4.2,rgrad)*fade;',
      '  vec2 q=abs(p-vec2(0.0,7.75))-vec2(17.0,23.25);',
@@ -1202,7 +1218,7 @@ function makeSeaMaterial(){
      /* calmer near shore, normal strength fades with range */
      '  float shoreCalm=mix(0.35,1.0,',
      '    smoothstep(0.0,7.0,sd));',
-     '  grad*=mix(0.38,1.0,fade)*shoreCalm;',
+     '  grad*=mix(0.55,1.18,fade)*shoreCalm;',
      '  vec3 N=normalize(vec3(',
      '    -(grad.x+micro.x+rgrad.x*fade),1.0,',
      '    -(grad.y+micro.y+rgrad.y*fade)));',
@@ -1215,24 +1231,28 @@ function makeSeaMaterial(){
      '  R=normalize(R);',
      '  vec3 refl=skyColor(R,0.0);',
      '  vec3 water=mix(uShallow,uDeep,',
-     '    smoothstep(0.5,16.0,sd));',
+     '    smoothstep(0.2,19.0,sd));',
      '  water*=0.90+0.20*clamp(crest*2.4+0.5,0.0,1.0);',
      '  vec3 col=mix(water,refl*0.58,clamp(fres*0.90,0.0,1.0));',
      /* sun glitter: tight碎光 + soft sheen */
      '  vec3 H=normalize(V+normalize(uSunDir));',
      '  float ndh=max(dot(N,H),0.0);',
-     '  float spec=pow(ndh,520.0)*3.4+pow(ndh,70.0)*0.16;',
+     '  float spec=pow(ndh,340.0)*3.1+pow(ndh,60.0)*0.15',
+     '    +pow(ndh,900.0)*2.2;',
      '  col+=uSunCol*spec*uSunI*(1.0-uCloud*0.85)*',
      '    (1.0-uRain*0.55);',
      '  col+=vec3(0.75,0.82,0.9)*ring*0.05;',
      /* noise-broken shore foam + whitecaps */
      '  float foamN=fbm(p*0.85+vec2(uTime*0.10,-uTime*0.07));',
-     '  float shore=smoothstep(2.4,0.15,sd+(foamN-0.5)*2.6)*',
-     '    smoothstep(0.30,0.72,foamN+',
-     '      0.28*sin(sd*1.7-uTime*1.35));',
-     '  float caps=smoothstep(0.90,1.05,',
-     '    crest*2.2+foamN*0.4)*(0.05+uRain*0.35);',
-     '  float foam=clamp(shore*0.62+caps,0.0,0.80)*',
+     '  float shore=smoothstep(3.4,0.10,sd+(foamN-0.5)*3.0)*',
+     '    smoothstep(0.34,0.78,foamN+',
+     '      0.24*sin(sd*1.35-uTime*1.15));',
+     '  float streak=fbm(vec2(p.x*0.32+p.y*0.85,',
+     '    p.y*0.16-p.x*0.42)+uTime*0.05);',
+     '  float caps=smoothstep(0.86,1.06,',
+     '    crest*2.2+foamN*0.34+streak*0.22)',
+     '    *(0.04+uRain*0.34);',
+     '  float foam=clamp(shore*0.52+caps,0.0,0.78)*',
      '    (1.0-uNight*0.78);',
      '  col=mix(col,vec3(0.93,0.95,0.96),foam);',
      '  col=mix(col,vec3(0.60,0.66,0.72),uSnow*0.42);',
@@ -1423,13 +1443,15 @@ var puddleMat=new THREE.ShaderMaterial({uniforms:puddleUni,
    '    float hsh=hash21(c+13.7);',
    '    if(hsh>uRain*0.9)continue;',
    '    vec2 ctr=c+vec2(hash21(c+7.1),hash21(c+3.7));',
-   '    float ph=fract(uTime*1.55+hsh*9.0);',
+   '    float spd=0.32+hash21(c+5.3)*0.24;',
+   '    float ph=fract(uTime*(1.05+hash21(c+9.1)*1.0)+hsh*9.0);',
    '    vec2 dv=p-ctr;float d=max(length(dv),1e-4);',
-   '    float ring=smoothstep(0.022,0.0,',
-   '      abs(d-ph*0.42))*(1.0-ph)*(1.0-ph);',
-   '    float echo=smoothstep(0.018,0.0,',
-   '      abs(d-ph*0.42+0.07))*(1.0-ph)*0.4;',
-   '    f+=ring+echo;grad+=dv/d*(ring+echo)*0.5;}',
+   '    float wid=mix(0.011,0.042,ph);',
+   '    float amp=(0.4+hash21(c+2.9)*0.9)*exp(-ph*2.8);',
+   '    float ring=smoothstep(wid,0.0,abs(d-ph*spd))*amp;',
+   '    float echo=smoothstep(wid*0.9,0.0,',
+   '      abs(d-ph*spd+0.055+ph*0.05))*amp*0.38;',
+   '    f+=ring+echo;grad+=dv/d*(ring-echo*0.6)*0.42;}',
    '  return f;}',
    'float lampSpec(vec3 lp,vec3 V,vec3 N){',
    '  vec3 L=lp-vW;float dl=length(L);L/=dl;',
@@ -1445,7 +1467,7 @@ var puddleMat=new THREE.ShaderMaterial({uniforms:puddleUni,
    '  vec2 rgrad=vec2(0.0);',
    '  float ring=rings(vW.xz*4.2,rgrad)*uRain;',
    /* dry puddle: near-mirror, only faint wind micro-texture */
-   '  vec2 grad=rgrad*0.14+vec2(',
+   '  vec2 grad=rgrad*0.10+vec2(',
    '    vnoise(vW.xz*11.0+vec2(uTime*0.35,uTime*0.2))-0.5,',
    '    vnoise(vW.xz*11.0+31.0',
    '      -vec2(uTime*0.28,-uTime*0.22))-0.5)*0.045;',
@@ -2405,8 +2427,6 @@ function outdoorApplyDetail(){
       collect('grass','vegetation','grass_tuft',gx,0.0,gz,
         wxHash(gi)*6.28,0.8+wxHash(gi*11)*0.9);}
     /* facade kit */
-    collect('core','facade_soft','awning_canvas',-2.2,2.78,13.92,Math.PI,1);
-    collect('core','sculta','awning_frame',-2.2,2.78,13.92,Math.PI,1);
     collect('core','sculta','sign_frame',0,3.08,14.22,Math.PI,1);
     collect('core','facade_soft','ramp_wedge',1.35,0,13.95,Math.PI,1);
     collect('core','sculta','ramp_rail',1.35,0,13.95,Math.PI,1);
@@ -2480,53 +2500,114 @@ function outdoorApplyDetail(){
 (function puddleSteps(){
   var PUD=window.__PUDDLES||[];
   function puddleAt(x,z){
-    if(WX.wet<0.12)return 0;
+    var inf=puddleInfo(x,z);return inf?inf.wet:0;}
+  /* v0.10.43.1 stepping ripple rework (user: 「腳踩過水的水
+     波紋」假): footfall wave train instead of one bright ring.
+     puddleInfo also gives distance to the puddle edge so the
+     shader can attenuate + echo-reflect at the rim. */
+  function puddleInfo(x,z){
+    if(WX.wet<0.12)return null;
     for(var i=0;i<PUD.length;i++){
       var p=PUD[i],dx=x-p.x,dz=z-p.z;
       var c=Math.cos(-p.rot),s=Math.sin(-p.rot);
       var lx=dx*c-dz*s,lz=dx*s+dz*c;
       var q=(lx*lx)/(p.rx*p.rx)+(lz*lz)/(p.rz*p.rz);
-      if(q<1)return (1-q)*WX.wet;}
-    return 0;}
-  /* ripple ring pool: one instanced draw, age in shader */
+      if(q<1){
+        var ang=Math.atan2(lz,lx);
+        var edgeR=1/Math.sqrt(Math.pow(Math.cos(ang)/p.rx,2)+
+          Math.pow(Math.sin(ang)/p.rz,2));
+        return {wet:(1-q)*WX.wet,
+          edge:Math.max(0.12,edgeR-Math.hypot(lx,lz))};}}
+    return null;}
+  /* ripple wave-train pool: one instanced draw. Elliptical
+     expansion from the foot contact (longer along heading),
+     front decelerates, wavelength stretches with age, crest
+     train decays with radius+age, troughs darken (reflection
+     distortion), rim attenuation + faint reflected echo. */
   var RING_N=IS_TOUCH?32:64;
-  var ringGeo=new THREE.RingGeometry(0.82,1.0,40);
+  var ringGeo=new THREE.CircleGeometry(1,48);
   ringGeo.rotateX(-Math.PI/2);
   var ringBirth=new Float32Array(RING_N).fill(-99);
   var ringPos=new Float32Array(RING_N*3);
   var ringAmp=new Float32Array(RING_N);
+  var ringDir=new Float32Array(RING_N*2);
+  var ringEdge=new Float32Array(RING_N).fill(9);
   ringGeo.setAttribute('aBirth',
     new THREE.InstancedBufferAttribute(ringBirth,1));
   ringGeo.setAttribute('aPos',
     new THREE.InstancedBufferAttribute(ringPos,3));
   ringGeo.setAttribute('aAmp',
     new THREE.InstancedBufferAttribute(ringAmp,1));
+  ringGeo.setAttribute('aDir',
+    new THREE.InstancedBufferAttribute(ringDir,2));
+  ringGeo.setAttribute('aEdge',
+    new THREE.InstancedBufferAttribute(ringEdge,1));
   var stepUni={uT:{value:0}};
   var ringMat=new THREE.ShaderMaterial({transparent:true,
     depthWrite:false,uniforms:stepUni,
     vertexShader:[
      'attribute float aBirth;attribute vec3 aPos;',
-     'attribute float aAmp;uniform float uT;',
-     'varying float vA;',
-     'void main(){float age=uT-aBirth;',
-     ' float r=0.10+age*0.85;',
-     ' vA=aAmp*exp(-age*2.6)*step(0.0,age)*step(age,1.7);',
-     ' vec3 p=position*vec3(r,1.0,r)+aPos;',
+     'attribute float aAmp;attribute vec2 aDir;',
+     'attribute float aEdge;uniform float uT;',
+     'varying vec2 vLocal;varying float vAge;',
+     'varying float vAmp;varying float vR;varying float vEdge;',
+     'void main(){float age=max(uT-aBirth,0.0);',
+     ' float v0=0.72+0.30*min(aAmp,2.2);',
+     ' float r=0.085+v0*age/(1.0+1.15*age);',
+     ' vLocal=position.xz;vAge=age;vAmp=aAmp;vR=r;vEdge=aEdge;',
+     ' vec2 dir=normalize(aDir+vec2(1e-5,0.0));',
+     ' vec2 perp=vec2(-dir.y,dir.x);',
+     ' vec2 off=dir*position.x*r*1.24+perp*position.z*r*0.88;',
+     ' vec3 p=vec3(aPos.x+off.x,aPos.y,aPos.z+off.y);',
      ' gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}'].join('\n'),
     fragmentShader:[
-     'varying float vA;',
-     'void main(){gl_FragColor=vec4(0.85,0.92,0.97,vA*0.55);}'].join('\n')});
+     'varying vec2 vLocal;varying float vAge;',
+     'varying float vAmp;varying float vR;varying float vEdge;',
+     'float train(float dist,float age,float lambda){',
+     ' float ph=(vR-dist)/lambda;',
+     ' if(ph<0.0)return 0.0;',
+     ' float crest=pow(0.5+0.5*cos(ph*6.28318),2.4);',
+     ' float trough=pow(0.5-0.5*cos(ph*6.28318),2.0);',
+     ' return (crest*1.15-trough*0.55)*exp(-ph*0.80);}',
+     'void main(){float d=length(vLocal);',
+     ' if(d>1.0||vAge>1.9)discard;',
+     ' float dist=d*vR*1.06;',
+     ' float lambda=mix(0.040,0.108,1.0-exp(-vAge*1.7));',
+     ' float amp=vAmp*exp(-vAge*2.05)/(0.34+vR*1.45);',
+     ' float w=train(dist,vAge,lambda);',
+     ' float att=1.0-0.86*smoothstep(vEdge-0.04,vEdge+0.30,dist);',
+     ' float echoD=2.0*vEdge-dist;',
+     ' float echo=(echoD>0.0&&echoD<vR)',
+     '   ?train(echoD,vAge,lambda)*0.34:0.0;',
+     ' float crown=exp(-d*3.2)*max(0.0,1.0-vAge/0.13);',
+     ' float ang=atan(vLocal.y,vLocal.x);',
+     ' float amod=0.74+0.26*sin(ang*3.0+vAge*2.3)',
+     '   *sin(ang*5.0-vAge*1.4+1.7);',
+     ' float v=(w*att+echo)*amp*amod+crown*vAmp*0.55;',
+     ' float front=smoothstep(1.0,0.80,d);',
+     ' vec3 light=vec3(0.84,0.90,0.96);',
+     ' vec3 dark=vec3(0.035,0.045,0.055);',
+     ' vec3 col=v>=0.0?light:dark;',
+     ' float a=clamp(abs(v),0.0,1.0)*front*0.62;',
+     ' if(a<0.004)discard;',
+     ' gl_FragColor=vec4(col,a);}'].join('\n')});
   var rings=new THREE.InstancedMesh(ringGeo,ringMat,RING_N);
   rings.frustumCulled=false;rings.renderOrder=3;scene.add(rings);
   var ringI=0;
-  function ripple(x,z,amp){
+  function ripple(x,z,amp,heading,speed){
     var i=ringI++%RING_N;
+    var inf=puddleInfo(x,z);
     ringBirth[i]=stepUni.uT.value;
     ringPos[i*3]=x;ringPos[i*3+1]=0.02;ringPos[i*3+2]=z;
-    ringAmp[i]=amp;
+    ringAmp[i]=amp*(0.72+Math.min(speed||1,4.2)*0.24);
+    ringDir[i*2]=Math.sin(heading||0);
+    ringDir[i*2+1]=-Math.cos(heading||0);
+    ringEdge[i]=inf?inf.edge:9;
     ringGeo.attributes.aBirth.needsUpdate=true;
     ringGeo.attributes.aPos.needsUpdate=true;
-    ringGeo.attributes.aAmp.needsUpdate=true;}
+    ringGeo.attributes.aAmp.needsUpdate=true;
+    ringGeo.attributes.aDir.needsUpdate=true;
+    ringGeo.attributes.aEdge.needsUpdate=true;}
   /* splash particle pool: one Points draw, ballistic in shader */
   var SP_N=IS_TOUCH?320:720;
   var spPos=new Float32Array(SP_N*3),spVel=new Float32Array(SP_N*3),
@@ -2675,7 +2756,7 @@ function outdoorApplyDetail(){
         var fx=Math.sin(heading),fz=-Math.cos(heading);
         spray(x-fx*1.2,z-fz*1.2,speed,-fx,-fz,
           IS_TOUCH?7:14,1.1);
-        ripple(x,z,0.8);}
+        ripple(x,z,0.8,heading,speed);}
       return;}
     tr.acc+=dist;
     var strideLen=speed>3.2?1.05:0.72;
@@ -2686,8 +2767,7 @@ function outdoorApplyDetail(){
         pz2=Math.sin(heading)*0.14*tr.side;
     if(wet>0.04){
       tr.wetFeet=1;
-      ripple(x+px2,z+pz2,0.55+wet*0.7);
-      ripple(x+px2,z+pz2,0.35);
+      ripple(x+px2,z+pz2,0.55+wet*0.7,heading,speed);
       spray(x+px2,z+pz2,speed,
         dist>0?dx/dist:0,dist>0?dz/dist:0,
         Math.round((IS_TOUCH?7:14)*(0.5+wet)),0.55);
@@ -2711,7 +2791,7 @@ function outdoorApplyDetail(){
         stride(v,X(v.px),Z(v.py),v.heading,dt,true);}};
   window.__puddleAt=puddleAt;
   window.__puddleSplash=function(x,z,speed){
-    ripple(x,z,1);spray(x,z,speed||1.6,0,0,16,0.6);
+    ripple(x,z,1,0,speed||1.6);spray(x,z,speed||1.6,0,0,16,0.6);
     stepSound(speed||1.6,1,1);};
 })();
 
@@ -14241,7 +14321,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.43',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.43.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
