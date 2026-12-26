@@ -1464,6 +1464,9 @@ function wxStep(dt){
     window.__lh56Uni.uSnow.value=WX.snowG;} /* v0.10.56 */
   if(window.__cat58Uni){window.__cat58Uni.uCatWet.value=WX.wet;
     window.__cat58Uni.uCatSnow.value=WX.snowG;} /* v0.10.58 */
+  if(window.__glass61Uni){window.__glass61Uni.uWet.value=WX.wet;
+    window.__glass61Uni.uSnow.value=WX.snowG;
+    window.__glass61Uni.uTime.value+=d;} /* v0.10.61 */
   puddleUni.uRain.value=WX.rain;
   wxAudioTick();}
 var _wxWhite=new THREE.Color(0xe8eef4);
@@ -2728,6 +2731,8 @@ function applyDayNight(){
     m.emissiveIntensity=m.userData.sfBase*(0.55+1.9*k.night)*(1-_dusk01*0.25);});
   indoorLights.forEach(function(l){l.intensity=(17+11*k.night)*l.userData.pool*(l.userData.cullDim||1);}); /* v0.10.38 4 lights carry the old 9 (env+hemi+decals fill) */
   MAT.glass.opacity=0.22+0.16*k.night;
+  if(window.__glass61Uni)
+    window.__glass61Uni.uNight.value=k.night; /* v0.10.61 */
   MAT.glass.color.copy(_dnGlassA).lerp(_dnGlassB,k.night);
   var m=Math.floor(gameMinutes)%1440;
   if(m!==clockShownMin){clockShownMin=m;
@@ -3548,6 +3553,181 @@ function sign60Kit(){
     merged.attributes.position.count/3;
   window.__sign60={tris:Math.round(tris),draws:1};
   return mesh;}
+/* ============ v0.10.61 GLASS STOREFRONT REALISM =====
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.60 noted next candidate): the entrance
+   glazing was one uniform transparent tint -- same
+   opacity head-on and at grazing angles, no smudges,
+   no push-zone hand marks, no dust at the sill, no
+   rain droplets, no night condensation, and no
+   manifestation bands, so the panes read as tinted
+   air rather than glass. This round, glass system
+   only: fresnel-weighted opacity + green edge tint
+   at grazing angles, world-space smudge/dust fields
+   (decay texture quoted from norio/tokyo-platform
+   patina.ts MIT, same recipe family as v0.10.49/60),
+   hand-height push-zone marks by the auto door,
+   sill splash dust, rain droplet speckle + slow
+   runnels when wet, warm interior condensation
+   fogging the lower panes at night, snow frost at
+   the corners; frosted manifestation bands on the
+   fixed windows and both sliding door leaves (they
+   travel with the doors) plus EPDM gasket shadow
+   gaps around the shell windows. Door travel,
+   collision, judgement/multiplayer/layout untouched;
+   interior 4000K + lights untouched. WebGL
+   onBeforeCompile path (same as v0.10.49/60); the
+   band/gasket geometry renders on both paths. */
+var glass61Uni={uWet:{value:0},uSnow:{value:0},
+  uNight:{value:0},uTime:{value:0}};
+window.__glass61Uni=glass61Uni;
+function glass61Inject(mat){
+  if(mat.userData.glass61)return;
+  mat.userData.glass61=1;
+  mat.customProgramCacheKey=function(){return 'glass61';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uGlWet=glass61Uni.uWet;
+    sh.uniforms.uGlSnow=glass61Uni.uSnow;
+    sh.uniforms.uGlNight=glass61Uni.uNight;
+    sh.uniforms.uGlTime=glass61Uni.uTime;
+    sh.vertexShader='varying vec3 vGlW;varying vec3 vGlN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vGlW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vGlN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uGlWet;uniform float uGlSnow;\n'
+      +'uniform float uGlNight;uniform float uGlTime;\n'
+      +'varying vec3 vGlW;varying vec3 vGlN;\n'
+      +'float gGlRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vGlN);'
+      +'float u=abs(fn.x)>abs(fn.z)?vGlW.z:vGlW.x;'
+      +'vec2 q=vec2(u,-vGlW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851).rgb;'
+      +'vec3 fine=texture2D(uFacDecay,q*3.7).rgb;'
+      +'float shade=stain*0.58+detail.r*0.35'
+      +'+fine.r*0.18+0.02;'
+      +'float mottle=smoothstep(0.52,1.0,shade);'
+      /* fresnel: head-on nearly clear, grazing angles
+         turn reflective/milky with a green edge tint */
+      +'vec3 fnV=normalize((viewMatrix'
+      +'*vec4(fn,0.0)).xyz);'
+      +'float ndv=abs(dot(fnV,normalize(vViewPosition)));'
+      +'float fres=pow(1.0-ndv,3.0);'
+      +'diffuseColor.a+=fres*0.50;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.45,0.68,0.62),fres*0.30);'
+      /* roller-wave: faint vertical waviness so the
+         reflection never reads as a perfect CG plane */
+      +'float wave=sin(u*21.0+stain*9.0)*0.5+0.5;'
+      +'gGlRough+=wave*0.035;'
+      +'diffuseColor.a+=wave*0.012;'
+      /* general smudge film, stronger low on the pane */
+      +'float low=smoothstep(2.6,0.3,vGlW.y);'
+      +'float smudge=mottle*(0.35+0.65*low);'
+      +'diffuseColor.a+=smudge*0.10;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.62,0.64,0.62),smudge*0.28);'
+      +'gGlRough+=smudge*0.30;'
+      /* hand/push marks at door height near the
+         entrance leaves (world x[-4.3,-0.1]) */
+      +'float push=smoothstep(0.75,1.05,vGlW.y)'
+      +'*(1.0-smoothstep(1.35,1.70,vGlW.y))'
+      +'*(smoothstep(-4.6,-3.9,vGlW.x)'
+      +'*(1.0-smoothstep(-0.8,-0.05,vGlW.x)));'
+      +'float hands=push*smoothstep(0.45,0.85,fine.r)'
+      +'*(0.5+0.5*detail.g);'
+      +'diffuseColor.a+=hands*0.10;'
+      +'gGlRough+=hands*0.38;'
+      /* sill dust + rain splash at the bottom edge */
+      +'float sill=smoothstep(0.55,0.02,vGlW.y);'
+      +'float splash=sill*(0.35+0.65*'
+      +'smoothstep(0.40,0.85,detail.b));'
+      +'diffuseColor.a+=splash*0.16;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.42,0.40,0.36),splash*0.45);'
+      +'gGlRough+=splash*0.45;'
+      /* rain: droplet speckle + slow vertical runnels
+         on the outer face while wet */
+      +'float drop=smoothstep(0.66,0.92,fine.b)'
+      +'*uGlWet;'
+      +'float run=texture2D(uFacDecay,'
+      +'vec2(u*5.3,-vGlW.y*0.42+uGlTime*0.012)).r;'
+      +'float runnel=smoothstep(0.55,0.88,run)*uGlWet'
+      +'*(0.35+0.65*low);'
+      +'diffuseColor.a+=drop*0.34+runnel*0.18;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.85,0.92,0.97),drop*0.55+runnel*0.35);'
+      +'gGlRough-=drop*0.05;'
+      +'gGlRough+=runnel*0.10;'
+      /* night condensation: warm interior fogs the
+         lower panes, worst when it is wet/cold out */
+      +'float cond=uGlNight*smoothstep(1.9,0.15,vGlW.y)'
+      +'*(0.30+0.70*mottle)'
+      +'*(0.50+0.50*max(uGlWet,uGlSnow));'
+      +'diffuseColor.a+=cond*0.30;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.98,0.88,0.72),cond*0.55);'
+      +'gGlRough+=cond*0.55;'
+      /* snow frost creeping from sill and head */
+      +'float frost=uGlSnow*max(smoothstep(0.7,0.0,'
+      +'vGlW.y),smoothstep(3.1,4.0,vGlW.y))'
+      +'*(0.35+0.65*mottle);'
+      +'diffuseColor.a+=frost*0.34;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.92,0.95,1.0),frost*0.7);'
+      +'gGlRough+=frost*0.6;'
+      +'diffuseColor.a=clamp(diffuseColor.a,0.0,0.94);}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gGlRough,'
+      +'0.03,0.88);');};}
+/* frosted manifestation band material (door leaves
+   use it too, see buildEntrance) */
+var frost61Mat=new THREE.MeshStandardMaterial({
+  color:0xdfe6e8,transparent:true,opacity:0.68,
+  roughness:0.65,metalness:0,depthWrite:false,
+  side:THREE.DoubleSide,envMapIntensity:0.5});
+function glass61Kit(){
+  /* shell fixed windows (world, after shell scale
+     1.02/1.01 offset -0.16/-0.14): L x[-5.57,-3.32],
+     R x[-1.08,1.17], y[0,3.2], glass face z=13.95 */
+  var wins=[[-5.57,-3.32],[-1.08,1.17]];
+  var fGeos=[],gGeos=[];
+  wins.forEach(function(w){
+    var cx=(w[0]+w[1])/2,wid=w[1]-w[0];
+    [0.95,1.50].forEach(function(by){
+      var b=new THREE.BoxGeometry(wid-0.06,0.075,0.006);
+      b.translate(cx,by,13.975);fGeos.push(b);});
+    /* EPDM gasket shadow gap around the pane */
+    [[wid,0.05,cx,3.175],[wid,0.05,cx,0.025],
+     [0.05,3.2,w[0]+0.025,1.6],[0.05,3.2,w[1]-0.025,1.6]]
+    .forEach(function(s){
+      var g=new THREE.BoxGeometry(s[0],s[1],0.03);
+      g.translate(s[2],s[3],13.96);gGeos.push(g);});});
+  var grp=new THREE.Group();
+  var frost=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(fGeos,false),
+    frost61Mat);
+  frost.renderOrder=6;grp.add(frost);
+  var gasket=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(gGeos,false),
+    new THREE.MeshStandardMaterial({color:0x141518,
+      roughness:0.9,metalness:0}));
+  grp.add(gasket);
+  var tris=0;
+  [frost,gasket].forEach(function(m){
+    tris+=m.geometry.index?m.geometry.index.count/3:
+      m.geometry.attributes.position.count/3;});
+  window.__glass61={tris:Math.round(tris),draws:2};
+  return grp;}
+glass61Inject(MAT.glass);
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -3581,7 +3761,8 @@ function sign60Kit(){
         if(!mat)return;
         if(mat.transparent){mat.depthWrite=false;
           /* v0.10.38.1 shell glazing picks up env reflection */
-          mat.envMapIntensity=1.65;mat.roughness=0.05;}
+          mat.envMapIntensity=1.65;mat.roughness=0.05;
+          glass61Inject(mat); /* v0.10.61 */}
         else if(mat.color){
           /* v0.10.38.1 facade was near-black flat (dark
              albedo x metalness x weak env): lift albedo,
@@ -3608,6 +3789,7 @@ function sign60Kit(){
     scene.add(fac49Trim()); /* v0.10.49 coping/plinth/spouts */
     scene.add(roof59Kit()); /* v0.10.59 roof equipment */
     scene.add(sign60Kit()); /* v0.10.60 sign fascia */
+    scene.add(glass61Kit()); /* v0.10.61 bands/gaskets */
     if(window.__fac49){var seen49={};
       inner.traverse(function(m){if(!m.isMesh)return;
         (Array.isArray(m.material)?m.material:[m.material])
@@ -5282,6 +5464,12 @@ function updateAutoDoor(dt){
     var g=new THREE.Group(),pw=autoDoor.panelW;
     var pane=box(0,doorH/2,0,pw-0.1,doorH-0.16,0.02,MAT.glass,g);
     pane.renderOrder=5;
+    /* v0.10.61 frosted manifestation bands travel
+       with the leaf (0.95/1.50m, real auto-door spec) */
+    [0.95,1.50].forEach(function(by){
+      var band=box(0,by,0.016,pw-0.22,0.075,0.006,
+        frost61Mat,g);
+      band.renderOrder=6;band.castShadow=false;});
     box(0,doorH-0.045,0,pw,0.09,0.055,MAT.alum,g);
     box(0,0.07,0,pw,0.14,0.055,MAT.alum,g);
     box(0,0.98,0,pw,0.06,0.05,MAT.alum,g);
@@ -17227,7 +17415,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.60',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.61',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
