@@ -385,6 +385,8 @@
     <label><input id="gfxFilm" type="checkbox"> Film 調色</label></div>
     <div class="gfxRow"><label for="gfxRes">解析度</label>
     <select id="gfxRes"><option value="auto">自動</option><option value="high">高</option><option value="eco">省電</option></select></div>
+    <div class="gfxRow"><label for="gfxAA">抗鋸齒</label>
+    <select id="gfxAA"><option value="0">關</option><option value="2">2x MSAA</option><option value="4">4x MSAA</option></select></div>
     <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
     <div class="gfxRow"><label for="gfxIndoorCull">室內省電渲染</label>
@@ -671,6 +673,18 @@ var GFX={
     (IS_TOUCH?'low':'high'), /* v0.10.42 Blender kit detail */
   indoorcull:gfxOpt('indoorcull',true), /* v0.10.44.2 */
   footsteps:gfxOpt('footsteps',true), /* v0.10.48 */
+  /* v0.10.79 antialiasing: composer RT MSAA samples.
+     ?aa=0/2/4 (off/low/high ok), saved in jingyintang-gfx;
+     default desktop 4x, touch 2x (composer runs on touch
+     too via film; DPR cap 1.5 keeps fill cost bounded). */
+  aa:(function(){var q=QS.get('aa');
+    if(q==='off')return 0;if(q==='low')return 2;
+    if(q==='high')return 4;
+    q=parseInt(q,10);
+    if(q===0||q===2||q===4)return q;
+    if(gfxSaved.aa===0||gfxSaved.aa===2||
+       gfxSaved.aa===4)return gfxSaved.aa;
+    return IS_TOUCH?2:4;})(),
   footvol:(function(){var q=parseFloat(QS.get('footvol'));
     if(!isNaN(q))return Math.max(0,Math.min(1,q));
     return typeof gfxSaved.footvol==='number'?
@@ -1202,24 +1216,57 @@ var WX_GROUND=WX_GROUND||[];
      textures, worn markings as geometry). Loaded with the
      outdoor kits below. Grass underlay plane stays. */
   /* street lamps + light so vehicles are lit outside */
-  streetLampMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff2d8,emissiveIntensity:0.15});
+  streetLampMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffe2b0,emissiveIntensity:0.1});
   var lampPoolGeos=[];
-  [[16,106],[82,106],[49,150]].forEach(function(lp){
-    /* v0.10.45 old lamp pole/head boxes removed (Sculta street_lamp) */
-    var pl=new THREE.PointLight(0xfff2d8,0,30,1.8);
-    pl.position.set(X(lp[0]),5.1,Z(lp[1]));scene.add(pl);streetLights.push(pl);
-    /* v0.10.38.1 night glow sprite + ground light pool */
+  /* v0.10.77 street-lamp night realism (loop: next fakest
+     named in v0.10.75 README -- lamp glare washing the
+     sign band white at night). The three lamps were
+     PointLights at the pole tops: omnidirectional, so the
+     facade/sign band behind them blew out in two white
+     blobs and the lot lit like a floodlit stage, while
+     the 2.4m glow sprite sat at the pole, not the head.
+     Real cobra-heads throw a downward cone from the lens.
+     Now: SpotLight at the lens (head = pole + 1.95m arm
+     toward the lot, matching the Sculta collect()
+     placements/rotations), warm 2700K-ish colour, wide
+     penumbra so the pool edge feathers; glow shrinks to
+     the lens with a faint horizontal streak; the ground
+     pool becomes a road-aligned ellipse under the head
+     instead of a 9m additive disc at the pole; the GLB
+     lens emissive (constant 2.2, glowing at noon) is
+     driven by night like the sign letters. Cabinets/
+     furniture untouched (user exclusion); judgement/
+     chart/multiplayer/collision/layout untouched; indoor
+     ~4000K and indoor lights untouched; awning and
+     procedural v0.10.42 not restored; fur/tail not
+     re-added. */
+  [[-9.37,16.0,1],[8.82,16.0,1],[-0.28,28.57,-1]].forEach(function(lp){
+    var hx=lp[0],hz=lp[1]+1.95*lp[2];
+    var pl=new THREE.SpotLight(0xffd9a8,0,26,1.02,0.65,1.7);
+    pl.position.set(hx,5.39,hz);
+    pl.target.position.set(hx,0,hz+0.65*lp[2]);
+    scene.add(pl);scene.add(pl.target);streetLights.push(pl);
     var gm=new THREE.SpriteMaterial({
-      map:glowTexture('rgba(255,242,216,1)','rgba(255,190,110,0)'),
+      map:glowTexture('rgba(255,236,200,1)','rgba(255,180,100,0)'),
       transparent:true,opacity:0,depthWrite:false,
       blending:THREE.AdditiveBlending});
+    gm.userData.base=0.24;
     var spr=new THREE.Sprite(gm);
-    spr.position.set(X(lp[0]),5.25,Z(lp[1]));
-    spr.scale.set(2.4,2.4,1);scene.add(spr);
+    spr.position.set(hx,5.39,hz);
+    spr.scale.set(1.45,1.45,1);scene.add(spr);
     streetGlowMats.push(gm);
-    var pg=new THREE.PlaneGeometry(9,9);
+    var sm=new THREE.SpriteMaterial({
+      map:glowTexture('rgba(255,220,170,0.85)','rgba(255,180,100,0)'),
+      transparent:true,opacity:0,depthWrite:false,
+      blending:THREE.AdditiveBlending});
+    sm.userData.base=0.07;
+    var streak=new THREE.Sprite(sm);
+    streak.position.set(hx,5.39,hz);
+    streak.scale.set(2.9,0.5,1);scene.add(streak);
+    streetGlowMats.push(sm);
+    var pg=new THREE.PlaneGeometry(10.5,7.5);
     pg.rotateX(-Math.PI/2);
-    pg.translate(X(lp[0]),0.009,Z(lp[1]));
+    pg.translate(hx,0.009,hz+0.7*lp[2]);
     lampPoolGeos.push(pg);
   });
   streetPoolMat=new THREE.MeshBasicMaterial({
@@ -2186,9 +2233,9 @@ var puddleMat=(function(){
     var Ns=normalize(vec3(N.x.mul(0.30),1.0,N.z.mul(2.6)));
     return pow(max(dot(Ns,H),0.0),160.0)
       .mul(14.0).div(dl.mul(dl).mul(0.55).add(1.0));}
-  var ls=lampSpec(-9.4,5.1,16.0)
-    .add(lampSpec(8.8,5.1,16.0))
-    .add(lampSpec(-0.3,5.1,28.6));
+  var ls=lampSpec(-9.37,5.39,17.95)
+    .add(lampSpec(8.82,5.39,17.95))
+    .add(lampSpec(-0.28,5.39,26.62));
   col=col.add(vec3(1.0,0.85,0.62).mul(ls)
     .mul(puddleUni.uLampI).mul(depth.mul(0.65).add(0.35)));
   var men=smoothstep(0.60,0.80,shape).mul(water);
@@ -2273,9 +2320,9 @@ var rainMat=(function(){
   function lampGlow(lx,ly,lz){
     var d=positionWorld.sub(vec3(lx,ly,lz));
     return float(1.0).div(dot(d,d).mul(0.22).add(1.0));}
-  var lg=lampGlow(-9.4,5.1,16.0)
-    .add(lampGlow(8.8,5.1,16.0))
-    .add(lampGlow(-0.3,5.1,28.6));
+  var lg=lampGlow(-9.37,5.39,17.95)
+    .add(lampGlow(8.82,5.39,17.95))
+    .add(lampGlow(-0.28,5.39,26.62));
   m.colorNode=rainUni.uRainCol.add(
     vec3(1.0,0.82,0.58).mul(lg).mul(rainUni.uNightR)
       .mul(0.55));
@@ -2729,11 +2776,12 @@ function applyDayNight(){
        (vehKey!==_shadowVeh&&nowMs-_shadowLast>600)){
       _shadowAng=sunKey;_shadowVeh=vehKey;_shadowLast=nowMs;
       if(sunLight)sunLight.shadow.needsUpdate=true;}}
-  streetLights.forEach(function(l){l.intensity=38*k.night;}); /* v0.10.38.1 was blowing the facade white at night */
-  if(streetLampMat)streetLampMat.emissiveIntensity=0.15+2.6*k.night;
+  streetLights.forEach(function(l){l.intensity=54*k.night;}); /* v0.10.77 downward spots: lot pool without facade wash */
+  if(streetLampMat)streetLampMat.emissiveIntensity=0.1+1.9*k.night;
+  (window.__lampLensMats||[]).forEach(function(m){m.emissiveIntensity=0.06+1.9*k.night;}); /* v0.10.77 lens off by day */
   /* v0.10.38.1 lamp glow + pools fade in at night only */
-  streetGlowMats.forEach(function(m){m.opacity=0.5*k.night;});
-  if(streetPoolMat)streetPoolMat.opacity=0.22*k.night;
+  streetGlowMats.forEach(function(m){m.opacity=(m.userData.base||0.3)*k.night*(1+0.35*WX.wet);}); /* v0.10.77 wet air blooms the halo */
+  if(streetPoolMat)streetPoolMat.opacity=0.13*k.night*(1+0.6*WX.wet); /* v0.10.77 wet asphalt carries the pool */
   /* storefront sign letters / soffit LEDs glow at night */
   storefrontMats.forEach(function(m){
     /* v0.10.75: channel letters are acrylic over LED --
@@ -5544,7 +5592,7 @@ function outdoorApplyDetail(){
           var idx=geo.index.array.slice(g.start,g.start+g.count);
           geo.setIndex(new THREE.BufferAttribute(idx,1));}
         ['uv','uv1','tangent'].forEach(function(a){
-          if(a==='uv'&&(mat.name==='leaf'||mat.name==='grass47'))return; /* leaf/grass alpha uv */
+          if(a==='uv'&&(mat.name==='leaf'||mat.name==='grass47'||mat.name==='palm80'))return; /* leaf/grass alpha uv */
           if(geo.attributes[a])geo.deleteAttribute(a);});
         if(!geo.attributes.color){
           var n=geo.attributes.position.count;
@@ -6085,37 +6133,81 @@ function outdoorApplyDetail(){
     return grp;}
   scene.add(rail68Kit()); /* v0.10.68 guardrail+curb */
 
-  /* v0.10.47 leaf-spray alpha texture (procedural, near-white
-     so vertex colour tints): clustered small leaves on a stem,
-     alphaTest cuts the diamond card into foliage silhouette. */
+  /* v0.10.78 leaf-card realism (loop: next fakest named in
+     v0.10.77 README). Audit: canopy/bush read as dark flat
+     lumps -- 256px spray of 150 large uniform leaves, no
+     vein/gradient/depth layering, vertex tint multiplied
+     down. Rebuilt texture: 512px, three depth layers
+     (dark back leaves -> mid -> pale front), each leaf a
+     gradient blade with midrib + side veins and a darker
+     rim, branching twigs behind; near-white so vertex
+     colour still tints. Shader adds world-space patch
+     variation, inner-canopy (low) darkening, yellow-green
+     sunlit drift and dry-leaf speckle (decay field quoted
+     from norio/tokyo-platform patina.ts MIT, same recipe
+     as v0.10.44-77, own scales). Geometry/placement/
+     avoidance/clipBuilding untouched; cabinets/furniture
+     untouched; judgement/chart/multiplayer/collision/
+     layout untouched; indoor ~4000K and lights untouched;
+     awning and procedural v0.10.42 not restored; no fur,
+     no tail. WebGPU copy synced; onBeforeCompile is
+     WebGL-only, no TSL mirror. */
   var __leafTex=(function(){
-    var n=256,cv=document.createElement('canvas');cv.width=cv.height=n;
+    var n=512,cv=document.createElement('canvas');cv.width=cv.height=n;
     var ctx=cv.getContext('2d');ctx.clearRect(0,0,n,n);
-    var seed=47047;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    var seed=78078;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
       return seed/4294967296;}
-    ctx.strokeStyle='rgba(210,225,190,1)';ctx.lineWidth=5;
-    ctx.beginPath();ctx.moveTo(n/2,n);ctx.quadraticCurveTo(n/2+8,n/2,n/2,6);
-    ctx.stroke();
-    for(var i=0;i<150;i++){
-      var t=rng(),cx=n/2+(rng()-0.5)*n*0.86*(0.35+0.65*Math.sin(t*Math.PI)),
-          cy=n-t*n*0.94+(rng()-0.5)*16,
-          L=17+rng()*30,W=L*(0.34+rng()*0.2),a=rng()*Math.PI*2,
-          g=205+Math.floor(rng()*50);
+    /* twigs */
+    ctx.lineCap='round';
+    for(var b=0;b<26;b++){
+      var bx=n/2+(rng()-0.5)*n*0.5,by=n*(0.55+rng()*0.45),
+          tx=n/2+(rng()-0.5)*n*0.92,ty=rng()*n*0.45;
+      ctx.strokeStyle='rgba(96,78,52,0.9)';ctx.lineWidth=2+rng()*3;
+      ctx.beginPath();ctx.moveTo(bx,by);
+      ctx.quadraticCurveTo((bx+tx)/2+(rng()-0.5)*40,(by+ty)/2,tx,ty);ctx.stroke();}
+    function leaf(cx,cy,L,a,base,light){
+      var W=L*(0.30+rng()*0.16);
       ctx.save();ctx.translate(cx,cy);ctx.rotate(a);
-      ctx.fillStyle='rgba('+(g-28)+','+g+','+(g-62)+',1)';
+      var gr=ctx.createLinearGradient(0,L/2,0,-L/2);
+      gr.addColorStop(0,'rgb('+base[0]+','+base[1]+','+base[2]+')');
+      gr.addColorStop(1,'rgb('+light[0]+','+light[1]+','+light[2]+')');
+      ctx.fillStyle=gr;
       ctx.beginPath();ctx.moveTo(0,-L/2);
-      ctx.quadraticCurveTo(W,L*0.1,0,L/2);
-      ctx.quadraticCurveTo(-W,L*0.1,0,-L/2);ctx.fill();ctx.restore();}
+      ctx.quadraticCurveTo(W,-L*0.05,0,L/2);
+      ctx.quadraticCurveTo(-W,-L*0.05,0,-L/2);ctx.fill();
+      ctx.strokeStyle='rgba(52,72,34,0.35)';ctx.lineWidth=1.1;ctx.stroke();
+      ctx.strokeStyle='rgba(238,246,205,0.55)';ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(0,L/2);ctx.lineTo(0,-L/2+2);ctx.stroke();
+      ctx.strokeStyle='rgba(238,246,205,0.28)';ctx.lineWidth=1;
+      for(var v=1;v<=3;v++){var vy=L/2-v*L/4;
+        ctx.beginPath();ctx.moveTo(0,vy);ctx.lineTo(W*0.62,vy-L*0.13);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,vy);ctx.lineTo(-W*0.62,vy-L*0.13);ctx.stroke();}
+      ctx.restore();}
+    var layers=[
+      {count:190,lmin:30,lmax:62,base:[148,182,112],light:[196,224,140]},
+      {count:190,lmin:24,lmax:50,base:[178,212,128],light:[228,246,168]},
+      {count:150,lmin:18,lmax:40,base:[206,234,152],light:[248,254,206]}];
+    layers.forEach(function(ly){
+      for(var i=0;i<ly.count;i++){
+        var t=rng(),cx=n/2+(rng()-0.5)*n*0.96*(0.30+0.70*Math.sin(t*Math.PI)),
+            cy=n-t*n*0.97+(rng()-0.5)*22,
+            L=ly.lmin+rng()*(ly.lmax-ly.lmin),a=rng()*Math.PI*2,
+            j=Math.floor((rng()-0.5)*26);
+        leaf(cx,cy,L,a,
+          [ly.base[0]+j,ly.base[1]+j,ly.base[2]+j],
+          [ly.light[0]+j,ly.light[1]+j,ly.light[2]+j]);}});
     var tex=new THREE.CanvasTexture(cv);
-    tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+    tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
     return tex;})();
   function leafInject(mat){
     mat.map=__leafTex;mat.alphaTest=0.42;mat.side=THREE.DoubleSide;
+    mat.alphaToCoverage=GFX.aa>0; /* v0.10.79 soft leaf edges under MSAA */
     mat.roughness=0.97;mat.envMapIntensity=0.20;
-    mat.customProgramCacheKey=function(){return 'leaf47';};
+    mat.customProgramCacheKey=function(){return 'leaf78';};
     mat.onBeforeCompile=function(sh){
       Object.keys(leafUni).forEach(function(k){
         sh.uniforms[k]=leafUni[k];});
+      sh.uniforms.uLeafDecay={value:__decayTex};
       sh.vertexShader=('uniform float uWindT;varying vec3 vLeafW;'
         +'varying vec3 vLeafN;\n')+sh.vertexShader
         .replace('#include <begin_vertex>',
@@ -6129,10 +6221,23 @@ function outdoorApplyDetail(){
         +'vLeafW=position;vLeafN=normal;');
       sh.fragmentShader=('uniform float uSnow;uniform float uWet;'
         +'uniform vec3 uSunDir;uniform vec3 uSunCol;'
+        +'uniform sampler2D uLeafDecay;'
         +'varying vec3 vLeafW;varying vec3 vLeafN;\n')
         +sh.fragmentShader
         .replace('#include <map_fragment>',
         '#include <map_fragment>\n'
+        +'{float lp=texture2D(uLeafDecay,vLeafW.xz*0.11+0.37).r;'
+        +'float lf=texture2D(uLeafDecay,vLeafW.xz*0.9+vLeafW.y*0.23).r;'
+        +'float inner=1.0-smoothstep(0.3,3.4,vLeafW.y);'
+        +'diffuseColor.rgb*=0.94+0.26*lp;'
+        +'diffuseColor.rgb*=1.0-0.22*inner;'
+        +'float lum78=dot(diffuseColor.rgb,vec3(0.333));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum78*1.18,lum78*1.10,lum78*0.62),'
+        +'smoothstep(0.58,0.88,lp)*0.38);'
+        +'float dry=smoothstep(0.86,0.97,lf);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.52,0.42,0.20),dry*0.45);}'
         +'diffuseColor.rgb*=1.0-0.26*uWet;'
         +'float snowTop=smoothstep(0.45,0.9,normalize(vLeafN).y)'
         +'*uSnow;'
@@ -6147,6 +6252,78 @@ function outdoorApplyDetail(){
         +'float back=pow(max(dot(vDir,uSunDir),0.0),5.0);'
         +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
         +'*back*1.35*(1.0-uSnow*0.7);}');};}
+
+  /* v0.10.80 palm-frond realism (loop: next fakest named in
+     v0.10.78 README (v0.10.79 was MSAA in the main chat)). Audit: palms read as spidery umbrellas --
+     22 fronds whose leaflets are wide quad cards sampling the
+     broadleaf spray alpha texture, most of each card cut away.
+     Rebuilt in Blender (blender/palm80.py): three frond tiers
+     (9 upright / 12 mid / 11 drooping), ~24 pairs of solid
+     V-fold bent leaflet strips per frond on a new palm80
+     material (no broadleaf alpha cutout), dead skirt, coconut
+     cluster, ringed trunk; same name/origin/crown height so
+     placements/collision/layout unchanged, old palm removed.
+     This shader gives the solid leaflets what leaf cards get:
+     crown-height wind sway, world-space patch/dry variation
+     (decay field quoted from norio/tokyo-platform patina.ts
+     MIT, same recipe as v0.10.44-78, own scales), wet darkening,
+     snow on up-facing folds, sunset backlight translucency.
+     Cabinets/furniture untouched; judgement/chart/multiplayer/
+     collision/layout untouched; indoor ~4000K and lights
+     untouched; awning and procedural v0.10.42 not restored;
+     no fur, no tail. WebGPU copy synced; onBeforeCompile is
+     WebGL-only, no TSL mirror. */
+  function palm80Inject(mat){
+    mat.side=THREE.DoubleSide;mat.roughness=0.94;
+    mat.envMapIntensity=0.22;
+    mat.customProgramCacheKey=function(){return 'palm80';};
+    mat.onBeforeCompile=function(sh){
+      Object.keys(leafUni).forEach(function(k){
+        sh.uniforms[k]=leafUni[k];});
+      sh.uniforms.uPalmDecay={value:__decayTex};
+      sh.vertexShader=('uniform float uWindT;varying vec3 vPalmW;'
+        +'varying vec3 vPalmN;\n')+sh.vertexShader
+        .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'float palmH=smoothstep(2.6,5.6,position.y);'
+        +'float psway=sin(uWindT*1.35+position.x*0.30+position.z*0.24)'
+        +'*0.055*palmH'
+        +'+sin(uWindT*3.1+position.x*1.9+position.y*1.6+position.z*1.7)'
+        +'*0.012*palmH;'
+        +'transformed.x+=psway;transformed.z+=psway*0.62;'
+        +'transformed.y-=abs(psway)*0.35;'
+        +'vPalmW=position;vPalmN=normal;');
+      sh.fragmentShader=('uniform float uSnow;uniform float uWet;'
+        +'uniform vec3 uSunDir;uniform vec3 uSunCol;'
+        +'uniform sampler2D uPalmDecay;'
+        +'varying vec3 vPalmW;varying vec3 vPalmN;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{float pp=texture2D(uPalmDecay,vPalmW.xz*0.13+0.61).r;'
+        +'float pf=texture2D(uPalmDecay,vPalmW.xz*1.1+vPalmW.y*0.31).r;'
+        +'diffuseColor.rgb*=0.92+0.30*pp;'
+        +'float lum79=dot(diffuseColor.rgb,vec3(0.333));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum79*1.16,lum79*1.08,lum79*0.60),'
+        +'smoothstep(0.60,0.90,pp)*0.34);'
+        +'float dry79=smoothstep(0.88,0.98,pf);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.52,0.42,0.20),dry79*0.40);}'
+        +'diffuseColor.rgb*=1.0-0.28*uWet;'
+        +'float snowPalm=smoothstep(0.40,0.9,normalize(vPalmN).y)'
+        +'*uSnow;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.95,1.0),snowPalm*0.80);')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor-0.40*uWet,0.32,1.0);')
+        .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n'
+        +'{vec3 vDir79=normalize(vPalmW-cameraPosition);'
+        +'float back79=pow(max(dot(vDir79,uSunDir),0.0),5.0);'
+        +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
+        +'*back79*1.15*(1.0-uSnow*0.7);}');};}
 
   /* v0.10.47.1 user: 「草地和草重新設計」-- blade-cluster alpha
      texture for the grass_a/b/c tufts. v0.10.54 shore-grass
@@ -6193,7 +6370,8 @@ function outdoorApplyDetail(){
     tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
     return tex;})();
   function grassInject(mat,withMap){
-    if(withMap){mat.map=__grassTex;mat.alphaTest=0.38;}
+    if(withMap){mat.map=__grassTex;mat.alphaTest=0.38;
+      mat.alphaToCoverage=GFX.aa>0;} /* v0.10.79 */
     mat.side=THREE.DoubleSide;mat.roughness=0.98;
     mat.envMapIntensity=0.18;
     mat.customProgramCacheKey=function(){
@@ -6673,7 +6851,11 @@ function outdoorApplyDetail(){
       if(!merged)return;
       var mat=b.mat.clone();
       mat.vertexColors=true;
+      if(mat.name==='s43_lamp_lens'){ /* v0.10.77 driven in applyDayNight */
+        mat.emissiveIntensity=0.06;
+        (window.__lampLensMats=window.__lampLensMats||[]).push(mat);}
       if(mat.name==='leaf'&&bucket!=='grass')leafInject(mat);
+      else if(mat.name==='palm80'&&bucket!=='grass')palm80Inject(mat);
       else if(bucket!=='grass'){
         if(mat.name==='rock53')rock53Inject(mat);
         else{var pc52=prop52Class(mat.name);
@@ -11701,7 +11883,8 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       od=document.getElementById('gfxOutdoor'),
       ic=document.getElementById('gfxIndoorCull'),
       fs=document.getElementById('gfxFootsteps'),
-      fv=document.getElementById('gfxFootVol');
+      fv=document.getElementById('gfxFootVol'),
+      aa=document.getElementById('gfxAA');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
   fi.checked=GFX.film;rs.value=GFX.res;
@@ -11710,12 +11893,14 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
   if(ic)ic.checked=GFX.indoorcull;
   if(fs)fs.checked=GFX.footsteps;
   if(fv)fv.value=GFX.footvol;
+  if(aa)aa.value=String(GFX.aa);
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
         film:GFX.film,res:GFX.res,weather:WX.mode,
         outdoor:GFX.outdoor,indoorcull:GFX.indoorcull,
-        footsteps:GFX.footsteps,footvol:GFX.footvol}));}catch(e){}}
+        footsteps:GFX.footsteps,footvol:GFX.footvol,
+        aa:GFX.aa}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
     renderer.shadowMap.enabled=GFX.shadow;
@@ -11743,6 +11928,10 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
   if(od)od.addEventListener('change',function(){
     GFX.outdoor=od.value;
     if(window.outdoorApplyDetail)outdoorApplyDetail();
+    save();});
+  if(aa)aa.addEventListener('change',function(){
+    var n=parseInt(aa.value,10);
+    if(window.__setAA)window.__setAA(n);else GFX.aa=n;
     save();});
   rs.addEventListener('change',function(){
     GFX.res=rs.value;
@@ -19737,13 +19926,34 @@ function updateRidePrompt(){
    Solo/fullscreen-disc play renders no 3D scene, so the
    composer never touches judgement paths. */
 var postPipe=null,bloomNode=null,filmUni=null;
+/* v0.10.79 MSAA: WebGPURenderer antialias only covers
+   direct canvas renders; the TSL post pipeline rendered
+   the scene pass without AA. WebGPU sampleCount is 1
+   or 4 only, so 2x maps to 4x here. Mirror stays off
+   in this copy; solo disc is 2D canvas. */
+function aaSamples(){return GFX.aa>0?4:0;}
+function applyAlphaCoverage(){
+  var on=aaSamples()>0;
+  scene.traverse(function(m){
+    if(!m.isMesh)return;
+    var mats=Array.isArray(m.material)?m.material:[m.material];
+    mats.forEach(function(mat){
+      if(mat&&mat.alphaTest>0)
+        mat.alphaToCoverage=on;});});}
+window.__setAA=function(n){
+  GFX.aa=(n===0||n===2||n===4)?n:0;
+  if(postPipe&&postPipe.dispose)postPipe.dispose();
+  postPipe=null;bloomNode=null;filmUni=null;
+  applyAlphaCoverage();
+  return aaSamples();};
 function ensureComposer(){
   if(postPipe)return postPipe;
   /* TSL post: scene pass -> bloom (additive) -> film.
      RenderPipeline applies tone mapping + sRGB output,
      replacing OutputPass. Toggles are uniforms, so the
      settings panel keeps working without rebuilds. */
-  var scenePass=pass(scene,camera);
+  var scenePass=pass(scene,camera,
+    {samples:aaSamples()}); /* v0.10.79 MSAA scene pass */
   var sceneColor=scenePass.getTextureNode();
   bloomNode=bloom(sceneColor,0.20,0.45,1.05); /* v0.10.38.1 gentler, matches WebGL */
   filmUni={time:uniform(0),vig:uniform(0.24),
@@ -19994,7 +20204,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.76',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.80',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -20240,7 +20450,7 @@ window.__store1={version:'v0.10.76',mirrorState:mirrorState,weather:WX,player:pl
     maiSettingsSave();if(maiMenuPhase)maiMenuRender();
     return {A:maiSettings.timingA,B:maiSettings.timingB};},
   get maiSoloStats(){return maiSoloStats();},
-  perfState:function(){var meshes=0;scene.traverse(function(m){if(m.isMesh)meshes++;});return {renderScale:renderScale,adaptive:ADAPTIVE,pixelRatio:renderer.getPixelRatio(),meshes:meshes,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};},camAllowed:function(tx,ty,tz,dx,dy,dz,md){return cameraAllowedDist(tx,ty,tz,dx,dy,dz,md);},
+  perfState:function(){var meshes=0;scene.traverse(function(m){if(m.isMesh)meshes++;});return {aa:GFX.aa,aaSamples:(typeof aaSamples==='function'?aaSamples():GFX.aa),renderScale:renderScale,adaptive:ADAPTIVE,pixelRatio:renderer.getPixelRatio(),meshes:meshes,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};},camAllowed:function(tx,ty,tz,dx,dy,dz,md){return cameraAllowedDist(tx,ty,tz,dx,dy,dz,md);},
   camEquiv:function(){function brute(tx,ty,tz,dx,dy,dz,maxDist){
     var best=maxDist,t,i,r;
     if(dy>1e-6){t=(WALL_H-0.08-ty)/dy;if(t>0&&t<best)best=t;}
