@@ -387,6 +387,7 @@
     <select id="gfxRes"><option value="auto">自動</option><option value="high">高</option><option value="eco">省電</option></select></div>
     <div class="gfxRow"><label for="gfxAA">抗鋸齒</label>
     <select id="gfxAA"><option value="0">關</option><option value="2">2x MSAA</option><option value="4">4x MSAA</option></select></div>
+    <div class="gfxRow"><label><input id="gfxMaiFpDisc" type="checkbox"> miamia 全程圓屏第一人稱（電腦版）</label></div>
     <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
     <div class="gfxRow"><label for="gfxIndoorCull">室內省電渲染</label>
@@ -617,6 +618,13 @@ var GFX={
     (IS_TOUCH?'low':'high'), /* v0.10.42 Blender kit detail */
   indoorcull:gfxOpt('indoorcull',true), /* v0.10.44.2 */
   footsteps:gfxOpt('footsteps',true), /* v0.10.48 */
+  /* v0.10.87 user: 「電腦版miamia全程圓屏第一人稱」--
+     desktop miamia stays in FP disc view for every phase
+     (select/diff/option/confirm/song/result/transition):
+     the DOM circular card is hidden and the cabinet disc
+     itself is the UI, like touch disc mode. ?maifpdisc=0
+     or the settings checkbox restores the DOM card. */
+  maifpdisc:gfxOpt('maifpdisc',true),
   /* v0.10.79 antialiasing: composer RT MSAA samples.
      ?aa=0/2/4 (off/low/high ok), saved in jingyintang-gfx;
      default desktop 4x, touch 2x (composer runs on touch
@@ -2923,6 +2931,7 @@ function applyDayNight(){
   streetLights.forEach(function(l){l.intensity=54*k.night;}); /* v0.10.77 downward spots: lot pool without facade wash */
   if(streetLampMat)streetLampMat.emissiveIntensity=0.1+1.9*k.night;
   (window.__lampLensMats||[]).forEach(function(m){m.emissiveIntensity=0.06+1.9*k.night;}); /* v0.10.77 lens off by day */
+  if(window.__vendGlowUni)window.__vendGlowUni.value=0.50+0.85*k.night; /* v0.10.90 vending glow */
   /* v0.10.38.1 lamp glow + pools fade in at night only */
   streetGlowMats.forEach(function(m){m.opacity=(m.userData.base||0.3)*k.night*(1+0.35*WX.wet);}); /* v0.10.77 wet air blooms the halo */
   if(streetPoolMat)streetPoolMat.opacity=0.13*k.night*(1+0.6*WX.wet); /* v0.10.77 wet asphalt carries the pool */
@@ -2939,6 +2948,8 @@ function applyDayNight(){
   MAT.glass.opacity=0.22+0.16*k.night;
   if(window.__glass61Uni)
     window.__glass61Uni.uNight.value=k.night; /* v0.10.61 */
+  if(typeof soffitUni!=='undefined'&&soffitUni)
+    soffitUni.uNight.value=k.night; /* v0.10.89 pools */
   MAT.glass.color.copy(_dnGlassA).lerp(_dnGlassB,k.night);
   var m=Math.floor(gameMinutes)%1440;
   if(m!==clockShownMin){clockShownMin=m;
@@ -4158,7 +4169,7 @@ function sign60Inject(mat){
       +'float sgFront=step(0.7,fn.z);'
       +'float sgSide=step(0.7,adir.x);'
       +'float sgU=sgFront>0.5?vSgW.x:vSgW.z;'
-      +'float sgPitch=sgFront>0.5?1.7645:1.82;'
+      +'float sgPitch=sgFront>0.5?1.7595:1.82;'
       +'float sgOrg=sgFront>0.5?-14.236:10.79;'
       +'float sgBand=max(sgFront,sgSide)'
       +' *smoothstep(4.18,4.30,vSgW.y)'
@@ -4306,6 +4317,279 @@ function sign60Kit(){
   var tris=merged.index?merged.index.count/3:
     merged.attributes.position.count/3;
   window.__sign60={tris:Math.round(tris),draws:1};
+  return mesh;}
+/* ============ v0.10.89 SIGN SOFFIT REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.88 noted next candidate): the sign-band
+   soffit was one flat navy slab (GLB SignSoffit, same
+   DeepNavyCorrugated as the old fascia) with 11 bare
+   emissive LED discs stuck under it -- no panel joints,
+   no downlight trim/baffle, no grime, and at night the
+   discs glowed while the forecourt and wall below them
+   stayed dark (no light pools at all). This round only
+   that system: hide the GLB slab (removed, not left
+   under the new one) and build a panelled soffit kit --
+   16 liner panels on the ACM module with recessed
+   joints, perimeter angle + drip bead, side-return
+   liners, an access hatch, vent slots, and per-fixture
+   gasket/trim-ring/baffle/screws around the existing
+   LED lenses. Shader: soot toward the front edge,
+   water-stain rings around fixtures, chalk mottle,
+   orange-peel micro bump, warm night glow falloff on
+   the underside (decay field quoted from
+   norio/tokyo-platform patina.ts MIT, same recipe
+   family as v0.10.49/60/84; derivative bump follows
+   three.js bumpmap perturbNormalArb MIT). LED lens
+   shader: per-fixture brightness/ageing (one dimmer,
+   yellower), centre hotspot, dust film. Fake light
+   pools: additive elliptical pools on the forecourt +
+   wall wash under each fixture, driven by night/wet
+   (no real light added). Cabinets/furniture untouched
+   (user exclusion); judgement/chart/multiplayer/
+   collision/layout untouched; interior ~4000K and
+   indoor lights untouched; awning and procedural
+   v0.10.42 not restored; no fur, no tail. WebGPU copy:
+   logic synced, onBeforeCompile is WebGL-only. */
+var soffitUni={uNight:{value:0}};
+function soffitInject(mat){
+  mat.customProgramCacheKey=function(){return 'soffit86';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uFacWet=fac49Uni.uWet;
+    sh.uniforms.uSoNight=soffitUni.uNight;
+    sh.vertexShader='varying vec3 vSoW;varying vec3 vSoN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vSoW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vSoN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uFacWet;uniform float uSoNight;\n'
+      +'varying vec3 vSoW;varying vec3 vSoN;\n'
+      +'float gSoRough=0.0;float gSoH=0.5;float gSoBump=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vSoN);vec3 adir=abs(fn);'
+      +'float under=smoothstep(0.6,0.9,-fn.y);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'vec2 q=adir.y>0.5?vSoW.xz:vec2(vSoW.x,-vSoW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143+0.37).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851+0.11).rgb;'
+      +'float shade=stain*0.58+detail.r*0.35+detail.b*0.076+0.052;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      /* chalk mottle on the navy liner */
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.13,0.20,0.38),(0.35+0.65*mottle)*0.16);'
+      +'diffuseColor.rgb*=1.0-mottle*0.10;'
+      /* exhaust soot builds toward the front edge and
+         along the drip bead; rear shadow gap stays dark */
+      +'float soot=smoothstep(14.05,14.93,vSoW.z)*under;'
+      +'diffuseColor.rgb*=1.0-soot*(0.10+0.22*mottle);'
+      +'float rear=smoothstep(14.15,13.98,vSoW.z)*under;'
+      +'diffuseColor.rgb*=1.0-rear*0.35;'
+      /* water-stain rings + dust halos around fixtures */
+      +'float soIdx=clamp(floor((vSoW.x+12.91)/2.55+0.5),0.0,10.0);'
+      +'float soFx=-12.91+soIdx*2.55;'
+      +'float soDf=length(vec2(vSoW.x-soFx,vSoW.z-14.556));'
+      +'float soRing=exp(-pow((soDf-0.36)/0.13,2.0))*under;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.16,0.13,0.10),soRing*(0.18+0.30*mottle));'
+      +'float soHalo=exp(-soDf*soDf/0.55)*under;'
+      +'diffuseColor.rgb*=1.0-soHalo*0.10;'
+      /* warm night glow pooling on the underside around
+         each lens (the pools below carry the ground) */
+      +'float soGlow=exp(-soDf*soDf/2.6)*under*uSoNight;'
+      +'diffuseColor.rgb+=vec3(1.0,0.68,0.38)*soGlow*0.23;'
+      /* rain: wet sheen only on the front drip edge */
+      +'float soDrip=smoothstep(14.86,14.94,vSoW.z)*vert;'
+      +'diffuseColor.rgb*=1.0-0.20*uFacWet*soDrip;'
+      +'gSoRough=(shade-0.55)*0.30+soot*0.10'
+      +'-uFacWet*0.34*soDrip;'
+      +'gSoH=0.5+(detail.b-0.5)*0.10-soRing*0.10;'
+      +'gSoBump=0.20*under;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gSoRough,'
+      +'0.24,1.0);')
+      .replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n'
+      +'{if(gSoBump>0.001){'
+      +'float soFade=exp(-length(vViewPosition)*0.045);'
+      +'vec3 soSx=dFdx(-vViewPosition);'
+      +'vec3 soSy=dFdy(-vViewPosition);'
+      +'float soHx=dFdx(gSoH)*gSoBump*soFade;'
+      +'float soHy=dFdy(gSoH)*gSoBump*soFade;'
+      +'vec3 soR1=cross(soSy,normal);'
+      +'vec3 soR2=cross(normal,soSx);'
+      +'float soDet=dot(soSx,soR1);'
+      +'vec3 soGrad=sign(soDet)*(soHx*soR1+soHy*soR2);'
+      +'normal=normalize(abs(soDet)*normal-soGrad);}}');};}
+function soffitLedInject(mat){
+  if(mat.userData.soffitLed)return;
+  mat.userData.soffitLed=1;
+  mat.customProgramCacheKey=function(){return 'soffitLed';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.vertexShader='varying vec3 vSlW;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vSlW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'varying vec3 vSlW;\n'
+      +'float gSlBright=1.0;vec3 gSlTint=vec3(1.0);\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{float slGate=step(4.0,vSlW.y)*step(vSlW.y,4.3)'
+      +'*step(14.2,vSlW.z);'
+      +'if(slGate>0.5){'
+      +'float slIdx=clamp(floor((vSlW.x+12.91)/2.55+0.5),0.0,10.0);'
+      +'float slFx=-12.91+slIdx*2.55;'
+      +'float slR=length(vec2(vSlW.x-slFx,vSlW.z-14.556))/0.09;'
+      +'float slHash=fract(sin(slIdx*17.13)*43758.5453);'
+      /* per-fixture output spread; fixture 7 is an old
+         lamp: dimmer and yellower than its neighbours */
+      +'gSlBright=0.84+0.16*slHash;'
+      +'if(slIdx>6.5&&slIdx<7.5){gSlBright*=0.58;'
+      +'gSlTint=vec3(1.0,0.82,0.52);}'
+      +'gSlBright*=1.12-0.42*min(slR*slR,1.4);'
+      +'float slDust=texture2D(uFacDecay,'
+      +'vSlW.xz*6.1+0.53).b;'
+      +'diffuseColor.rgb*=0.82+0.18*slDust;}}')
+      .replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n'
+      +'totalEmissiveRadiance*=gSlBright*gSlTint;');};}
+function soffitKit(){
+  var geos=[];
+  function paint(geo,r,g,b){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=g;col[i*3+2]=b;}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function box(w,h,d,x,y,z,c){
+    var geo=new THREE.BoxGeometry(w,h,d);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  function cyl(rt,rb,h,x,y,z,c,seg){
+    var geo=new THREE.CylinderGeometry(rt,rb,h,seg||24);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  /* GLB SignSoffit world bounds (scale 1.02/1.01, offset
+     -0.16/-0.14): x[-14.236,13.916] y[4.14,4.20]
+     z[13.975,14.934]; LED lenses r0.09 at y[4.11,4.15],
+     z=14.556, x=-12.91+i*2.55 (11 fixtures). */
+  var X0=-14.236,X1=13.916,W=X1-X0,CX=(X0+X1)/2;
+  var BACK=[0.018,0.028,0.058],RAIL=[0.05,0.07,0.12],
+      TRIM=[0.46,0.47,0.46],BAFFLE=[0.030,0.032,0.038],
+      GASKET=[0.012,0.012,0.014],SCREW=[0.45,0.46,0.47];
+  /* backing slab in the GLB slab's place (same bounds) */
+  box(W,0.06,0.96,CX,4.17,14.455,BACK);
+  /* 16 liner panels on the ACM module, recessed joints
+     showing the dark backing; per-panel tint, panel 5
+     a later replacement slightly off-shade */
+  var TINT=[[0.115,0.220,0.500],[0.126,0.238,0.530],
+    [0.108,0.211,0.484],[0.132,0.246,0.543],
+    [0.119,0.227,0.514],[0.124,0.233,0.522],
+    [0.111,0.215,0.492],[0.122,0.230,0.517]];
+  var pw=W/16;
+  for(var i=0;i<16;i++){
+    var px=X0+pw*(i+0.5);
+    var tint=i===5?[0.145,0.257,0.565]:TINT[i%8];
+    box(pw-0.024,0.018,0.88,px,4.131,14.455,tint);}
+  /* perimeter angle + drip bead on the front edge,
+     end caps, rear shadow-gap strip at the wall */
+  box(W,0.055,0.03,CX,4.148,14.92,RAIL);
+  box(W,0.016,0.016,CX,4.112,14.912,RAIL);
+  box(0.03,0.07,0.96,X0+0.015,4.165,14.455,RAIL);
+  box(0.03,0.07,0.96,X1-0.015,4.165,14.455,RAIL);
+  box(W,0.05,0.025,CX,4.155,14.005,BACK);
+  /* side-return liners under the GLB return boxes
+     (underside y=4.20, z[10.77,14.41]) with joints */
+  [[-14.115],[13.795]].forEach(function(s){
+    for(var j=0;j<2;j++)
+      box(0.60,0.016,1.78,s[0],4.192,11.68+j*1.82,
+        TINT[(j+3)%8]);
+    box(0.03,0.05,3.64,s[0]+(s[0]<0?-0.315:0.315),
+      4.20,12.59,RAIL);});
+  /* access hatch in panel 10: frame, screws, label */
+  var hx=X0+pw*10.5;
+  box(0.62,0.008,0.52,hx,4.119,14.455,[0.095,0.188,0.430]);
+  box(0.66,0.006,0.03,hx,4.118,14.455-0.275,RAIL);
+  box(0.66,0.006,0.03,hx,4.118,14.455+0.275,RAIL);
+  box(0.03,0.006,0.58,hx-0.325,4.118,14.455,RAIL);
+  box(0.03,0.006,0.58,hx+0.325,4.118,14.455,RAIL);
+  [[-0.28,-0.22],[0.28,-0.22],[-0.28,0.22],[0.28,0.22]]
+  .forEach(function(p){
+    cyl(0.009,0.009,0.006,hx+p[0],4.113,14.455+p[1],SCREW,10);});
+  box(0.16,0.004,0.05,hx,4.114,14.30,[0.55,0.53,0.42]);
+  /* vent slot groups near both ends */
+  [-12.6,12.2].forEach(function(vx){
+    for(var v=0;v<6;v++)
+      box(0.42,0.006,0.028,vx,4.119,14.24+v*0.085,GASKET);});
+  /* downlight housings around the existing lenses:
+     gasket, white trim ring, dark baffle frustum,
+     two trim screws each */
+  for(var f=0;f<11;f++){
+    var fx=-12.91+f*2.55;
+    cyl(0.148,0.148,0.008,fx,4.120,14.556,GASKET);
+    cyl(0.136,0.142,0.018,fx,4.113,14.556,TRIM);
+    cyl(0.088,0.118,0.045,fx,4.128,14.556,BAFFLE);
+    cyl(0.008,0.008,0.005,fx-0.122,4.102,14.556,SCREW,8);
+    cyl(0.008,0.008,0.005,fx+0.122,4.102,14.556,SCREW,8);}
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.62,metalness:0.04,envMapIntensity:0.36});
+  soffitInject(mat);matte76(mat,0.30);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var tris=merged.index?merged.index.count/3:
+    merged.attributes.position.count/3;
+  window.__soffitKit={tris:Math.round(tris),draws:2};
+  return mesh;}
+function soffitPools(){
+  /* fake downlight pools: forecourt ellipse + wall wash
+     per fixture, additive, night/wet driven, no light */
+  var geos=[];
+  for(var f=0;f<11;f++){
+    var fx=-12.91+f*2.55;
+    var g1=new THREE.PlaneGeometry(3.7,3.0);
+    g1.rotateX(-Math.PI/2);g1.translate(fx,0.035,15.85);
+    geos.push(g1);
+    var g2=new THREE.PlaneGeometry(3.7,1.8);
+    g2.translate(fx,3.24,14.105);
+    geos.push(g2);}
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    blending:THREE.AdditiveBlending,
+    uniforms:{uNight:soffitUni.uNight,uWet:fac49Uni.uWet},
+    vertexShader:'varying vec3 vPw;varying vec3 vPn;'
+      +'void main(){vPw=(modelMatrix*vec4(position,1.0)).xyz;'
+      +'vPn=normalize(mat3(modelMatrix)*normal);'
+      +'gl_Position=projectionMatrix*modelViewMatrix'
+      +'*vec4(position,1.0);}',
+    fragmentShader:'uniform float uNight;uniform float uWet;'
+      +'varying vec3 vPw;varying vec3 vPn;'
+      +'void main(){'
+      +'float idx=clamp(floor((vPw.x+12.91)/2.55+0.5),0.0,10.0);'
+      +'float fx=-12.91+idx*2.55;'
+      +'float hash=fract(sin(idx*17.13)*43758.5453);'
+      +'float bright=(0.84+0.16*hash)'
+      +'*(idx>6.5&&idx<7.5?0.58:1.0);'
+      +'float a=0.0;'
+      +'if(vPn.y>0.5){vec2 d=vec2((vPw.x-fx)/1.45,'
+      +'(vPw.z-15.85)/1.38);'
+      +'a=exp(-dot(d,d)*1.9)*(0.14+0.10*uWet);}'
+      +'else{float dx=(vPw.x-fx)/1.55;'
+      +'float vy=smoothstep(2.34,4.14,vPw.y);'
+      +'a=exp(-dx*dx*1.4)*vy*vy*0.13;}'
+      +'a*=uNight*bright;'
+      +'gl_FragColor=vec4(vec3(1.0,0.70,0.40)*a,a);}'});
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.renderOrder=6;mesh.matrixAutoUpdate=false;
+  mesh.frustumCulled=false;
   return mesh;}
 /* ============ v0.10.75 CHANNEL-LETTER SIGN REALISM ======
    User loop: 「一直重複循環改進靜音堂直到他變得真實」
@@ -5807,6 +6091,9 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
       /* v0.10.60 corrugated sign sheet replaced by ACM
          panel fascia (sign60Kit), old sheet hidden */
       if(m.name==='SignCorrugatedFront')m.visible=false;
+      /* v0.10.89 flat GLB soffit slab replaced by the
+         panelled soffit kit (soffitKit), old slab hidden */
+      if(m.name==='SignSoffit')m.visible=false;
       var mats=Array.isArray(m.material)?m.material:[m.material];
       mats.forEach(function(mat){
         if(!mat)return;
@@ -5836,6 +6123,8 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
         else if(/LetterSideDark/.test(mat.name||'')){
           mat.roughness=0.52;mat.envMapIntensity=0.5;
           sign75Inject(mat,1);}
+        else if(/WarmLED/.test(mat.name||''))
+          soffitLedInject(mat); /* v0.10.89 lens ageing */
         else if(/IconDark/.test(mat.name||'')){
           mat.roughness=0.55;mat.envMapIntensity=0.45;
           sign75Inject(mat,2);}
@@ -5855,6 +6144,8 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
     scene.add(fac49Trim()); /* v0.10.49 coping/plinth/spouts */
     scene.add(roof59Kit()); /* v0.10.59 roof equipment */
     scene.add(sign60Kit()); /* v0.10.60 sign fascia */
+    scene.add(soffitKit()); /* v0.10.89 sign soffit */
+    scene.add(soffitPools()); /* v0.10.89 downlight pools */
     scene.add(glass61Kit()); /* v0.10.61 bands/gaskets */
     scene.add(wall62Kit()); /* v0.10.62 lower wall kit */
     scene.add(in64Kit()); /* v0.10.64 interior shell kit */
@@ -7357,6 +7648,331 @@ function outdoorApplyDetail(){
         '#include <roughnessmap_fragment>\n'
         +'roughnessFactor=clamp(roughnessFactor+gRockRough,'
         +'0.32,1.0);');};}
+/* ============ v0.10.90 VENDING MACHINE REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」;
+   2026-12-27 addendum: 「變真實的同時也別忘記要做優化」.
+   Audit (soffit round noted next candidate): the vending
+   machine was the last outdoor model still rendering its
+   raw GLB materials -- 29 primitives = 29 draw calls for
+   one machine, body paint roughness 0.32 / env 1.0 (the
+   plastic look v0.10.76 removed everywhere else), glass
+   roughness 0.03 mirror-flat, sign/lamp/button/display
+   emissive constant day and night, and several materials
+   (steel/interior/cream/white/can_label) exported with
+   one identical dark-teal baseColorFactor so the display
+   interior and labels read as dark teal slabs. This round
+   only that system: merge the 29 primitives into 3 draws
+   (opaque / emissive / transparent, class encoded per
+   vertex), restore plausible albedo for the mis-exported
+   materials, and give each class a prop-scale shader --
+   paint chalking + orange-peel bump + scratches + base
+   splash grime, brushed steel + rust weep, dusty dark
+   plastic, yellowed interior with warm lamp spill on the
+   cans, can label bands, glass fresnel + smudge + rain
+   droplets, emissive driven by night (soft by day, glow
+   at night, display scanlines). Decay field quoted from
+   norio/tokyo-platform patina.ts MIT, same recipe family
+   as v0.10.44/52/76; derivative bump follows three.js
+   bumpmap perturbNormalArb MIT. Geometry/placement/
+   collision untouched; cabinets/furniture untouched
+   (user exclusion); judgement/chart/multiplayer/layout
+   untouched; interior ~4000K and indoor lights
+   untouched; awning and procedural v0.10.42 not
+   restored; no fur, no tail. WebGPU copy: logic synced,
+   onBeforeCompile is WebGL-only. */
+var vend89Uni={uGlow:{value:1.0}};
+window.__vendGlowUni=vend89Uni.uGlow;
+function vend89Class(name){
+  if(/^(sign_glow|lamp_glow|btn_|display)/.test(name))return 10;
+  if(name==='glass')return 20;
+  if(name==='flap')return 21;
+  if(/^body_red/.test(name))return 0;
+  if(name==='steel'||name==='bottle_cap')return 1;
+  if(name==='dark_grey'||name==='black')return 2;
+  if(name==='interior'||name==='cream'||name==='white')return 3;
+  if(name==='can_label')return 5;
+  if(/^can_/.test(name))return 4;
+  return 2;}
+function vend89Color(mat,cls){
+  /* mis-exported identical teal baseColor: restore */
+  var fix={steel:[0.32,0.34,0.36],interior:[0.50,0.48,0.43],
+    cream:[0.58,0.51,0.38],white:[0.68,0.68,0.66],
+    can_label:[0.60,0.58,0.53],bottle_cap:[0.45,0.46,0.47]};
+  if(fix[mat.name])return fix[mat.name];
+  if(cls===10){var e=mat.emissive||{r:1,g:1,b:1};
+    var s=mat.emissiveIntensity||1;
+    return [e.r*s,e.g*s,e.b*s];}
+  var c=mat.color||{r:0.5,g:0.5,b:0.5};
+  return [c.r,c.g,c.b];}
+function vend89Inject(mat,mode){
+  mat.customProgramCacheKey=function(){return 'vend89-'+mode;};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uVendDecay={value:__decayTex};
+    sh.uniforms.uVendWet=fac49Uni.uWet;
+    sh.uniforms.uVendSnow=fac49Uni.uSnow;
+    sh.uniforms.uVendGlow=vend89Uni.uGlow;
+    sh.vertexShader=('attribute float aVend;\n'
+      +'varying vec3 vVW;varying vec3 vVN;varying vec3 vVL;'
+      +'varying float vVC;\n')
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vVL=transformed;vVC=aVend;\n'
+      +'vVW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vVN=normalize(mat3(modelMatrix)*normal);');
+    var head='uniform sampler2D uVendDecay;\n'
+      +'uniform float uVendWet;uniform float uVendSnow;'
+      +'uniform float uVendGlow;\n'
+      +'varying vec3 vVW;varying vec3 vVN;varying vec3 vVL;'
+      +'varying float vVC;\n'
+      +'float gVendRough=0.0;float gVendMetal=-1.0;'
+      +'float gVendH=0.5;float gVendBump=0.0;\n';
+    var body='{vec3 fn=normalize(vVN);vec3 adir=abs(fn);'
+      +'vec2 q=adir.y>0.68?vVW.xz:'
+      +'(adir.x>adir.z?vec2(vVW.z,-vVW.y):vec2(vVW.x,-vVW.y));'
+      +'float stain=texture2D(uVendDecay,q*0.9).r;'
+      +'vec3 detail=texture2D(uVendDecay,q*4.7).rgb;'
+      +'float runs=texture2D(uVendDecay,'
+      +'vec2(q.x*9.0,-vVW.y*0.8)).r;'
+      +'float seam=texture2D(uVendDecay,q*2.3).g;'
+      +'float shade=stain*0.58+detail.r*0.35+runs*0.26'
+      +'+detail.b*0.076+0.052;'
+      +'float mottle=smoothstep(0.5,1.05,shade);'
+      +'float cls=vVC;'
+      /* shared: desaturate a little, mottle, wet, snow top */
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(dot(diffuseColor.rgb,vec3(0.333))),0.16);'
+      +'diffuseColor.rgb*=1.0-mottle*0.14;'
+      +'diffuseColor.rgb*=1.0-0.20*uVendWet;'
+      +'float snowTop=smoothstep(0.55,0.85,fn.y)*uVendSnow;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.85,0.89,0.97),snowTop*0.85);'
+      /* class 0: red paint -- chalk fade up high, orange
+         peel, scratches to primer, splash grime at base */
+      +'if(cls<0.5){'
+      +'float chalk=smoothstep(0.9,1.85,vVW.y)'
+      +'*(0.35+0.65*mottle);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.42,0.20,0.16),chalk*0.30);'
+      +'float scratch=smoothstep(0.75,0.95,seam)'
+      +'*(0.4+0.6*detail.g);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.38,0.36,0.34),scratch*0.35);'
+      +'float splash=smoothstep(0.42,0.02,vVW.y);'
+      +'diffuseColor.rgb*=1.0-splash*'
+      +'(0.18+0.30*smoothstep(0.4,0.8,shade));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.16,0.13,0.10),splash*mottle*0.35);'
+      +'float streak=smoothstep(0.6,0.88,runs)'
+      +'*(1.0-adir.y);'
+      +'diffuseColor.rgb*=1.0-streak*0.12;'
+      +'gVendH=0.5+(detail.b-0.5)*0.10-scratch*0.15;'
+      +'gVendBump=0.30;'
+      +'gVendRough=0.10+chalk*0.22+(shade-0.55)*0.25'
+      +'-uVendWet*0.28;}'
+      /* class 1: brushed steel / caps -- vertical brush
+         roughness, rust weep low, fingerprint smudge */
+      +'else if(cls<1.5){'
+      +'float brush=texture2D(uVendDecay,'
+      +'vec2(vVW.x*38.0,vVW.y*1.5)).b;'
+      +'diffuseColor.rgb*=0.92+0.16*brush;'
+      +'float rust=smoothstep(0.55,0.05,vVW.y)'
+      +' *smoothstep(0.55,0.9,shade+runs*0.3);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.15,0.07),rust*0.45);'
+      +'gVendMetal=0.72-rust*0.5;'
+      +'gVendRough=(brush-0.5)*0.30+rust*0.35'
+      +'-uVendWet*0.15;}'
+      /* class 2: dark plastic -- dust film, scuff lighten */
+      +'else if(cls<2.5){'
+      +'float dust=smoothstep(0.2,0.9,fn.y)*mottle;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.29,0.27),dust*0.30);'
+      +'float scuff=smoothstep(0.8,0.98,seam)*detail.g;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.35,0.35,0.36),scuff*0.30);'
+      +'gVendRough=0.16+(shade-0.55)*0.22'
+      +'-uVendWet*0.20;}'
+      /* class 3: interior/cream/white -- yellowing, corner
+         grime, warm lamp spill from the top light */
+      +'else if(cls<3.5){'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.55,0.47,0.32),mottle*0.22);'
+      +'float corner=smoothstep(0.75,0.1,vVW.y);'
+      +'diffuseColor.rgb*=1.0-corner*mottle*0.22;'
+      +'float spill=exp(-max(1.62-vVW.y,0.0)*1.5);'
+      +'diffuseColor.rgb+=vec3(1.0,0.84,0.60)'
+      +'*0.24*uVendGlow*spill;'
+      +'gVendRough=0.08+(shade-0.55)*0.18;}'
+      /* class 4: cans -- printed band stripes by height,
+         metallic sheen, lamp spill, cold condensation */
+      +'else if(cls<4.5){'
+      +'float band=smoothstep(0.42,0.48,'
+      +'fract(vVL.y*6.4+0.12))'
+      +'*smoothstep(0.86,0.80,fract(vVL.y*6.4+0.12));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.72,0.72,0.70),band*0.55);'
+      +'float spill2=exp(-max(1.62-vVW.y,0.0)*1.5);'
+      +'diffuseColor.rgb+=vec3(1.0,0.84,0.60)'
+      +'*0.17*uVendGlow*spill2;'
+      +'gVendMetal=0.55;'
+      +'gVendRough=-0.14+(detail.b-0.5)*0.18;}'
+      /* class 5: paper labels / price strips */
+      +'else{'
+      +'float stripe=step(0.5,fract(vVL.y*22.0));'
+      +'diffuseColor.rgb*=0.94+0.06*stripe;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.52,0.45,0.32),mottle*0.30);'
+      +'float spill3=exp(-max(1.62-vVW.y,0.0)*1.5);'
+      +'diffuseColor.rgb+=vec3(1.0,0.84,0.60)'
+      +'*0.19*uVendGlow*spill3;'
+      +'gVendRough=0.14+(shade-0.55)*0.15;}'
+      +'}';
+    if(mode===0){
+      sh.fragmentShader=head+sh.fragmentShader
+      .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'+body)
+      .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor'
+        +'+gVendRough,0.16,1.0);')
+      .replace('#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n'
+        +'if(gVendMetal>=0.0)metalnessFactor=gVendMetal;')
+      .replace('#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n'
+        +'{if(gVendBump>0.001){'
+        +'float vFade=exp(-length(vViewPosition)*0.05);'
+        +'vec3 vSx=dFdx(-vViewPosition);'
+        +'vec3 vSy=dFdy(-vViewPosition);'
+        +'float vHx=dFdx(gVendH)*gVendBump*vFade;'
+        +'float vHy=dFdy(gVendH)*gVendBump*vFade;'
+        +'vec3 vR1=cross(vSy,normal);'
+        +'vec3 vR2=cross(normal,vSx);'
+        +'float vDet=dot(vSx,vR1);'
+        +'vec3 vGrad=sign(vDet)*(vHx*vR1+vHy*vR2);'
+        +'normal=normalize(abs(vDet)*normal-vGrad);}}');
+    }else if(mode===1){
+      /* emissive bucket (basic material): night-driven
+         glow, per-fixture hotspot, display scanlines,
+         dust film so it is not a flat white fill */
+      sh.fragmentShader=head+sh.fragmentShader
+      .replace('#include <color_fragment>',
+        '#include <color_fragment>\n'
+        +'{float stain2=texture2D(uVendDecay,'
+        +'vVW.xy*3.1).r;'
+        +'float hot=0.82+0.36*exp(-pow((vVL.y-1.72)*2.6,2.0));'
+        +'float scan=vVC>12.5?0.80+0.20*sin(vVW.y*420.0):1.0;'
+        +'float dim=vVC>12.5?0.55:1.0;'
+        /* printed acrylic sign: red foot stripe + dark
+           brand dashes break the flat white bar */
+        +'if(vVC<10.5){'
+        +'float foot=smoothstep(1.685,1.675,vVL.y);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.55,0.04,0.03),foot*0.85);'
+        +'float dash=step(0.32,fract((vVL.x+0.50)*7.0))'
+        +' *smoothstep(1.705,1.715,vVL.y)'
+        +' *smoothstep(1.775,1.765,vVL.y);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.05,0.08,0.22),dash*0.80);}'
+        +'diffuseColor.rgb*=uVendGlow*hot*scan*dim'
+        +'*(0.88+0.24*stain2);}');
+    }else{
+      /* transparent bucket: glass fresnel + smudge +
+         rain droplets; flap smoky acrylic */
+      sh.fragmentShader=head+sh.fragmentShader
+      .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec3 fn2=normalize(vVN);'
+        +'vec3 vdir=normalize(cameraPosition-vVW);'
+        +'float fres=pow(1.0-abs(dot(fn2,vdir)),3.0);'
+        +'float smudge=texture2D(uVendDecay,'
+        +'vec2(vVW.x*2.2,-vVW.y*0.7)).r;'
+        +'float drops=smoothstep(0.62,0.92,'
+        +'texture2D(uVendDecay,vVW.xy*14.0).b)*uVendWet;'
+        +'if(vVC<20.5){'
+        +'diffuseColor.a=clamp(0.07+fres*0.55'
+        +'+smudge*0.05+drops*0.30,0.0,0.92);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.55,0.62,0.68),fres*0.6);'
+        +'gVendRough=0.10+smudge*0.25+drops*0.3;}'
+        +'else{'
+        +'diffuseColor.a=clamp(0.42+fres*0.30'
+        +'+smudge*0.08,0.0,0.95);'
+        +'gVendRough=0.22+smudge*0.2;}}')
+      .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor'
+        +'+gVendRough,0.05,1.0);');
+    }};}
+function vend89Build(root){
+  var buckets={0:[],1:[],2:[]},before=0,tris=0;
+  root.updateMatrixWorld(true);
+  root.traverse(function(o){
+    if(!o.isMesh)return;
+    var mats=Array.isArray(o.material)?o.material:[o.material];
+    var groups=(o.geometry.groups&&o.geometry.groups.length)
+      ?o.geometry.groups
+      :[{start:0,count:o.geometry.index
+        ?o.geometry.index.count
+        :o.geometry.attributes.position.count,materialIndex:0}];
+    groups.forEach(function(g){
+      var mat=mats[g.materialIndex||0];
+      if(!mat)return;
+      before++;
+      var cls=vend89Class(mat.name||'');
+      var geo=o.geometry.clone();
+      if(geo.index){
+        var idx=geo.index.array.slice(g.start,g.start+g.count);
+        geo.setIndex(new THREE.BufferAttribute(idx,1));}
+      geo.clearGroups();
+      if(geo.attributes.uv)geo.deleteAttribute('uv');
+      geo.applyMatrix4(o.matrixWorld);
+      var n=geo.attributes.position.count;
+      var col=vend89Color(mat,cls);
+      var carr=new Float32Array(n*3);
+      var aarr=new Float32Array(n);
+      var sub=cls>=20?cls:(cls===10
+        ?(/display/.test(mat.name)?13
+          :/btn/.test(mat.name)?12
+          :/lamp/.test(mat.name)?11:10)
+        :cls);
+      for(var i=0;i<n;i++){
+        carr[i*3]=col[0];carr[i*3+1]=col[1];carr[i*3+2]=col[2];
+        aarr[i]=sub;}
+      geo.setAttribute('color',
+        new THREE.BufferAttribute(carr,3));
+      geo.setAttribute('aVend',
+        new THREE.BufferAttribute(aarr,1));
+      tris+=(geo.index?geo.index.count:n)/3;
+      buckets[cls===10?1:(cls>=20?2:0)].push(geo);});});
+  var grp=new THREE.Group();
+  grp.position.set(3.4,0,14.45);
+  var defs=[
+    {mat:new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.52,metalness:0.08,envMapIntensity:0.38,
+      side:THREE.DoubleSide}),cast:true},
+    {mat:new THREE.MeshBasicMaterial({vertexColors:true,
+      side:THREE.DoubleSide}),cast:false},
+    {mat:new THREE.MeshStandardMaterial({vertexColors:true,
+      transparent:true,depthWrite:false,roughness:0.18,
+      metalness:0.0,envMapIntensity:0.9,
+      side:THREE.DoubleSide}),cast:false}];
+  var draws=0;
+  defs.forEach(function(d,bi){
+    if(!buckets[bi].length)return;
+    vend89Inject(d.mat,bi);
+    var merged=THREE.BufferGeometryUtils
+      .mergeGeometries(buckets[bi],false);
+    if(!merged)return;
+    merged.computeBoundingSphere();
+    var mesh=new THREE.Mesh(merged,d.mat);
+    mesh.castShadow=d.cast;mesh.receiveShadow=true;
+    if(bi===2)mesh.renderOrder=4;
+    grp.add(mesh);draws++;});
+  window.__vend89={before:before,draws:draws,
+    tris:Math.round(tris)};
+  return grp;}
   function flush(bucket,parent,cast){
     Object.keys(buckets[bucket]).forEach(function(key){
       var b=buckets[bucket][key];
@@ -7647,13 +8263,8 @@ function outdoorApplyDetail(){
     flush('grass',outdoorHiGroup,true); /* v0.10.54 cast */
     flush('grasscore',scene,true);
     outdoorApplyDetail();
-    /* vending machine keeps its own textured materials */
-    if(kits.vending){
-      var v=kits.vending;
-      v.position.set(3.4,0,14.45);v.rotation.y=0;
-      v.traverse(function(o){
-        if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-      scene.add(v);}
+    /* v0.10.90 vending machine: merged + class shaders */
+    if(kits.vending)scene.add(vend89Build(kits.vending));
     renderer.shadowMap.needsUpdate=true;
     window.__outdoorReady=true;
   }
@@ -10128,10 +10739,15 @@ function npcMaiUpdate(n,dt){
         __pool.indexOf(n.requestSongIdx)>=0)?
         n.requestSongIdx:__pool[Math.floor(
           Math.random()*__pool.length)];
-      if(n.songsDone>0)n.requestSongIdx=null;
+      if(n.songsDone>0){n.requestSongIdx=null;
+        n.requestDiffIdx=null;}
       var __dpool=npcMaiDiffPool(MAI_SONGS[songIdx]);
-      var diffIdx=__dpool.length?__dpool[Math.floor(
-        Math.random()*__dpool.length)]:0;
+      /* v0.10.88: requested difficulty (purple/white only,
+         validated against the pool) wins for song 1 */
+      var diffIdx=(n.requestDiffIdx!=null&&
+        __dpool.indexOf(n.requestDiffIdx)>=0)?
+        n.requestDiffIdx:(__dpool.length?__dpool[Math.floor(
+        Math.random()*__dpool.length)]:0);
       var rp0=maiRemoteEnsure(o,side);
       if(!rp0){npcEndAct(n);return;}
       rp0.npc=true;rp0.songIdx=songIdx;rp0.diffIdx=diffIdx;
@@ -11683,7 +12299,11 @@ var camYaw=0,camPitch=0.34,camDist=6.0,camDistTarget=6.0,camDistAllowed=6.0; /* 
 var walkFirstPerson=false,maiThirdPerson=false;
 function toggleView(){
   if(typeof maiFP!=='undefined'&&maiFP.active){
-    maiThirdPerson=!maiThirdPerson;
+    /* v0.10.87: desktop full-disc FP -- V cannot leave FP
+       mid-session; turn the setting off to get TP back */
+    if(typeof maiDeskDisc==='function'&&maiDeskDisc())
+      maiThirdPerson=false;
+    else maiThirdPerson=!maiThirdPerson;
     if(maiTouchFull()&&typeof maiPhaseViewUpdate==='function')
       maiPhaseViewUpdate('toggle-view');
     if(localAvatar.model)localAvatar.model.visible=maiThirdPerson;
@@ -12277,8 +12897,14 @@ canvas.addEventListener('pointermove',function(e){
     if(e.pointerType==='mouse'&&!maiPointers[e.pointerId]&&
        typeof maiBtnCapPick==='function'){
       var _hv=maiBtnCapPick(e.clientX,e.clientY);
-      if(_hv!==maiBtnHover){maiBtnHover=_hv;
-        canvas.style.cursor=_hv!=null?'pointer':'';
+      var _disc=false;
+      if(_hv==null&&typeof maiDiscUiMode==='function'&&
+         maiDiscUiMode()){
+        var _uv=maiClientToNorm(e.clientX,e.clientY);
+        _disc=!!(_uv&&Math.hypot(_uv.u,_uv.v)<=1.06);}
+      if(_hv!==maiBtnHover||_disc!==canvas._maiDiscHover){
+        maiBtnHover=_hv;canvas._maiDiscHover=_disc;
+        canvas.style.cursor=(_hv!=null||_disc)?'pointer':'';
         maiBtnCapsTick();}}
     if(maiPointers[e.pointerId]){
       var uv2=maiClientToNorm(e.clientX,e.clientY);
@@ -12543,6 +13169,7 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       ic=document.getElementById('gfxIndoorCull'),
       fs=document.getElementById('gfxFootsteps'),
       fv=document.getElementById('gfxFootVol'),
+      mf=document.getElementById('gfxMaiFpDisc'),
       aa=document.getElementById('gfxAA');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
@@ -12553,12 +13180,14 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
   if(fs)fs.checked=GFX.footsteps;
   if(fv)fv.value=GFX.footvol;
   if(aa)aa.value=String(GFX.aa);
+  if(mf)mf.checked=GFX.maifpdisc;
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
         film:GFX.film,res:GFX.res,weather:WX.mode,
         outdoor:GFX.outdoor,indoorcull:GFX.indoorcull,
         footsteps:GFX.footsteps,footvol:GFX.footvol,
+        maifpdisc:GFX.maifpdisc,
         aa:GFX.aa}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
@@ -12582,6 +13211,13 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     save();});
   if(fs)fs.addEventListener('change',function(){
     GFX.footsteps=fs.checked;save();});
+  if(mf)mf.addEventListener('change',function(){
+    GFX.maifpdisc=mf.checked;
+    if(GFX.maifpdisc&&typeof maiThirdPerson!=='undefined')
+      maiThirdPerson=false;
+    if(typeof maiPhaseViewUpdate==='function')
+      maiPhaseViewUpdate('gfx-maifpdisc');
+    save();});
   if(fv)fv.addEventListener('input',function(){
     GFX.footvol=parseFloat(fv.value);save();});
   if(od)od.addEventListener('change',function(){
@@ -14362,10 +14998,14 @@ function maiTransition(midFn,label,immediate){
   if(tr.active){if(midFn)midFn();return;}
   tr.active=true;tr.midDone=false;tr.midFn=midFn||null;
   tr.label=label||null;tr.t0=performance.now();
-  cv.style.display=(typeof maiTouchFull==='function'&&
+  cv.style.display=((typeof maiTouchFull==='function'&&
     maiTouchFull()&&typeof maiFP!=='undefined'&&maiFP.active&&
     !(typeof maiSongFullActive==='function'&&maiSongFullActive())&&
-    label!=='select-play')?'none':'block';
+    label!=='select-play')||
+    (typeof maiDeskDisc==='function'&&maiDeskDisc()&&
+    typeof maiFP!=='undefined'&&maiFP.active))?'none':'block';
+  /* v0.10.87 desktop disc FP: transition composite is on
+     the cabinet disc (maiDiscTransComposite), overlay off */
   var v=tr.video;
   try{v.currentTime=0;}catch(e){}
   var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
@@ -14404,7 +15044,8 @@ function maiTransition(midFn,label,immediate){
          transition video scaled to cover the whole screen,
          not the simplified diagonal-stripe redraw. */
       if(v.readyState>=2)g.drawImage(v,(w-sq)/2,(h-sq)/2,sq,sq);
-    }else if(typeof maiTouchFull==='function'&&maiTouchFull()&&
+    }else if(((typeof maiTouchFull==='function'&&maiTouchFull())||
+       (typeof maiDeskDisc==='function'&&maiDeskDisc()))&&
        typeof maiFP!=='undefined'&&maiFP.active){
       /* v0.10.35 touch non-song phases: FP disc view, the
          transition plays on the cabinet disc composite;
@@ -18578,10 +19219,23 @@ function maiSongFullActive(){
   return !!(maiTouchFull()&&maiFP.active&&!maiThirdPerson&&
     typeof maiSong!=='undefined'&&maiSong&&
     (maiSong.state==='count'||maiSong.state==='playing'));}
+/* v0.10.87 user: 「電腦版miamia全程圓屏第一人稱」-- desktop
+   (non-touch) uses the same disc-as-UI mode touch already
+   had for non-song phases, extended across the whole
+   session: DOM menu/result cards hidden (maiDiscUiMode
+   CSS), disc zones clickable with the mouse, physical
+   8-button caps + keyboard unchanged, song/result/
+   transition already render on the disc canvas. Touch
+   behaviour is untouched (song still goes fullscreen). */
+function maiDeskDisc(){
+  return !!(!isTouch&&!maiTouchForce&&
+    typeof GFX!=='undefined'&&GFX.maifpdisc);}
 function maiDiscUiMode(){
-  return !!(maiTouchFull()&&maiFP.active&&!maiSongFullActive());}
+  return !!((maiTouchFull()||maiDeskDisc())&&maiFP.active&&
+    !maiSongFullActive());}
 function maiPhaseViewUpdate(reason){
-  if(!maiTouchFull())return;
+  if(!maiTouchFull()&&!maiDeskDisc()){
+    document.body.classList.remove('maiDiscUiMode');return;}
   var full=maiSongFullActive();
   document.body.classList.toggle('maiTouchFull',full);
   document.body.classList.toggle('maiDiscUiMode',
@@ -18596,7 +19250,7 @@ function maiPhaseViewUpdate(reason){
       maiCalibrateSoon('song-full:'+(reason||''));
   }else{
     if(typeof maiSoloApply==='function')maiSoloApply();
-    if(typeof maiCalibrate==='function')
+    if(maiTouchFull()&&typeof maiCalibrate==='function')
       maiCalibrate('phase-fp:'+(reason||''));
   }
   if(typeof maiIosHintUpdate==='function')maiIosHintUpdate();
@@ -19001,7 +19655,10 @@ var MAI_DIFF_NAMES=['BASIC','ADVANCED','EXPERT','MASTER','Re:MASTER'];
 var MAI_DIFF_COLORS=['#37c978','#ffb02e','#ff5b6a','#a05cff','#c9a7ff'];
 function maiDiffPos(song,di){
   if(!song.diffs)return -1;
-  return di+(4-song.diffs.length); /* 4 diffs: BASIC..MASTER; 1: MASTER */
+  /* 1 diff: MASTER; 4: BASIC..MASTER; 5: BASIC..Re:MASTER
+     (v0.10.88: clamp so a 5-diff song's white chart is
+     position 4, not shifted down to MASTER) */
+  return di+Math.max(0,4-song.diffs.length);
 }
 function maiDiffName(song,di){
   var p=maiDiffPos(song,di);return p<0?'TEST':MAI_DIFF_NAMES[p];}
@@ -19617,7 +20274,14 @@ function updateMaimaiFP(dt,now){
   /* head-height camera behind the side stand, that side's disc
      framed (the other disc sits at the frame edge) */
   var fpPos=new THREE.Vector3(X(player.px),1.75+player.y,Z(player.py)) /* mai FP eye: 2.5m cat, disc-framed */
-    .addScaledVector(g.front,0.02); /* v0.10.46.2 user: 「第一人稱的視角有點遠」-- eye at the stand (was 0.60m behind it): disc ~27%->~43% of frame height, button ring ~65%, nothing cropped; stand/gap and judgement unchanged */
+    .addScaledVector(g.front,
+      (typeof maiDeskDisc==='function'&&maiDeskDisc())?-0.22:0.02);
+    /* v0.10.46.2 eye at the stand: disc ~43% of frame height,
+       button ring ~65%. v0.10.87 desktop full-disc FP steps
+       0.24m closer so the disc UI is readable all session
+       (r1 at -0.30 cropped the disc at ~89% of frame height;
+       -0.22 keeps disc+ring inside); stand/gap,
+       judgement and touch framing unchanged */
   var fpLook=g.origin.clone().addScaledVector(g.lat,g.centerLat)
     .addScaledVector(g.planeUp,-0.10);
   if(maiFP.active&&maiThirdPerson){
@@ -19788,20 +20452,52 @@ function openCabTalk(n,cc){
    and plays the requested song first, then the usual
    3-song rule. Real play: disc chart + paw taps + music
    via the existing NPC mai flow. */
-function openWatchMia(n){
-  var ch=npcMaiSongPool().map(function(i){
+/* v0.10.88 user: 「指定路人打mia的時候如果超過三種歌曲
+   選擇 那第四顆就是下一頁」「指定路人打歌也可以幫他
+   選難度」-- request dialogue pages 3 songs at a time;
+   with >3 songs the 4th choice is 下一頁 (wraps), with
+   <=3 the 4th stays 取消. Reopening resets to page 1.
+   Picking a song then offers difficulty, purple/white
+   only (npcMaiDiffPool, v0.10.86; test charts already
+   excluded from the pool, v0.10.82). */
+function openWatchMia(n,page){
+  var pool=npcMaiSongPool();
+  var pages=Math.max(1,Math.ceil(pool.length/3));
+  page=((page||0)%pages+pages)%pages;
+  var ch=pool.slice(page*3,page*3+3).map(function(i){
     return {zh:MAI_SONGS[i].title,en:'Play this one',
-      fn:function(){closeDialogue();npcRequestMai(n,i);}};});
-  ch.push({zh:'取消',en:'Cancel',fn:closeDialogue});
+      fn:function(){openWatchMiaDiff(n,i,page);}};});
+  if(pool.length>3){
+    while(ch.length<3)ch.push({zh:'—',en:'',disabled:true});
+    ch.push({zh:'下一頁（'+(page+1)+'/'+pages+'）',
+      en:'Next page',
+      fn:function(){openWatchMia(n,page+1);}});}
+  else ch.push({zh:'取消',en:'Cancel',fn:closeDialogue});
   openDialogue({name:'路人',sub:'BYSTANDER（路人）',portrait:'cat',
     line:'想看我打哪一首呢？',choices:ch.slice(0,4)});}
-function npcRequestMai(n,songIdx){
+function openWatchMiaDiff(n,songIdx,page){
+  var song=MAI_SONGS[songIdx];
+  var ch=npcMaiDiffPool(song).map(function(di){
+    var pos=maiDiffPos(song,di);
+    return {zh:(pos>=4?'白譜 ':'紫譜 ')+maiDiffName(song,di)+
+        ' Lv.'+song.diffs[di].lv,
+      en:'Play this difficulty',
+      fn:function(){closeDialogue();
+        npcRequestMai(n,songIdx,di);}};});
+  ch.push({zh:'回上一頁',en:'Back',
+    fn:function(){openWatchMia(n,page||0);}});
+  ch.push({zh:'取消',en:'Cancel',fn:closeDialogue});
+  openDialogue({name:'路人',sub:'BYSTANDER（路人）',portrait:'cat',
+    line:'「'+song.title+'」要我打哪個難度呢？',
+    choices:ch.slice(0,4)});}
+function npcRequestMai(n,songIdx,diffIdx){
   n.requestSongIdx=songIdx;
+  n.requestDiffIdx=(diffIdx==null?null:diffIdx);
   n.chatHold=false;n.interactUntil=0;
   n.claim=null;n.act=null;n.sub=null;n.songsDone=0;n.actsDone=0;n.state='idle';n.hidden=false;if(n.av&&n.av.group)n.av.group.visible=true;
   if(npcPickActivity(n,'mai')){
     npcSay(n,'好！打給你看♪',3200);return true;}
-  n.requestSongIdx=null;
+  n.requestSongIdx=null;n.requestDiffIdx=null;
   npcSay(n,'miamia 都有人在打耶，等一下再來喵…',3600);
   return false;}
 
@@ -20900,7 +21596,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.86',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.90',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -21097,7 +21793,8 @@ window.__store1={version:'v0.10.86',mirrorState:mirrorState,weather:WX,player:pl
     maiFullDraw();return maiTouchFull();},
   maiDiscTapProbe:function(u,v){return maiDiscTap(u,v);},
   get maiPhaseView(){return {songFull:maiSongFullActive(),
-    discUi:maiDiscUiMode(),sceneVisible:scene.visible,
+    discUi:maiDiscUiMode(),deskDisc:maiDeskDisc(),
+    sceneVisible:scene.visible,
     bodyClass:document.body.className,
     menuPhase:maiMenuPhase,blend:+maiFP.blend.toFixed(3),
     player:[+player.px.toFixed(2),+player.py.toFixed(2)],
@@ -21244,7 +21941,7 @@ window.__store1={version:'v0.10.86',mirrorState:mirrorState,weather:WX,player:pl
     return PLAY_TYPES[x.model]==='maimai'&&x.subCv;})[0];
     return o?o.subCv.toDataURL():null;},
   get maiLaneDeg(){var o=[];for(var i=0;i<8;i++)o.push(+(maiLaneAng(i)*180/Math.PI).toFixed(1));return o;},
-  get heroScale(){return heroScaleFor(PLAYER_H);},get heroHeightM(){return +PLAYER_H.toFixed(3);},setPlayerHeight:setPlayerHeight,get playerHeight(){return PLAYER_H;},get yuHeightM(){return +(1.75*YU_SCALE).toFixed(3);},get faceState(){return {player:localAvatar.faceName||'default',yu:catClerk.faceName||'default',npcs:catNpcs.map(function(n){return n.av.faceName||'default';})};},setFace:function(who,name){if(who==='yu')setFace(catClerk,name,6000);else if(who==='npc')catNpcs.forEach(function(n){setFace(n.av,name,6000);});else setFace(localAvatar,name,6000);return name;},get catColorIdx(){return localCatColorIdx;},get interactState(){var it=nearInteract();return {near:it?it.kind+':'+it.label:null,sitting:sitting?sitting.i:null,washing:!!washing,yuLine:catClerk.line||'',yuUntil:catClerk.interactUntil||0};},get catNpcs(){return catNpcs.map(function(n){return {px:+n.px.toFixed(1),py:+n.py.toFixed(1),state:n.state,heading:+n.heading.toFixed(3),act:n.act?n.act.kind:null,sub:n.sub||null,claim:n.claim,songsDone:n.songsDone||0,requestSongIdx:n.requestSongIdx!=null?n.requestSongIdx:null,actPhase:n.act?n.act.phaseName||null:null,actOpt:n.act?n.act.optShown||null:null,actSong:n.act&&n.act.songIdx!=null?n.act.songIdx:null,actDiff:n.act&&n.act.diffIdx!=null?n.act.diffIdx:null,actObj:n.act&&n.act.o?OBJECTS.indexOf(n.act.o):null,repaths:n.repathTotal||0,stuck:+(n.stuckTotal||0).toFixed(1),inWall:collidesWall(n.px,n.py,0.2),colorIdx:n.colorIdx,line:n.line||'',visible:n.av.group.visible,loaded:!!n.av.model,phone:!!n.av.phonePose,bubbleVisible:!!(n.bubble&&n.bubble.visible)};});},npcCabTalk:function(i,type,ctx){var n=catNpcs[i];if(!n)return false;n.interactUntil=performance.now()+5200;n.chatHold=true;return openCabTalk(n,{type:type,ctx:ctx||'n'});},cabTalkTypes:function(){return Object.keys(CAB_TALK);},npcForce:function(i,kind){var n=catNpcs[i];if(!n)return false;npcEndAct(n);n.actsDone=0;return npcPickActivity(n,kind);},
+  get heroScale(){return heroScaleFor(PLAYER_H);},get heroHeightM(){return +PLAYER_H.toFixed(3);},setPlayerHeight:setPlayerHeight,get playerHeight(){return PLAYER_H;},get yuHeightM(){return +(1.75*YU_SCALE).toFixed(3);},get faceState(){return {player:localAvatar.faceName||'default',yu:catClerk.faceName||'default',npcs:catNpcs.map(function(n){return n.av.faceName||'default';})};},setFace:function(who,name){if(who==='yu')setFace(catClerk,name,6000);else if(who==='npc')catNpcs.forEach(function(n){setFace(n.av,name,6000);});else setFace(localAvatar,name,6000);return name;},get catColorIdx(){return localCatColorIdx;},get interactState(){var it=nearInteract();return {near:it?it.kind+':'+it.label:null,sitting:sitting?sitting.i:null,washing:!!washing,yuLine:catClerk.line||'',yuUntil:catClerk.interactUntil||0};},get catNpcs(){return catNpcs.map(function(n){return {px:+n.px.toFixed(1),py:+n.py.toFixed(1),state:n.state,heading:+n.heading.toFixed(3),act:n.act?n.act.kind:null,sub:n.sub||null,claim:n.claim,songsDone:n.songsDone||0,requestSongIdx:n.requestSongIdx!=null?n.requestSongIdx:null,requestDiffIdx:n.requestDiffIdx!=null?n.requestDiffIdx:null,actPhase:n.act?n.act.phaseName||null:null,actOpt:n.act?n.act.optShown||null:null,actSong:n.act&&n.act.songIdx!=null?n.act.songIdx:null,actDiff:n.act&&n.act.diffIdx!=null?n.act.diffIdx:null,actObj:n.act&&n.act.o?OBJECTS.indexOf(n.act.o):null,repaths:n.repathTotal||0,stuck:+(n.stuckTotal||0).toFixed(1),inWall:collidesWall(n.px,n.py,0.2),colorIdx:n.colorIdx,line:n.line||'',visible:n.av.group.visible,loaded:!!n.av.model,phone:!!n.av.phonePose,bubbleVisible:!!(n.bubble&&n.bubble.visible)};});},npcCabTalk:function(i,type,ctx){var n=catNpcs[i];if(!n)return false;n.interactUntil=performance.now()+5200;n.chatHold=true;return openCabTalk(n,{type:type,ctx:ctx||'n'});},cabTalkTypes:function(){return Object.keys(CAB_TALK);},npcForce:function(i,kind){var n=catNpcs[i];if(!n)return false;npcEndAct(n);n.actsDone=0;return npcPickActivity(n,kind);},
   npcPoseProbe:function(type,kind){var n=catNpcs[0];if(!n)return null;
     var o=OBJECTS.filter(function(x){return PLAY_TYPES[x.model]===type;})[0];
     if(!o)return null;var side=isSidedType(type)?'L':null;
@@ -21315,7 +22012,7 @@ window.__store1={version:'v0.10.86',mirrorState:mirrorState,weather:WX,player:pl
       .forEach(function(k){var b=n.av.bones[k];
         out[k]=b?+b.quaternion.angleTo(n.av.rest[k]).toFixed(3):null;});
     out.npcPose=n.av.npcPose?n.av.npcPose.kind:null;
-    out.play=n.av.play?n.av.play.type:null;return out;},npcMaiPickDiff:function(i,songIdx){var n=catNpcs[i];if(!n)return null;var o=OBJECTS.filter(function(x){return x.model==='maimai-glb';})[0];npcEndAct(n);n.actsDone=0;n.act={kind:'mai',o:o,side:'L'};n.claim='maiCab'+OBJECTS.indexOf(o);n.sub='select';n.subTimer=99;n.songsDone=0;n.requestSongIdx=songIdx;n.state='act';npcMaiUpdate(n,0.1);var d=n.act?n.act.diffIdx:null;var lv=(d!=null&&MAI_SONGS[songIdx].diffs)?MAI_SONGS[songIdx].diffs[d].lv:null;npcEndAct(n);n.actsDone=0;n.state='idle';n.timer=999;return {diffIdx:d,lv:lv};},
+    out.play=n.av.play?n.av.play.type:null;return out;},maiSongs:MAI_SONGS,npcMaiSongPool:npcMaiSongPool,npcMaiPickDiff:function(i,songIdx){var n=catNpcs[i];if(!n)return null;var o=OBJECTS.filter(function(x){return x.model==='maimai-glb';})[0];npcEndAct(n);n.actsDone=0;n.act={kind:'mai',o:o,side:'L'};n.claim='maiCab'+OBJECTS.indexOf(o);n.sub='select';n.subTimer=99;n.songsDone=0;n.requestSongIdx=songIdx;n.state='act';npcMaiUpdate(n,0.1);var d=n.act?n.act.diffIdx:null;var lv=(d!=null&&MAI_SONGS[songIdx].diffs)?MAI_SONGS[songIdx].diffs[d].lv:null;npcEndAct(n);n.actsDone=0;n.state='idle';n.timer=999;return {diffIdx:d,lv:lv};},
   npcPhonePose:function(i){var n=catNpcs[i];if(!n)return false;var stools=OBJECTS.filter(function(o){return o.model==='plastic-stool-glb';});if(!stools.length)return false;npcEndAct(n);n.act={kind:'stool',o:stools[0],heading:Math.PI};n.claim='stool'+OBJECTS.indexOf(stools[0]);n.px=stools[0].px;n.py=stools[0].py;n.state='act';n.heading=Math.PI;n.av.group.rotation.y=0;npcStartAct(n);n.timer=999;setFace(n.av,'curious',999000);return {px:n.px,py:n.py,phone:!!n.av.phonePose,face:n.av.faceName};},
   get lightState(){return {hemi:+hemiLight.intensity.toFixed(3),hemiCol:hemiLight.color.getHexString(),indoor:indoorLights.map(function(l){return {i:+l.intensity.toFixed(1),dist:l.distance,decay:l.decay,pool:l.userData.pool,col:l.color.getHexString()};})};},
   playStand:function(i,side){var o=OBJECTS[i];var info=playStandInfo(o,side||null);if(!info)return null;return {type:info.type,side:info.side,nx:+info.nx.toFixed(2),ny:+info.ny.toFixed(2),dist:+info.dist.toFixed(3),lat:+info.lat.toFixed(3),collides:collides(info.nx,info.ny,0.34),collidesIgnoreOwn:collides(info.nx,info.ny,0.34,o),pathFromSpawn:(function(){var p=yuPathFind(42,88.5,info.nx,info.ny);return p?p.length:null;})()};},
