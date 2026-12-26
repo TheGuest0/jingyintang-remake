@@ -3477,6 +3477,29 @@ function matte76(mat,amt){
       +'roughnessFactor=clamp(roughnessFactor'
       +'+(m76noise(vM76W*1.7)-0.5)*0.22,0.05,1.0);');};
   return mat;}
+/* v0.10.81 lower-wall normal detail (loop: next fakest
+   named in v0.10.80 README). Audit: charcoal lower-wall
+   pans between the v0.10.62 battens are dead flat -- only
+   albedo seam lines, so raking dusk light slides over a
+   smooth sheet with no rib/groove shading, no oil-canning
+   waviness and no paint orange-peel; the wall62 kit boxes
+   are equally flat. This round only that system: height
+   field in fac49 mode 1 (0.30m pan pitch: recessed groove
+   + shallow trapezoidal crest, girt/panel shadow gaps,
+   low-frequency oil-canning warped by the decay field,
+   two-scale orange-peel micro) fed to a derivative bump
+   (three.js bumpmap perturbNormalArb pattern, MIT, same
+   as v0.10.74 concrete, distance-faded), groove/crest
+   albedo + roughness split; wall62 kit gets the matching
+   orange-peel micro bump. Decay field quoted from
+   norio/tokyo-platform patina.ts (MIT), same recipe
+   family as v0.10.49-80. Geometry/placements/collision/
+   layout untouched; cabinets/furniture untouched (user
+   excluded); judgement/chart/multiplayer untouched;
+   indoor ~4000K + lights untouched (exterior faces only
+   via ext); awning + procedural v0.10.42 not restored;
+   no fur/tail. WebGPU copy: onBeforeCompile is WebGL-only
+   (same as v0.10.50/62/74), logic synced, no TSL mirror. */
 function fac49Inject(mat,mode){
   if(mat.userData.fac49!=null)return;
   mat.userData.fac49=mode;
@@ -3496,7 +3519,8 @@ function fac49Inject(mat,mode){
       +'uniform float uFacMode;\n'
       +'varying vec3 vFacW;varying vec3 vFacN;\n'
       +'float gFacRough=0.0;float gFacMin=0.05;'
-      +'float gFacPond=0.0;\n')
+      +'float gFacPond=0.0;float gFacH=0.5;'
+      +'float gFacBump=0.0;float gFacR81=0.0;\n')
       +sh.fragmentShader
       .replace('#include <map_fragment>',
       '#include <map_fragment>\n'
@@ -3544,7 +3568,32 @@ function fac49Inject(mat,mode){
       +'diffuseColor.rgb*=1.0+((phash-0.5)*0.09*conc'
       +'+(phash-0.5)*0.09*(1.0-conc))*vert*ext'
       +'*step(uFacMode,2.5);'
-      +'diffuseColor.rgb*=1.0-seam*(0.34+0.26*navy);'
+       +'diffuseColor.rgb*=1.0-seam*(0.34+0.26*navy);'
+      /* v0.10.81 charcoal pan height field (mode 1) */
+      +'float char81=step(0.5,uFacMode)'
+      +' *step(uFacMode,1.5)*vert*ext;'
+      +'if(char81>0.003){'
+      +'float rf81=fract(u/0.30+0.5);'
+      +'float rd81=min(rf81,1.0-rf81)*0.30;'
+      +'float groove81=exp(-pow(rd81/0.020,2.0));'
+      +'float cd81=abs(rf81-0.5)*0.30;'
+      +'float crest81=smoothstep(0.078,0.046,cd81);'
+      +'float hg81=exp(-pow((vFacW.y-2.10)/0.024,2.0))'
+      +'+0.55*exp(-pow((vFacW.y-1.40)/0.020,2.0))'
+      +'+0.55*exp(-pow((vFacW.y-2.80)/0.020,2.0));'
+      +'float oil81=sin(u*1.9+stain*9.0)'
+      +' *sin(vFacW.y*1.35+detail.r*7.0);'
+      +'float mic81=texture2D(uFacDecay,q*16.0+0.37).b;'
+      +'float mic81b=texture2D(uFacDecay,q*47.0+0.73).b;'
+      +'gFacH=0.5+crest81*0.09-groove81*0.24-hg81*0.15'
+      +'+oil81*0.04+(mic81-0.5)*0.045'
+      +'+(mic81b-0.5)*0.02;'
+      +'gFacBump=0.27*char81;'
+      +'diffuseColor.rgb*=1.0-groove81*0.11-hg81*0.08'
+      +'+crest81*0.015;'
+      +'diffuseColor.rgb*=0.965+0.07*mic81;'
+      +'gFacR81=groove81*0.08+crest81*0.02'
+      +'+oil81*0.05+(mic81-0.5)*0.08;}'
       /* rain streaks below drip lines: parapet 8.2, sign
          top 5.8 (navy), sign/band bottom 4.2; concentrated
          near vertical seams where water tracks */
@@ -3601,7 +3650,7 @@ function fac49Inject(mat,mode){
       +'vec3(0.90,0.93,1.0),top*ext*uFacSnow*0.85);'
       /* wet weather: walls darken, sheen rises (rough) */
       +'diffuseColor.rgb*=1.0-0.26*uFacWet*ext;'
-      +'gFacRough=(shade-0.55)*(0.30+0.28*navy)'
+      +'gFacRough=(shade-0.55)*(0.30+0.28*navy)+gFacR81'
       +'+seam*0.22+base*0.08'
       +'-uFacWet*0.34*ext;'
       +'gFacRough-=gFacPond*uFacWet*0.55;'
@@ -3610,7 +3659,21 @@ function fac49Inject(mat,mode){
       .replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\n'
       +'roughnessFactor=clamp(roughnessFactor+gFacRough,'
-      +'gFacMin,1.0);');};}
+      +'gFacMin,1.0);')
+      .replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n'
+      +'{if(gFacBump>0.001){'
+      +'float f81fade=exp(-length(vViewPosition)*0.045);'
+      +'vec3 f81sx=dFdx(-vViewPosition);'
+      +'vec3 f81sy=dFdy(-vViewPosition);'
+      +'float f81hx=dFdx(gFacH)*gFacBump*f81fade;'
+      +'float f81hy=dFdy(gFacH)*gFacBump*f81fade;'
+      +'vec3 f81r1=cross(f81sy,normal);'
+      +'vec3 f81r2=cross(normal,f81sx);'
+      +'float f81det=dot(f81sx,f81r1);'
+      +'vec3 f81grad=sign(f81det)'
+      +'*(f81hx*f81r1+f81hy*f81r2);'
+      +'normal=normalize(abs(f81det)*normal-f81grad);}}');};}
 function fac49Mode(name){
   if(/LightConcrete/.test(name))return 0;
   if(/DarkCharcoal/.test(name))return 1;
@@ -4398,7 +4461,8 @@ function wall62Inject(mat){
     sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
       +'uniform float uFacWet;uniform float uFacSnow;\n'
       +'varying vec3 vWlW;varying vec3 vWlN;\n'
-      +'float gWlRough=0.0;\n')
+      +'float gWlRough=0.0;float gWlH=0.5;'
+      +'float gWlBump=0.0;\n')
       +sh.fragmentShader
       .replace('#include <map_fragment>',
       '#include <map_fragment>\n'
@@ -4446,12 +4510,31 @@ function wall62Inject(mat){
       +'diffuseColor.rgb=mix(diffuseColor.rgb,'
       +'vec3(0.90,0.93,1.0),top*uFacSnow*0.85);'
       +'diffuseColor.rgb*=1.0-0.26*uFacWet;'
+       +'float mic81=texture2D(uFacDecay,q*15.0+0.19).b;'
+      +'float mic81b=texture2D(uFacDecay,q*44.0+0.61).b;'
+      +'gWlH=0.5+(mic81-0.5)*0.06+(mic81b-0.5)*0.025;'
+      +'gWlBump=0.15*max(vert,top);'
+      +'diffuseColor.rgb*=0.97+0.06*mic81;'
       +'gWlRough=(shade-0.55)*0.32+chalk*0.14'
       +'-uFacWet*0.32;}')
       .replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\n'
       +'roughnessFactor=clamp(roughnessFactor+gWlRough,'
-      +'0.20,1.0);');};}
+      +'0.20,1.0);')
+      .replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n'
+      +'{if(gWlBump>0.001){'
+      +'float w81fade=exp(-length(vViewPosition)*0.045);'
+      +'vec3 w81sx=dFdx(-vViewPosition);'
+      +'vec3 w81sy=dFdy(-vViewPosition);'
+      +'float w81hx=dFdx(gWlH)*gWlBump*w81fade;'
+      +'float w81hy=dFdy(gWlH)*gWlBump*w81fade;'
+      +'vec3 w81r1=cross(w81sy,normal);'
+      +'vec3 w81r2=cross(normal,w81sx);'
+      +'float w81det=dot(w81sx,w81r1);'
+      +'vec3 w81grad=sign(w81det)'
+      +'*(w81hx*w81r1+w81hy*w81r2);'
+      +'normal=normalize(abs(w81det)*normal-w81grad);}}');};}
 function wall62Kit(){
   var geos=[],lens=[];
   function paint(geo,c){
@@ -9589,6 +9672,8 @@ function npcCarSpot(n){
 function npcPickActivity(n,force){
   var kind=force||NPC_ACTS[n.actIdx%NPC_ACTS.length];
   n.actIdx++;
+  if(kind==='mai'&&typeof npcMaiSongPool==='function'&&
+     !npcMaiSongPool().length)kind='cab'; /* v0.10.82 only test charts: skip maimai */
   var cabs=OBJECTS.map(function(o,i){return {o:o,i:i};})
     .filter(function(e){return PLAY_TYPES[e.o.model];});
   if(kind==='mai'||kind==='cab'){
@@ -9786,6 +9871,40 @@ function npcWalkStep(n,dt){
   }
   return false;
 }
+/* v0.10.82 user: 「NPC不能玩測試譜面」-- test charts are
+   identified by id containing 'test' or a 測試 title; NPC
+   song pool excludes them (player select/judgement
+   untouched). Empty pool: NPC skips maimai entirely. */
+function maiSongIsTest(song){
+  return !!song&&(/test/i.test(song.id||'')||
+    /測試/.test(song.title||''));}
+function npcMaiSongPool(){
+  var pool=[];
+  if(typeof MAI_SONGS!=='undefined')
+    MAI_SONGS.forEach(function(song,i){
+      if(!maiSongIsTest(song))pool.push(i);});
+  return pool;}
+/* v0.10.82 NPC hand assignment: greedy nearest-hand in
+   time order (simultaneous notes split across hands,
+   dense same-side streams can cross), computed once per
+   song. Visual only; chart/judgement untouched. */
+function npcMaiAssignHands(notes){
+  var last={L:{x:-0.6,y:-0.6,t:-9},R:{x:0.6,y:-0.6,t:-9}};
+  notes.slice().sort(function(a,b){return a.t-b.t;})
+    .forEach(function(note){
+      var xy=maiNoteXY(note);if(!xy)return;
+      var best=null,bestScore=1e9;
+      ['L','R'].forEach(function(sd){
+        var L=last[sd];
+        var busy=Math.max(0,L.t-note.t);
+        var score=Math.hypot(xy.x-L.x,xy.y-L.y)+busy*3+
+          (note.type==='slide'?0:0);
+        if(score<bestScore){bestScore=score;best=sd;}});
+      note._npcHand=best;
+      var end=note.t+((note.type==='hold'||
+        note.type==='touchHold'||note.type==='slide')?
+        Math.max(0.3,note.dur||0.3):0.10);
+      last[best]={x:xy.x,y:xy.y,t:end};});}
 function npcMaiUpdate(n,dt){
   var act=n.act,o=act.o,side=act.side;
   n.subTimer+=dt;
@@ -9810,8 +9929,12 @@ function npcMaiUpdate(n,dt){
   if(n.sub==='select'){
     if(!act.selInit){
       act.selInit=true;
-      var songIdx=(n.requestSongIdx!=null&&!(n.songsDone>0))?
-        n.requestSongIdx:(Math.random()<0.65?0:1);
+      var __pool=npcMaiSongPool();
+      if(!__pool.length){npcEndAct(n);return;}
+      var songIdx=(n.requestSongIdx!=null&&!(n.songsDone>0)&&
+        __pool.indexOf(n.requestSongIdx)>=0)?
+        n.requestSongIdx:__pool[Math.floor(
+          Math.random()*__pool.length)];
       if(n.songsDone>0)n.requestSongIdx=null;
       var diffIdx=MAI_SONGS[songIdx].diffs?
         Math.floor(Math.random()*
@@ -9838,8 +9961,10 @@ function npcMaiUpdate(n,dt){
     act.phaseName=phase;
     var song=MAI_SONGS[act.songIdx];
     var dispSi=act.songIdx,dispDi=act.diffIdx;
-    if(phase==='select'&&phaseT<1.5)
-      dispSi=Math.floor(phaseT/0.5)%MAI_SONGS.length;
+    if(phase==='select'&&phaseT<1.5){
+      var __pool2=npcMaiSongPool();
+      if(__pool2.length)dispSi=__pool2[
+        Math.floor(phaseT/0.5)%__pool2.length];}
     if(phase==='diff'&&song.diffs&&phaseT<1.1)
       dispDi=Math.floor(phaseT/0.37)%song.diffs.length;
     rp.state=phase;rp.uiPhase=phase;
@@ -9866,6 +9991,15 @@ function npcMaiUpdate(n,dt){
       act.playDur=song.duration||42; /* complete song */
       n.av.play={type:'maimai',since:performance.now()};
       n.av.maiCab=o;n.av.maiSide=side;n.av.maiTaps={};
+      /* v0.10.82 user: 「有些NPC會按圓屏外的8顆按鍵」--
+         half the NPCs play the physical 8 buttons, half
+         slap the sensors; fixed per individual. */
+      if(!n.maiStyle)n.maiStyle=
+        (catNpcs.indexOf(n)%2===0)?'btn':'sensor';
+      npcMaiAssignHands(rp.notes);
+      if(n.maiStyle==='btn'&&
+         typeof maiBtnCapsEnsure==='function')
+        maiBtnCapsEnsure(o);
       n.av.npcPose=null;
       n.sub='play';n.subTimer=0;act.phaseName='playing';
       npcSay(n,song.title,3600);
@@ -9882,57 +10016,98 @@ function npcMaiUpdate(n,dt){
     var frac=Math.max(0,Math.min(1,rp2.pos/(act.playDur||42)));
     rp2.accPlus=(act.finalAcc||99)*frac;
     rp2.accMinus=100-rp2.accPlus;
-    /* paw taps on due notes */
+    /* v0.10.82 user: 「NPC遊玩機台時 看起來晚按音符」
+       「NPC要有在音符前抬手/按下的動作」-- full strike
+       arc per hand: wind-up (move + raise, ~one beat /
+       220-420ms by BPM) -> strike peak ON the note time
+       -> contact -> recover rebound. Old code held a tap
+       300ms which blocked the 150-300ms prediction, so in
+       dense streams the paw chased one note behind, and
+       rate-14 smoothing added ~70ms time-constant lag.
+       Now: per-hand next-note scheduling, tap contact
+       100ms (shorter in dense streams), lift amplitude
+       shrinks with note interval, deadline-aware IK
+       smoothing in the pose step. Judgement/score/chart
+       untouched, animation only. */
+    var __bpm=(MAI_SONGS[act.songIdx]&&
+      MAI_SONGS[act.songIdx].bpm)||150;
+    var __wind=Math.max(0.22,Math.min(0.42,60/__bpm*0.9));
     var taps={};
     rp2.notes.forEach(function(note){
       var age=rp2.pos-note.t;
       if(age>=0.30&&!note.judged)note.judged='perfect';
-      if(note.type==='slide'&&note.paths&&rp2.pos>=note.slideStart&&
-         rp2.pos<=note.slideEnd){
-        /* v0.10.38: paw traces the slide path */
+      if(note.type==='slide'&&note.paths&&
+         rp2.pos>=note.slideStart&&rp2.pos<=note.slideEnd){
         var sfr=(rp2.pos-note.slideStart)/
           Math.max(0.01,note.slideEnd-note.slideStart);
         var spt=maiSlidePointAt(note,sfr);
-        var ssd=(spt.x<0?'L':'R');
-        if(!taps[ssd])taps[ssd]={side:ssd,u:spt.x/MAI_RING_R,
-          v:spt.y/MAI_RING_R,hit:1,
+        var ssd=note._npcHand||(spt.x<0?'L':'R');
+        if(!taps[ssd])taps[ssd]={side:ssd,npc:1,
+          u:spt.x/MAI_RING_R,v:spt.y/MAI_RING_R,hit:1,
           target:maiTargetFromNorm(o,spt.x/MAI_RING_R,
             spt.y/MAI_RING_R,side),
-          since:performance.now(),held:1,age:400};
+          since:performance.now(),held:1,age:400,dtN:0,lift:0};
         if(!note.judged&&sfr>0.95)note.judged='perfect';
-      }
-      var holdDur=(note.type==='hold'||note.type==='touchHold')?
-        Math.max(0.30,note.dur||0.30):0.30;
-      if(age>=0&&age<holdDur&&(note.type==='tap'||note.type==='touch'||
-         note.type==='hold'||note.type==='touchHold')){
-        var xy=maiNoteXY(note);
-        var sd=(xy.x<0?'L':'R');
-        taps[sd]={side:sd,u:xy.x/MAI_RING_R,v:xy.y/MAI_RING_R,hit:1,
-          target:maiTargetFromNorm(o,xy.x/MAI_RING_R,xy.y/MAI_RING_R,side),
-          since:performance.now()-age*1000,held:1,age:age*1000};
-        if(!note.judged)note.judged='perfect';
       }});
-    /* v0.10.44.3 user: 「NPC遊玩機台時 手部提前預測並
-       移動至下一個音符位置」-- look ahead one lead window
-       (150-300ms by BPM) and send the free/nearest paw to
-       the next note's sensor early; IK target smoothing in
-       the pose step turns it into an eased arc, no snap.
-       Judgement/chart untouched, animation only. */
-    var __bpm=(MAI_SONGS[act.songIdx]&&MAI_SONGS[act.songIdx].bpm)||150;
-    var __lead=Math.max(0.15,Math.min(0.30,60/__bpm*0.72));
-    rp2.notes.forEach(function(note){
-      var dtN=note.t-rp2.pos;
-      if(dtN<=0||dtN>__lead||note.judged)return;
-      if(note.type==='slide')return;
-      var xy2=maiNoteXY(note);if(!xy2)return;
-      var sd2=(xy2.x<0?'L':'R');
-      if(taps[sd2]&&!taps[sd2].predict)return;
-      if(taps[sd2]&&taps[sd2].dtN<=dtN)return;
-      taps[sd2]={side:sd2,u:xy2.x/MAI_RING_R,v:xy2.y/MAI_RING_R,
-        hit:0,predict:1,dtN:dtN,held:1,age:400,
-        target:maiTargetFromNorm(o,xy2.x/MAI_RING_R,
-          xy2.y/MAI_RING_R,side),
-        since:performance.now()};});
+    ['L','R'].forEach(function(sd){
+      if(taps[sd])return; /* slide tracing owns this hand */
+      var mine=rp2.notes.filter(function(note){
+        return note.type!=='slide'&&
+          (note._npcHand||((maiNoteXY(note)||{}).x<0?
+            'L':'R'))===sd;})
+        .sort(function(a,b){return a.t-b.t;});
+      for(var mi=0;mi<mine.length;mi++){
+        var note=mine[mi],dtN=note.t-rp2.pos;
+        var isHold=(note.type==='hold'||
+          note.type==='touchHold');
+        var nextT=(mi+1<mine.length)?mine[mi+1].t:1e9;
+        var contact=isHold?Math.max(0.30,note.dur||0.30):
+          Math.min(0.10,Math.max(0.045,(nextT-note.t)*0.45));
+        if(rp2.pos>=note.t+contact){
+          if(!note.judged&&dtN<=-0.30)
+            note.judged='perfect';
+          continue;}
+        if(dtN>__wind)break; /* wind-up not started */
+        var xy=maiNoteXY(note);if(!xy)break;
+        var prevT=(mi>0)?mine[mi-1].t:note.t-1;
+        var interval=Math.min(nextT-note.t,note.t-prevT);
+        var amp=0.16*Math.max(0.25,Math.min(1,interval/0.45));
+        var lift=0;
+        if(dtN>0){ /* wind-up raise, peak just before strike */
+          var p=1-dtN/__wind;
+          lift=amp*(p<0.75?
+            (function(q){return q*q*(3-2*q);})(p/0.75):
+            1-(function(q){return q*q*(3-2*q);})((p-0.75)/0.25));
+        }else if(!isHold&&-dtN>contact*0.7){
+          lift=amp*0.35; /* recover rebound */
+        }
+        var useBtn=n.maiStyle==='btn'&&
+          (note.type==='tap'||note.type==='hold');
+        var ru=xy.x/MAI_RING_R,rv=xy.y/MAI_RING_R;
+        taps[sd]={side:sd,npc:1,u:ru,v:rv,
+          hit:dtN<=0?1:0,predict:dtN>0?1:0,dtN:dtN,
+          lift:lift,btn:useBtn?1:0,lane:note.dir,
+          target:maiTargetFromNorm(o,
+            useBtn?ru*1.30:ru,useBtn?rv*1.30:rv,side),
+          since:performance.now()+dtN*1000,held:1,
+          age:Math.max(0,-dtN*1000)};
+        if(dtN<=0){
+          if(!note.judged)note.judged='perfect';
+          /* button cap press displacement + light, same
+             visual as the player's cap press */
+          if(useBtn&&!note._npcFlashed&&
+             typeof maiBtnCapsEnsure==='function'){
+            note._npcFlashed=true;
+            maiBtnCapsEnsure(o).forEach(function(c){
+              if(c.side===side&&c.lane===note.dir){
+                c.npcFlash=performance.now();
+                if(isHold)c.npcHeldUntil=
+                  performance.now()+
+                  Math.max(0,(note.t+contact-rp2.pos)*1000);
+              }});}
+        }
+        break;
+      }});
     n.av.maiTaps=taps;
     if(rp2.pos>act.playDur){
       rp2.state='result';rp2.uiPhase='result';
@@ -10985,8 +11160,16 @@ function animateAvatar(av,phase,blend,airK,now,y){
     var bi=Math.floor(bt),bf=bt-bi;
     var hash=function(n){var x=Math.sin(n*127.1+311.7)*43758.5453;
       return x-Math.floor(x);};
-    var pulse=Math.exp(-bf*5.5);                  /* hit pulse */
-    var pulse2=Math.exp(-((bt*2)%1)*5.5);         /* 8th notes */
+    /* v0.10.82 user: 「音符前抬手/按下」-- strike pulse
+       with wind-up: raised through the beat, downswing
+       over the last 30% of the cycle, peak ON the beat,
+       decay recover. Old exp pulse snapped from raised to
+       hit in one frame at the beat (read as late). */
+    var strikePulse=function(f){
+      if(f>0.70){var q=(f-0.70)/0.30;return q*q*(3-2*q);}
+      return Math.exp(-f*5.5);};
+    var pulse=strikePulse(bf);
+    var pulse2=strikePulse((bt*2)%1);            /* 8th notes */
     var alt=(bi%2===0)?1:-1;
     var sway=Math.sin(bt*Math.PI);                /* per-beat sway */
     var bounce=Math.abs(Math.sin(bt*Math.PI));
@@ -11019,7 +11202,10 @@ function animateAvatar(av,phase,blend,airK,now,y){
          (v0.10.6): ready hover + per-hand tap reach */
     }else if(ty==='chunithm'){
       /* 滑條左右滑＋AIR 抬手 */
-      var air=(bi%4===3)?Math.sin(bf*Math.PI):0;
+      var __ph4=bt%4;
+      var air=__ph4>3.4?(function(q){
+          return q*q*(3-2*q);})((__ph4-3.4)/0.6):
+        __ph4<0.6?Math.exp(-__ph4*4):0; /* raise before AIR beat */
       var sl=Math.sin(bt*Math.PI*0.5);
       /* 雙手貼滑條（1.49m）左右滑，AIR 時雙手抬到感應區（1.88m） */
       P.uaL=[0.12+pulse2*0.10+air*0.68,1.22+sl*0.22];
@@ -11039,8 +11225,8 @@ function animateAvatar(av,phase,blend,airK,now,y){
     }else if(ty==='taiko'){
       /* 持棒交替敲鼓面、偶爾敲鼓邊 */
       var rim=(bi%8===7);
-      var chopL=(alt>0)?pulse:Math.exp(-((bf+0.5)%1)*5.5)*0.55;
-      var chopR=(alt<0)?pulse:Math.exp(-((bf+0.5)%1)*5.5)*0.55;
+      var chopL=(alt>0)?pulse:strikePulse((bf+0.5)%1)*0.55;
+      var chopR=(alt<0)?pulse:strikePulse((bf+0.5)%1)*0.55;
       /* 鼓面約1.55m：舉棒到鼓面上方、敲下到鼓面/鼓邊 */
       P.uaL=[0.72-chopL*0.62+(rim?0.18:0),1.28];
       P.uaR=[0.72-chopR*0.62+(rim?0.18:0),1.28];
@@ -11105,13 +11291,13 @@ function animateAvatar(av,phase,blend,airK,now,y){
     }else if(ty==='motadora-drum'){
       /* 敲鼓組＋踩踏板 */
       var hitL=(hash(bi)>0.35)?pulse:pulse*0.4;
-      var hitR=(hash(bi+9)>0.35)?Math.exp(-((bf+0.5)%1)*5.5):pulse*0.4;
+      var hitR=(hash(bi+9)>0.35)?strikePulse((bf+0.5)%1):pulse*0.4;
       /* 鼓面/銅鈸約1.90m：雙手舉高敲不同鼓，雙腳踩左右踏板 */
       P.uaL=[0.88-hitL*0.66+hash(bi)*0.18,1.24];
       P.uaR=[0.88-hitR*0.66+hash(bi+9)*0.18,1.24];
       P.faL=0.28-hitL*0.58;P.faR=0.28-hitR*0.58;
-      P.thL=[-0.42*Math.exp(-((bf+0.5)%1)*5.5),0.12];
-      P.shL=0.62*Math.exp(-((bf+0.5)%1)*5.5);
+      P.thL=[-0.42*strikePulse((bf+0.5)%1),0.12];
+      P.shL=0.62*strikePulse((bf+0.5)%1);
       P.thR=[-0.42*pulse,-0.12];P.shR=0.62*pulse;
       P.sp=[0.20+pulse*0.08,sway*0.08];P.hipY=bounce*0.035;
       /* drum kit: shoulders reach across the kit, wrist snap
@@ -11121,7 +11307,7 @@ function animateAvatar(av,phase,blend,airK,now,y){
       P.haL=[0.70-hitL*1.10,0.30,0.15];
       P.haR=[0.70-hitR*1.10,-0.30,-0.15];
       /* pedal feet: ankle pumps, toes stay on the pedals */
-      P.ftL=[0.15+Math.exp(-((bf+0.5)%1)*5.5)*0.50,0];P.toL=0.35;
+      P.ftL=[0.15+strikePulse((bf+0.5)%1)*0.50,0];P.toL=0.35;
       P.ftR=[0.15+pulse*0.50,0];P.toR=0.35;
     }else if(ty==='motadora-guitar'){
       /* 抱吉他：左手按弦移動、右手撥弦 */
@@ -11248,10 +11434,25 @@ function animateAvatar(av,phase,blend,airK,now,y){
         var sm=av.maiHandSm[sd];
         if(!sm){av.maiHandSm[sd]=targets[sd].clone();return;}
         var dist=sm.distanceTo(targets[sd]);
-        var kk=1-Math.exp(-Math.min(50,rawDt)/1000*14);
+        var tp2=taps[sd];
+        /* v0.10.82 deadline-aware rate: NPC paw must be
+           on the sensor/button BY the note time (rate from
+           remaining time), player/remote press tracks fast;
+           idle return stays soft. Lift (wind-up raise /
+           travel arc) is added after smoothing so it does
+           not lag. */
+        var rate=14;
+        if(tp2&&tp2.npc)
+          rate=(tp2.dtN>0.02&&dist>0.04)?
+            Math.max(16,Math.min(42,
+              Math.log(dist/0.04)/tp2.dtN)):42;
+        else if(tp2)rate=26;
+        var kk=1-Math.exp(-Math.min(50,rawDt)/1000*rate);
         sm.lerp(targets[sd],kk);
-        if(dist>0.02)sm.y+=Math.sin(Math.min(1,kk*2)*Math.PI)*0.012;
-        targets[sd]=sm.clone();});
+        var lift=(tp2&&tp2.lift!=null)?tp2.lift:
+          Math.min(0.09,sm.distanceTo(targets[sd])*0.35);
+        targets[sd]=sm.clone()
+          .addScaledVector(gg.normal,lift);});
       av.maiPalm={};
       ['L','R'].forEach(function(sd){
         av.maiPalm[sd]=maiPalmIK(av,sd,targets[sd],gg.normal,
@@ -11490,6 +11691,15 @@ function maiBtn8Act(act){
   return true;}
 function maiBtn8Press(lane){
   var phase=maiBtn8Phase();if(!phase)return false;
+  /* v0.10.82: menu button press also throws the paw to
+     that physical button (FP arms + third-person IK) */
+  if(typeof maiFP!=='undefined'&&maiFP.active&&maiFP.o&&
+     typeof maiThrowHand==='function'){
+    var __a=maiLaneAng(lane);
+    maiThrowHand(Math.cos(__a)<0?'L':'R',
+      maiTargetFromNorm(maiFP.o,Math.cos(__a)*1.30,
+        Math.sin(__a)*1.30,maiFP.side),true,
+      Math.cos(__a)*MAI_RING_R,Math.sin(__a)*MAI_RING_R);}
   var map=maiBtn8Map(phase),btn=map&&map[lane];
   maiBtn8Flash[lane]=performance.now();
   maiBtn8RingSync();
@@ -11597,8 +11807,10 @@ function maiBtnCapsTick(){
       var played=typeof maiFP!=='undefined'&&maiFP.active&&
         maiFP.o===o&&maiFP.side===c.side;
       var flash=played?now-maiBtn8Flash[c.lane]:1e9;
+      if(c.npcFlash)flash=Math.min(flash,now-c.npcFlash);
       var press=flash<420?
         Math.sin(Math.min(1,flash/420)*Math.PI):0;
+      if(c.npcHeldUntil&&now<c.npcHeldUntil)press=1;
       if(played&&Object.keys(maiBtnCapPressing).some(
         function(k){return maiBtnCapPressing[k]===c.lane;}))
         press=1; /* held down: stays displaced + lit */
@@ -18043,7 +18255,7 @@ function maiHandUp(side){
   var hand=maiFP.hands[side];
   if(!hand.held)return;
   hand.held=false;
-  if(hand.anim){hand.anim.elapsed=Math.max(hand.anim.elapsed,174);
+  if(hand.anim){hand.anim.elapsed=Math.max(hand.anim.elapsed,150);
     hand.anim.from=hand.pos.clone();}
   var lt=localAvatar.maiTaps&&localAvatar.maiTaps[side];
   if(lt){lt.held=0;lt.age=665;}
@@ -18069,7 +18281,13 @@ function maiPointerDown(id,u,v,forcedHand){
   var judged=maiSongJudge(u,v,isBtn);
   if(!isBtn)maiSlideTrace(u,v); /* outer button cannot slide star */
   var hit=judged?true:(maiSong?false:Math.hypot(u,v)<=1.06);
-  var target=maiTargetFromNorm(maiFP.o,u,v,maiFP.side);
+  /* v0.10.82 user: 「主角按按鍵的時候也要有手部動作」--
+     button input (keyboard/cap) sends the paw to the
+     physical button cap ring (1.30R), sensor taps to the
+     sensor. Visual only; judgement inputs unchanged. */
+  var target=isBtn?maiTargetFromNorm(maiFP.o,
+      u*(1.30/MAI_RING_R),v*(1.30/MAI_RING_R),maiFP.side):
+    maiTargetFromNorm(maiFP.o,u,v,maiFP.side);
   var busy={};
   Object.keys(maiPointers).forEach(function(k){
     if(maiPointers[k].hand)busy[maiPointers[k].hand]=true;});
@@ -19132,11 +19350,14 @@ function maiUpdateArms(now,dt){
     if(hand.held&&hand.target){
       /* palm pressed on the glass, following the pointer */
       if(hand.anim)hand.anim.elapsed+=Math.min(dt||0.016,0.05)*1000;
-      var hp=hand.anim&&hand.anim.elapsed<126?
+      var hp=hand.anim&&hand.anim.elapsed<72?
         hand.anim.from.clone().lerp(hand.target,
-          1-Math.pow(1-hand.anim.elapsed/126,3)):
+          1-Math.pow(1-hand.anim.elapsed/72,3)):
         hand.target.clone();
-      if(hand.anim&&!hand.anim.rung&&hand.anim.elapsed>=110){
+      if(hand.anim&&hand.anim.elapsed<72&&g)
+        hp.addScaledVector(g.normal,0.07*
+          Math.sin(hand.anim.elapsed/72*Math.PI));
+      if(hand.anim&&!hand.anim.rung&&hand.anim.elapsed>=64){
         hand.anim.rung=true;
         if(hand.anim.hit&&g){
           maiSpawnRing(hand.target,g.normal);
@@ -19151,13 +19372,15 @@ function maiUpdateArms(now,dt){
       hand.anim.elapsed+=Math.min(dt||0.016,0.05)*1000;
       var p=hand.anim.elapsed/300;
       if(p>=1){hand.anim=null;pawPos=idle;}
-      else if(p<0.42){
-        var e=1-Math.pow(1-p/0.42,3);
+      else if(p<0.30){
+        var e=1-Math.pow(1-p/0.30,3);
         pawPos=hand.anim.from.clone().lerp(hand.anim.to,e);
-      }else if(p<0.58){
+        if(g)pawPos.addScaledVector(g.normal,
+          0.07*Math.sin(p/0.30*Math.PI)); /* lift arc */
+      }else if(p<0.50){
         pawPos=hand.anim.to.clone();
         if(g)pawPos.addScaledVector(g.normal,
-          -0.016*Math.sin((p-0.42)/0.16*Math.PI));
+          -0.016*Math.sin((p-0.30)/0.20*Math.PI));
         if(!hand.anim.rung){
           hand.anim.rung=true;
           if(hand.anim.hit&&g){
@@ -19167,7 +19390,7 @@ function maiUpdateArms(now,dt){
           }else coinTone(520,0,0.05);
         }
       }else{
-        var q=(p-0.58)/0.42;
+        var q=(p-0.50)/0.50;
         var e2=q<0.5?2*q*q:1-Math.pow(-2*q+2,2)/2;
         pawPos=hand.anim.to.clone().lerp(idle,e2);
       }
@@ -19371,9 +19594,9 @@ function openCabTalk(n,cc){
    3-song rule. Real play: disc chart + paw taps + music
    via the existing NPC mai flow. */
 function openWatchMia(n){
-  var ch=MAI_SONGS.map(function(song,i){
-    return {zh:song.title,en:'Play this one',fn:function(){
-      closeDialogue();npcRequestMai(n,i);}};});
+  var ch=npcMaiSongPool().map(function(i){
+    return {zh:MAI_SONGS[i].title,en:'Play this one',
+      fn:function(){closeDialogue();npcRequestMai(n,i);}};});
   ch.push({zh:'取消',en:'Cancel',fn:closeDialogue});
   openDialogue({name:'路人',sub:'BYSTANDER（路人）',portrait:'cat',
     line:'想看我打哪一首呢？',choices:ch.slice(0,4)});}
@@ -20482,7 +20705,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.80',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.82',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -20922,6 +21145,87 @@ window.__store1={version:'v0.10.80',mirrorState:mirrorState,weather:WX,player:pl
      cover:maiBoot.trans.active?
        +maiTransCoverK((performance.now()-maiBoot.trans.t0)/1000)
          .toFixed(2):0}:null;},
+  /* v0.10.82 verification: synthetic-chart NPC timing
+     measurement. Virtualises performance.now and steps the
+     real npcMaiUpdate + animateAvatar at 240Hz; reports
+     per-note wind-up start, paw distance at note time and
+     arrival (<10cm) offset. Restores NPC state after. */
+  npcTimingProbe:function(bpm,div,style){
+    var n=catNpcs[0];if(!n)return null;
+    var o=OBJECTS.filter(function(x){
+      return PLAY_TYPES[x.model]==='maimai';})[0];
+    if(!o)return null;
+    npcEndAct(n);n.actsDone=0;
+    var stand=playStandInfo(o,'L');
+    n.px=stand.nx;n.py=stand.ny;
+    n.heading=Math.atan2(-stand.fx,stand.fy);
+    n.av.group.rotation.y=Math.PI-n.heading;
+    n.av.group.position.set(X(n.px),0,Z(n.py));
+    n.av.group.updateMatrixWorld(true);
+    n.state='act';n.sub='play';n.subTimer=0;n.songsDone=0;
+    n.maiStyle=style||'sensor';
+    var interval=60/bpm*(4/div),notes=[];
+    for(var i=0;i<16;i++)notes.push({type:'tap',
+      dir:(i%2)?5:1,t:2.0+i*interval,dur:0});
+    npcMaiAssignHands(notes);
+    var rp=maiRemoteEnsure(o,'L');if(!rp)return null;
+    rp.npc=true;rp.songIdx=1;rp.diffIdx=0;rp.notes=notes;
+    rp.effects=[];rp.state='playing';rp.uiPhase=null;
+    n.act={kind:'mai',o:o,side:'L',rp:rp,songIdx:1,
+      diffIdx:0,playDur:2.0+16*interval+1,finalAcc:99};
+    n.av.play={type:'maimai',since:0};n.av.playBlend=1;
+    n.av.maiCab=o;n.av.maiSide='L';n.av.maiTaps={};
+    n.av.maiHandSm=null;n.av.npcPose=null;
+    var realNow=performance.now.bind(performance);
+    var vt=1000000;
+    performance.now=function(){return vt;};
+    rp.anchorPos=0;rp.anchorAt=vt;rp.pos=0;
+    var g=maiScreenGeom(o,'L');
+    var rec=notes.map(function(){return {};});
+    var dt=1/240;
+    try{
+      for(var step=0;step<240*(3+16*interval);step++){
+        vt+=dt*1000;
+        npcMaiUpdate(n,dt);
+        animateAvatar(n.av,0,0,0,vt,0);
+        var pos=rp.pos;
+        notes.forEach(function(note,idx){
+          var r=rec[idx],sd=note._npcHand;
+          var tp=n.av.maiTaps&&n.av.maiTaps[sd];
+          var palm=n.av.maiPalm&&n.av.maiPalm[sd];
+          if(tp&&tp.predict&&r.wind==null&&
+             Math.abs(tp.dtN-(note.t-pos))<0.01)
+            r.wind=Math.round((pos-note.t)*1000);
+          if(tp&&tp.lift!=null)
+            r.maxLift=Math.max(r.maxLift||0,tp.lift);
+          if(palm&&tp&&tp.target){
+            var d=palm.palm.distanceTo(tp.target);
+            if(r.arrive==null&&pos>note.t-0.6&&d<0.10&&
+               tp.dtN!=null&&Math.abs(tp.dtN-(note.t-pos))<0.01)
+              r.arrive=Math.round((pos-note.t)*1000);
+            if(r.atNote==null&&pos>=note.t)
+              r.atNote=+d.toFixed(3);
+          }});
+        if(pos>2.0+16*interval)break;
+      }
+    }finally{performance.now=realNow;}
+    var rows=rec.slice(2,14);
+    function avg(k){var v=rows.map(function(r){return r[k];})
+      .filter(function(x){return x!=null;});
+      return v.length?+(v.reduce(function(a,b){return a+b;},0)/
+        v.length).toFixed(3):null;}
+    function mx(k){var v=rows.map(function(r){return r[k];})
+      .filter(function(x){return x!=null;});
+      return v.length?Math.max.apply(null,v):null;}
+    var out={bpm:bpm,div:div,style:n.maiStyle,
+      intervalMs:Math.round(interval*1000),
+      windAvgMs:avg('wind'),arriveAvgMs:avg('arrive'),
+      arriveMaxMs:mx('arrive'),distAtNoteAvgM:avg('atNote'),
+      distAtNoteMaxM:mx('atNote'),
+      maxLiftM:mx('maxLift')!=null?
+        +mx('maxLift').toFixed(3):null,rows:rows};
+    npcEndAct(n);n.actsDone=0;n.state='idle';n.timer=999;
+    return out;},
   npcMaiFlowProbe:function(stage){var n=catNpcs[0];if(!n)return null;
     var o=OBJECTS.filter(function(x){
       return PLAY_TYPES[x.model]==='maimai';})[0];
