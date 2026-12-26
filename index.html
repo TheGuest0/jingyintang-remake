@@ -4012,6 +4012,529 @@ function wall62Kit(){
     (lensMesh.geometry.index?lensMesh.geometry.index.count/3:0);
   window.__wall62={tris:Math.round(tris),draws:2};
   return grp;}
+/* ============ v0.10.63 UPPER WALL REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.62 noted next candidate): the upper
+   LightConcrete shell (front y5.8-8.2, sides/back
+   y4.2-8.2) was one flat panel colour with only the
+   v0.10.49 shader seams -- no panel construction, no
+   openings, no string course, no tie holes, so the
+   whole upper half read as a blank grey slab, worst
+   on the side walls. This round: merged precast kit
+   over the existing shell (shell kept as backing) --
+   pilaster fins on the 3.6m module (raking dusk light
+   gets real shadow lines), recessed joint strips on
+   the 1.8m/0.8m panel grid, formwork tie holes,
+   expansion joints with cover plates, string-course
+   flashing at y5.82 (sides/back) + shadow gap under
+   the coping, corner angles, clerestory openings on
+   sides/back (louver head + frosted pane with faint
+   warm night glow, no new real lights), exhaust
+   louvers on the front, conduit run + junction boxes
+   + corner CCTV cameras. Weathering shader:
+   efflorescence bloom, streaks under coping/string
+   course/sills, rust weep under tie-hole rows, algae
+   at the string course, wet darkening, snow only on
+   flashing/sill tops (decay field quoted from
+   norio/tokyo-platform patina.ts MIT, same recipe
+   family as v0.10.49/60/62). Cabinets/furniture
+   untouched; judgement/multiplayer/collision/layout
+   untouched (kit proud of wall by <=0.09m); interior
+   4000K + lights untouched; rain canopy + procedural
+   v0.10.42 not restored. WebGPU copy: onBeforeCompile
+   is WebGL-only, kit geometry still renders there. */
+function up63Inject(mat){
+  mat.customProgramCacheKey=function(){return 'up63';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uFacWet=fac49Uni.uWet;
+    sh.uniforms.uFacSnow=fac49Uni.uSnow;
+    sh.vertexShader='varying vec3 vUpW;varying vec3 vUpN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vUpW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vUpN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uFacWet;uniform float uFacSnow;\n'
+      +'varying vec3 vUpW;varying vec3 vUpN;\n'
+      +'float gUpRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vUpN);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'float top=smoothstep(0.6,0.9,fn.y);'
+      +'float u=adir.x>adir.z?vUpW.z:vUpW.x;'
+      +'vec2 q=top>0.5?vUpW.xz:vec2(u,-vUpW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851).rgb;'
+      +'float runs=texture2D(uFacDecay,'
+      +'vec2(u*2.64,-vUpW.y*0.149)).r;'
+      +'float shade=stain*0.58+detail.r*0.35+runs*0.26+0.09;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      +'diffuseColor.rgb*=1.0-mottle*0.13*vert;'
+      /* efflorescence: pale salt bloom patches */
+      +'float eff=smoothstep(0.62,0.92,detail.r)'
+      +'*(0.35+0.65*smoothstep(0.45,0.80,stain))*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.62,0.63,0.60),eff*0.20);'
+      /* rain streaks under coping / string course / sills */
+      +'float drip=exp(-max(8.18-vUpW.y,0.0)/0.70)'
+      +'+0.8*exp(-max(5.80-vUpW.y,0.0)/0.55)'
+      +'+0.6*exp(-max(6.30-vUpW.y,0.0)/0.40);'
+      +'float streak=smoothstep(0.58,0.86,runs)*drip*vert'
+      +'*(0.35+0.65*mottle);'
+      +'diffuseColor.rgb*=1.0-streak*0.17;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.32,0.33),streak*0.18);'
+      /* rust weep below tie-hole rows */
+      +'float weep=(exp(-abs(vUpW.y-7.72)/0.17)'
+      +'+exp(-abs(vUpW.y-6.92)/0.17)'
+      +'+exp(-abs(vUpW.y-6.12)/0.17)'
+      +'+exp(-abs(vUpW.y-5.32)/0.17)'
+      +'+exp(-abs(vUpW.y-4.52)/0.17))*vert'
+      +'*smoothstep(0.68,0.92,runs);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.17,0.09),weep*0.15);'
+      /* algae film where the string course holds damp */
+      +'float algae=smoothstep(0.45,0.0,abs(vUpW.y-5.62))'
+      +'*(0.30+0.70*smoothstep(0.50,0.82,detail.r))*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.10,0.18,0.06),algae*0.26);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*uFacSnow*0.85);'
+      +'diffuseColor.rgb*=1.0-0.26*uFacWet;'
+      +'gUpRough=(shade-0.55)*0.34+eff*0.16'
+      +'-uFacWet*0.32;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gUpRough,'
+      +'0.20,1.0);');};}
+function up63Kit(){
+  var geos=[],lens=[];
+  function paint(geo,c){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=c[0];col[i*3+1]=c[1];
+      col[i*3+2]=c[2];}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  /* walls: same faces as wall62 (front z=14.00,
+     back z=-14.28, right x=13.61, left x=-13.93);
+     front upper starts above the sign band y5.8,
+     sides/back run y4.2-8.2 but side band zone
+     z>10.6 is covered by the sign returns. */
+  var WALLS=[
+    {axis:'x',fixed:14.00,sign:1,y0:5.80,segs:[[-13.93,13.61]]},
+    {axis:'x',fixed:-14.28,sign:-1,y0:4.20,segs:[[-13.93,13.61]]},
+    {axis:'z',fixed:13.61,sign:1,y0:4.20,segs:[[-14.28,14.00]]},
+    {axis:'z',fixed:-13.93,sign:-1,y0:4.20,segs:[[-14.28,14.00]]}];
+  function wbox(wl,u,y,wid,h,dep,c,tilt){
+    var geo=wl.axis==='x'?new THREE.BoxGeometry(wid,h,dep)
+      :new THREE.BoxGeometry(dep,h,wid);
+    if(tilt){if(wl.axis==='x')geo.rotateX(tilt*wl.sign);
+      else geo.rotateZ(-tilt*wl.sign);}
+    var out=dep/2-0.012;
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*out);
+    else geo.translate(wl.fixed+wl.sign*out,y,u);
+    return paint(geo,c);}
+  function wdisc(wl,u,y,r,c,out){
+    var geo=new THREE.CylinderGeometry(r,r,0.016,10);
+    if(wl.axis==='x')geo.rotateX(Math.PI/2);
+    else geo.rotateZ(Math.PI/2);
+    var o=out==null?0.02:out;
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*o);
+    else geo.translate(wl.fixed+wl.sign*o,y,u);
+    return paint(geo,c);}
+  function wpipe(wl,u,y,len,r,c,horiz){
+    var geo=new THREE.CylinderGeometry(r,r,len,8);
+    if(horiz){if(wl.axis==='x')geo.rotateZ(Math.PI/2);
+      else geo.rotateX(Math.PI/2);}
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*0.055);
+    else geo.translate(wl.fixed+wl.sign*0.055,y,u);
+    return paint(geo,c);}
+  var CONC=[[0.400,0.405,0.390],[0.365,0.375,0.365],
+      [0.435,0.435,0.420],[0.385,0.380,0.360]],
+      JOINT=[0.075,0.080,0.085],FLASH=[0.33,0.36,0.40],
+      FRAME=[0.105,0.115,0.130],DARK=[0.022,0.026,0.032],
+      SLAT=[0.20,0.215,0.23],GALV=[0.33,0.36,0.38],
+      SCREW=[0.50,0.52,0.53],TIE=[0.16,0.15,0.14],
+      BOXC=[0.26,0.28,0.28];
+  WALLS.forEach(function(wl,wi){
+    var y0=wl.y0,y1=8.20,yc=(y0+y1)/2,hh=y1-y0;
+    wl.segs.forEach(function(seg){
+      var u0=seg[0],u1=seg[1],uc=(u0+u1)/2,len=u1-u0;
+      /* shadow gap under coping + drip bead */
+      wbox(wl,uc,8.155,len,0.09,0.045,JOINT);
+      wbox(wl,uc,8.085,len,0.035,0.075,FLASH);
+      /* horizontal panel reveals on the 0.8m grid */
+      [6.60,7.40].forEach(function(ry){
+        wbox(wl,uc,ry,len,0.035,0.03,JOINT);});
+      if(wi>0)wbox(wl,uc,5.00,len,0.035,0.03,JOINT);
+      /* string course: sloped flashing + drip edge
+         (front already has the sign flashing; there a
+         plain shadow gap closes the band) */
+      if(wi===0){wbox(wl,uc,5.865,len,0.07,0.04,JOINT);}
+      else{
+        var su0=u0,su1=(wi>=2)?10.60:u1;
+        wbox(wl,(su0+su1)/2,5.835,su1-su0,0.04,0.20,FLASH,0.22);
+        wbox(wl,(su0+su1)/2,5.765,su1-su0,0.09,0.045,FLASH);
+        wbox(wl,uc,4.245,len,0.09,0.05,JOINT);}
+      /* pilaster fins every 3.6m + joint strips on the
+         1.8m module between them (fac49 seam grid:
+         joints at u=-0.9+1.8k) */
+      for(var k=-8;k<=8;k++){
+        var u=-0.9+k*1.8;
+        if(u<u0+0.35||u>u1-0.35)continue;
+        if(k%2===0){
+          wbox(wl,u,yc,0.20,hh,0.085,CONC[Math.abs(k/2+wi)%4]);
+          wbox(wl,u-0.115,yc,0.03,hh,0.04,JOINT);
+          wbox(wl,u+0.115,yc,0.03,hh,0.04,JOINT);
+        }else wbox(wl,u,yc,0.04,hh,0.03,JOINT);}
+      /* formwork tie holes at panel centres */
+      var rows=wi===0?[6.20,7.00,7.80]:[4.60,5.40,6.20,7.00,7.80];
+      rows.forEach(function(ty){
+        for(var k2=-8;k2<=8;k2++){
+          var u2=k2*1.8;
+          if(u2<u0+0.5||u2>u1-0.5)continue;
+          wdisc(wl,u2,ty,0.030,TIE,0.012);
+          wdisc(wl,u2,ty,0.016,DARK,0.020);}});
+    });});
+  /* corner angles, full upper height */
+  [[13.61,14.00],[-13.93,14.00],[13.61,-14.28],[-13.93,-14.28]]
+  .forEach(function(cn){
+    var y0=cn[1]>0?5.80:4.20,hh=8.20-y0,yc=(8.20+y0)/2;
+    var g1=new THREE.BoxGeometry(0.16,hh,0.055);
+    g1.translate(cn[0]+(cn[0]>0?-0.05:0.05),yc,
+      cn[1]+(cn[1]>0?0.016:-0.016));paint(g1,CONC[1]);
+    var g2=new THREE.BoxGeometry(0.055,hh,0.16);
+    g2.translate(cn[0]+(cn[0]>0?0.016:-0.016),yc,
+      cn[1]+(cn[1]>0?-0.05:0.05));paint(g2,CONC[1]);});
+  /* expansion joints: recessed sealant + cover plate */
+  function expJoint(wl,u){
+    var y0=wl.y0,hh=8.20-y0,yc=(8.20+y0)/2;
+    wbox(wl,u,yc,0.07,hh,0.035,DARK);
+    wbox(wl,u+0.085,yc,0.035,hh,0.06,GALV);
+    for(var y=y0+0.4;y<8.0;y+=0.8)wdisc(wl,u+0.085,y,0.015,SCREW,0.055);}
+  expJoint(WALLS[0],-4.50);expJoint(WALLS[1],2.70);
+  expJoint(WALLS[2],-2.70);expJoint(WALLS[3],0.90);
+  /* clerestory openings: recess, frame, mullions,
+     louver head, frosted lower pane (emissive lens),
+     sloped sill + head flashing */
+  function clerestory(wl,u){
+    var y=6.90,wid=2.40,h=1.10;
+    wbox(wl,u,y,wid,h,0.03,DARK);
+    wbox(wl,u,y+h/2+0.035,wid+0.14,0.07,0.07,FRAME);
+    wbox(wl,u,y-h/2-0.035,wid+0.14,0.07,0.07,FRAME);
+    wbox(wl,u-wid/2-0.035,y,0.07,h,0.07,FRAME);
+    wbox(wl,u+wid/2+0.035,y,0.07,h,0.07,FRAME);
+    [-0.40,0.40].forEach(function(f){
+      wbox(wl,u+f*wid,y,0.05,h,0.055,FRAME);});
+    wbox(wl,u,y+0.10,wid,0.055,0.055,FRAME);
+    for(var i=0;i<3;i++)
+      wbox(wl,u,y+0.22+i*0.13,wid-0.06,0.09,0.02,SLAT,0.7);
+    var lg=wl.axis==='x'?new THREE.BoxGeometry(wid-0.08,0.52,0.02)
+      :new THREE.BoxGeometry(0.02,0.52,wid-0.08);
+    if(wl.axis==='x')lg.translate(u,y-0.26,wl.fixed+wl.sign*0.018);
+    else lg.translate(wl.fixed+wl.sign*0.018,y-0.26,u);
+    if(lg.attributes.uv)lg.deleteAttribute('uv');
+    lens.push(lg);
+    wbox(wl,u,y-h/2-0.10,wid+0.22,0.04,0.20,FLASH,0.25);
+    wbox(wl,u,y+h/2+0.11,wid+0.22,0.035,0.16,FLASH,0.25);}
+  clerestory(WALLS[2],-8.10);clerestory(WALLS[2],0.90);
+  clerestory(WALLS[2],8.10);
+  clerestory(WALLS[3],-8.10);clerestory(WALLS[3],0.90);
+  clerestory(WALLS[3],8.10);
+  clerestory(WALLS[1],-6.30);clerestory(WALLS[1],5.40);
+  /* front exhaust louvers above the sign band */
+  function vent(wl,u,y,wid,h){
+    wbox(wl,u,y,wid,h,0.03,DARK);
+    wbox(wl,u,y+h/2+0.03,wid+0.10,0.06,0.06,FRAME);
+    wbox(wl,u,y-h/2-0.03,wid+0.10,0.06,0.06,FRAME);
+    wbox(wl,u-wid/2-0.03,y,0.06,h,0.06,FRAME);
+    wbox(wl,u+wid/2+0.03,y,0.06,h,0.06,FRAME);
+    var rows=Math.floor(h/0.13);
+    for(var i=0;i<rows;i++)
+      wbox(wl,u,y-h/2+0.09+i*0.13,wid-0.04,0.085,0.02,SLAT,0.7);
+    wbox(wl,u,y-h/2-0.09,wid+0.16,0.035,0.16,FLASH,0.25);}
+  vent(WALLS[0],-9.00,7.45,1.30,0.62);
+  vent(WALLS[0],7.20,7.45,1.30,0.62);
+  vent(WALLS[1],0.00,7.45,1.30,0.62);
+  /* conduit run + junction boxes (sides/back, under
+     the string course) */
+  [1,2,3].forEach(function(wi){
+    var wl=WALLS[wi],u1=wi>=2?10.4:12.6;
+    wpipe(wl,(-12.6+u1)/2,4.58,u1+12.6,0.024,GALV,true);
+    [-9.0,0.0,8.1].forEach(function(u){
+      if(u>u1-0.3)return;
+      wbox(wl,u,4.58,0.20,0.28,0.10,BOXC);
+      wpipe(wl,u,4.95,0.55,0.020,GALV,false);});});
+  /* corner CCTV cameras under the string course */
+  function cctv(wl,u){
+    wbox(wl,u,5.52,0.07,0.16,0.07,FRAME);
+    wbox(wl,u,5.40,0.11,0.11,0.30,[0.55,0.56,0.55],0.35);
+    wdisc(wl,u,5.335,0.035,DARK,0.175);}
+  cctv(WALLS[0],-13.2);cctv(WALLS[0],12.9);
+  cctv(WALLS[2],13.0);cctv(WALLS[3],13.0);
+  cctv(WALLS[1],-13.2);cctv(WALLS[1],12.9);
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.62,metalness:0.10,envMapIntensity:0.55});
+  up63Inject(mat);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var lensMat=new THREE.MeshStandardMaterial({color:0x141a20,
+    emissive:0xffd9a3,emissiveIntensity:0.06,roughness:0.35});
+  lensMat.userData.sfBase=0.22;storefrontMats.push(lensMat);
+  var lensMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lens,false),
+    lensMat);
+  lensMesh.matrixAutoUpdate=false;
+  var grp=new THREE.Group();grp.add(mesh);grp.add(lensMesh);
+  var tris=(merged.index?merged.index.count/3:
+    merged.attributes.position.count/3)+
+    (lensMesh.geometry.index?lensMesh.geometry.index.count/3:0);
+  window.__up63={tris:Math.round(tris),draws:2};
+  return grp;}
+/* ============ v0.10.64 INTERIOR SHELL REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.63 noted props/island edge; prop source
+   models already carry the detail, so the fakest system
+   in frame is now the interior shell): interior walls
+   are one stretched beige texture (wallTex repeat 3x1
+   over 27m walls) with no panel seams, no wainscot, no
+   skirting, no scuffs; the photo-matched black/white
+   checker ceiling (v0.9.2, kept) has no T-grid, no
+   per-tile tone, no pinholes or stains. This round:
+   world-space wall shader (0.9m wallpaper seams, dado
+   line, grooved wainscot, dark skirting, floor-level
+   scuffs, mottling; decay field quoted from
+   norio/tokyo-platform patina.ts MIT, same recipe
+   family as v0.10.49/60/62/63) + ceiling shader
+   (per-tile tone hash, T-grid lines, pinhole speckle,
+   faint water stains, checker kept) + merged fittings
+   kit on the perimeter shell only: cable trunking with
+   junction boxes and socket drops, 4 wall split-AC
+   units with louvers, exit sign over the door, wall
+   clock, poster frames on the south wall, 2 fire
+   extinguishers. Cabinets/furniture untouched;
+   judgement/multiplayer/collision/layout untouched
+   (fittings proud of walls <=0.18m, high or against
+   the south wall); interior ~4000K lights untouched
+   (no light added/changed); rain canopy + procedural
+   v0.10.42 not restored. WebGPU copy: onBeforeCompile
+   is WebGL-only, kit geometry still renders there. */
+function in64Inject(mat,mode){
+  mat.customProgramCacheKey=function(){return 'in64'+mode;};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.vertexShader='varying vec3 vInW;varying vec3 vInN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vInW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vInN=normalize(mat3(modelMatrix)*normal);');
+    var body;
+    if(mode==='wall'){
+      body='{vec3 fn=normalize(vInN);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'float u=adir.x>adir.z?vInW.z:vInW.x;'
+      +'vec2 q=vec2(u,-vInW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'vec3 detail=texture2D(uFacDecay,q*0.851).rgb;'
+      +'float shade=stain*0.58+detail.r*0.35+0.09;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      +'diffuseColor.rgb*=1.0-mottle*0.10*vert;'
+      /* wallpaper seams every 0.9m + dado line */
+      +'float fu=abs(fract(u/0.9)-0.5)*0.9;'
+      +'float seam=smoothstep(0.010,0.003,0.45-fu)*vert;'
+      +'float dado=smoothstep(0.012,0.004,abs(vInW.y-0.92))*vert;'
+      +'diffuseColor.rgb*=1.0-seam*0.30-dado*0.34;'
+      /* grooved wainscot below the dado line */
+      +'float wains=smoothstep(0.94,0.90,vInW.y)*vert;'
+      +'float groove=smoothstep(0.008,0.002,'
+      +'abs(fract(u/0.15)-0.5)*0.15-0.067);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'diffuseColor.rgb*vec3(0.68,0.72,0.70),wains*0.92);'
+      +'diffuseColor.rgb*=1.0-groove*wains*0.22;'
+      /* dark skirting board */
+      +'float skirt=smoothstep(0.105,0.095,vInW.y)*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.23,0.21,0.19),skirt*0.95);'
+      /* scuffs + grime rising from the floor */
+      +'float scuff=smoothstep(0.62,0.92,detail.g)'
+      +'*exp(-max(vInW.y-0.08,0.0)/0.42)*vert;'
+      +'diffuseColor.rgb*=1.0-scuff*0.22;'
+      +'float grime=exp(-max(vInW.y-0.10,0.0)/0.85)*vert;'
+      +'diffuseColor.rgb*=1.0-grime*(0.05+0.10*mottle);'
+      /* faint hand-height polish band */
+      +'float hand=exp(-abs(vInW.y-1.15)/0.30)*vert;'
+      +'gInRough=-hand*0.10-wains*0.16-skirt*0.10'
+      +'+(shade-0.55)*0.22+scuff*0.18;}';
+    }else{ /* ceiling */
+      body='{vec2 cell=floor(vInW.xz/0.75);'
+      +'float hash=fract(sin(dot(cell,vec2(127.1,311.7)))'
+      +'*43758.5453);'
+      +'diffuseColor.rgb*=0.94+hash*0.10;'
+      /* T-grid: dark line + offset highlight at borders */
+      +'vec2 f=abs(fract(vInW.xz/0.75)-0.5)*0.75;'
+      +'float grid=smoothstep(0.016,0.006,0.375-min(f.x,f.y));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.13,0.13,0.14),grid*0.85);'
+      /* acoustic pinholes */
+      +'vec3 detail=texture2D(uFacDecay,vInW.xz*2.6).rgb;'
+      +'float pin=smoothstep(0.72,0.95,detail.g);'
+      +'diffuseColor.rgb*=1.0-pin*0.16*(1.0-grid);'
+      /* faint water stains, mostly on white tiles */
+      +'float stain=texture2D(uFacDecay,vInW.xz*0.11).r;'
+      +'float blot=smoothstep(0.66,0.92,stain);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.52,0.44,0.32),blot*0.16*(1.0-grid));'
+      +'gInRough=(hash-0.5)*0.08+blot*0.10;}';
+    }
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'varying vec3 vInW;varying vec3 vInN;\n'
+      +'float gInRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'+body)
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gInRough,'
+      +'0.18,1.0);');};}
+in64Inject(MAT.wall,'wall');
+in64Inject(MAT.ceil,'ceil');
+function in64Kit(){
+  var geos=[],lens=[];
+  function paint(geo,c,list){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=c[0];col[i*3+1]=c[1];
+      col[i*3+2]=c[2];}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    (list||geos).push(geo);return geo;}
+  function bx(x,y,z,sx,sy,sz,c,rz,ry){
+    var g=new THREE.BoxGeometry(sx,sy,sz);
+    if(rz)g.rotateZ(rz); if(ry)g.rotateY(ry);
+    g.translate(x,y,z);return paint(g,c);}
+  function cyl(x,y,z,r,h,c,axis,seg){
+    var g=new THREE.CylinderGeometry(r,r,h,seg||20);
+    if(axis==='z')g.rotateX(Math.PI/2);
+    if(axis==='x')g.rotateZ(Math.PI/2);
+    g.translate(x,y,z);return paint(g,c);}
+  var TRUNK=[0.72,0.71,0.68],BOXC=[0.62,0.62,0.60],
+      DARK=[0.16,0.16,0.17],WHITE=[0.88,0.88,0.86],
+      FRAME=[0.20,0.20,0.21],RED=[0.62,0.10,0.08],
+      STEEL=[0.55,0.57,0.60];
+  /* perimeter interior faces: west x=-13.41 (face +x),
+     east x=12.88 (face -x), north z=-13.63 (face +z),
+     south z=13.37 (face -z, glass/door in the middle) */
+  var WALLF=[
+    {axis:'z',fixed:-13.41,sign:1,segs:[[-12.5,12.5]]},
+    {axis:'z',fixed:12.88,sign:-1,segs:[[-12.5,12.5]]},
+    {axis:'x',fixed:-13.63,sign:1,segs:[[-12.5,12.0]]},
+    {axis:'x',fixed:13.37,sign:-1,segs:[[-13.2,-6.6],[1.9,12.6]]}];
+  function wbx(wl,u,y,wid,h,dep,c){
+    var off=wl.fixed+wl.sign*dep/2;
+    if(wl.axis==='x')bx(u,y,off,wid,h,dep,c);
+    else bx(off,y,u,dep,h,wid,c);}
+  /* cable trunking at y2.95 + junction boxes + drops */
+  WALLF.forEach(function(wl,wi){
+    wl.segs.forEach(function(sg){
+      var len=sg[1]-sg[0],mid=(sg[0]+sg[1])/2;
+      wbx(wl,mid,2.95,len,0.09,0.05,TRUNK);
+      wbx(wl,mid,2.895,len,0.02,0.065,BOXC);
+      for(var u=sg[0]+1.6;u<sg[1]-0.8;u+=4.5){
+        wbx(wl,u,2.95,0.20,0.20,0.08,BOXC);
+        if(((u*10)|0)%9<4){
+          wbx(wl,u,2.55,0.05,0.62,0.04,TRUNK);
+          wbx(wl,u,2.20,0.14,0.20,0.05,WHITE);
+          wbx(wl,u,2.24,0.07,0.05,0.065,DARK);
+          wbx(wl,u,2.14,0.07,0.05,0.065,DARK);}}});});
+  /* wall split-AC units, high on west/east/north */
+  function ac(wl,u){
+    wbx(wl,u,3.38,1.02,0.34,0.24,WHITE);
+    wbx(wl,u,3.30,0.94,0.05,0.26,BOXC);
+    for(var i=0;i<3;i++)
+      wbx(wl,u,3.24-i*0.035,0.90,0.018,0.20,DARK);
+    wbx(wl,u-0.44,3.38,0.03,0.30,0.25,BOXC);
+    wbx(wl,u+0.44,3.38,0.03,0.30,0.25,BOXC);
+    var off=wl.fixed+wl.sign*0.245;
+    var g=new THREE.BoxGeometry(
+      wl.axis==='x'?0.05:0.012,0.025,
+      wl.axis==='x'?0.012:0.05);
+    if(wl.axis==='x')g.translate(u+0.36,3.46,off);
+    else g.translate(off,3.46,u+0.36);
+    paint(g,[0.2,0.9,0.4],lens);}
+  ac(WALLF[0],-6.0);ac(WALLF[0],6.0);
+  ac(WALLF[1],-2.0);ac(WALLF[2],4.0);
+  /* exit sign over the door, inside face */
+  bx(-2.20,2.92,13.30,0.62,0.24,0.07,WHITE);
+  (function(){
+    var g=new THREE.BoxGeometry(0.56,0.18,0.012);
+    g.translate(-2.20,2.92,13.258);
+    paint(g,[0.05,0.75,0.30],lens);
+    /* running-man abstract: white bars over the green */
+    bx(-2.38,2.92,13.250,0.05,0.13,0.008,WHITE,0.5);
+    bx(-2.30,2.86,13.250,0.04,0.11,0.008,WHITE,-0.7);
+    bx(-2.05,2.92,13.250,0.16,0.045,0.008,WHITE,0);
+    bx(-1.95,2.92,13.250,0.045,0.045,0.008,WHITE,0.78);})();
+  /* wall clock, north wall */
+  (function(){
+    cyl(0,3.15,-13.55,0.21,0.05,FRAME,'z',28);
+    cyl(0,3.15,-13.52,0.185,0.02,WHITE,'z',28);
+    for(var i=0;i<12;i++){
+      var a=i*Math.PI/6;
+      bx(Math.sin(a)*0.155,3.15+Math.cos(a)*0.155,-13.505,
+        0.012,i%3===0?0.035:0.02,0.008,DARK,-a);}
+    bx(0.035,3.19,-13.50,0.016,0.10,0.008,DARK,-0.7);
+    bx(-0.045,3.12,-13.50,0.012,0.15,0.008,DARK,1.15);
+    cyl(0,3.15,-13.50,0.016,0.012,RED,'z',12);})();
+  /* poster frames, south wall either side of glazing */
+  function poster(x,c1,c2){
+    bx(x,1.95,13.335,0.92,1.28,0.035,FRAME);
+    bx(x,1.95,13.312,0.82,1.18,0.012,c1);
+    cyl(x,2.22,13.302,0.20,0.010,c2,'z',24);
+    bx(x,1.78,13.302,0.58,0.07,0.010,WHITE);
+    bx(x-0.08,1.64,13.302,0.42,0.045,0.010,WHITE);
+    bx(x+0.05,1.53,13.302,0.30,0.045,0.010,c2);}
+  poster(-9.6,[0.10,0.32,0.48],[0.85,0.55,0.15]);
+  poster(-11.2,[0.45,0.12,0.28],[0.90,0.85,0.70]);
+  poster(5.2,[0.12,0.40,0.30],[0.88,0.80,0.55]);
+  poster(6.8,[0.16,0.18,0.42],[0.80,0.30,0.22]);
+  poster(10.4,[0.55,0.38,0.10],[0.15,0.25,0.35]);
+  /* fire extinguishers against the south wall */
+  function ext(x){
+    cyl(x,0.30,13.12,0.085,0.52,RED,'y',18);
+    cyl(x,0.30,13.12,0.088,0.16,WHITE,'y',18);
+    cyl(x,0.60,13.12,0.030,0.09,STEEL,'y',12);
+    bx(x,0.665,13.12,0.16,0.025,0.04,DARK);
+    bx(x+0.09,0.48,13.12,0.035,0.30,0.035,DARK,0.18);
+    cyl(x,0.035,13.12,0.095,0.07,DARK,'y',18);}
+  ext(-6.15);ext(2.15);
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.58,metalness:0.08,envMapIntensity:0.45});
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var lensMat=new THREE.MeshStandardMaterial({vertexColors:true,
+    emissive:0xffffff,emissiveIntensity:0.55,roughness:0.4});
+  lensMat.emissive=new THREE.Color(0x224422);
+  var lensMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lens,false),
+    lensMat);
+  lensMesh.matrixAutoUpdate=false;
+  var grp=new THREE.Group();grp.add(mesh);grp.add(lensMesh);
+  var tris=(merged.index?merged.index.count/3:
+    merged.attributes.position.count/3)+
+    (lensMesh.geometry.index?lensMesh.geometry.index.count/3:0);
+  window.__in64={tris:Math.round(tris),draws:2};
+  return grp;}
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -4031,7 +4554,12 @@ function wall62Kit(){
     inner.position.set(-0.16,0,-0.14);
     inner.traverse(function(m){
       if(!m.isMesh)return;
-      if(/^(Glass_Door_|GlazingPost\.002|GlazingRail_Bottom)/.test(m.name))
+      /* v0.10.63.1: GLTFLoader sanitizes node names
+         (PropertyBinding strips '.'), so the model's
+         centre post arrives as GlazingPost002, not
+         GlazingPost.002 -- the old pattern never matched
+         and the post stood in the doorway centre */
+      if(/^(Glass_Door_|GlazingPost\.?002|GlazingRail_Bottom)/.test(m.name))
         m.visible=false;
       /* v0.10.45.1 flat grey ForecourtSlab/Ramp/YellowLine
          removed, rebuilt as apron.glb forecourt pavers */
@@ -4075,6 +4603,8 @@ function wall62Kit(){
     scene.add(sign60Kit()); /* v0.10.60 sign fascia */
     scene.add(glass61Kit()); /* v0.10.61 bands/gaskets */
     scene.add(wall62Kit()); /* v0.10.62 lower wall kit */
+    scene.add(in64Kit()); /* v0.10.64 interior shell kit */
+    scene.add(up63Kit()); /* v0.10.63 upper wall kit */
     if(window.__fac49){var seen49={};
       inner.traverse(function(m){if(!m.isMesh)return;
         (Array.isArray(m.material)?m.material:[m.material])
@@ -5737,7 +6267,7 @@ function updateAutoDoor(dt){
   autoDoor.panelW=openW/2;
   autoDoor.closedL=DOOR_M.x1+autoDoor.panelW/2;
   autoDoor.closedR=DOOR_M.x2-autoDoor.panelW/2;
-  function panel(zTrack){
+  function panel(zTrack,meet){
     var g=new THREE.Group(),pw=autoDoor.panelW;
     var pane=box(0,doorH/2,0,pw-0.1,doorH-0.16,0.02,MAT.glass,g);
     pane.renderOrder=5;
@@ -5750,14 +6280,17 @@ function updateAutoDoor(dt){
     box(0,doorH-0.045,0,pw,0.09,0.055,MAT.alum,g);
     box(0,0.07,0,pw,0.14,0.055,MAT.alum,g);
     box(0,0.98,0,pw,0.06,0.05,MAT.alum,g);
-    box(-pw/2+0.035,doorH/2,0,0.07,doorH,0.055,MAT.alum,g);
-    box(pw/2-0.035,doorH/2,0,0.07,doorH,0.055,MAT.alum,g);
+    /* v0.10.63.1 meeting stile slimmed 0.07->0.05m so
+       the closed centre seam reads as a fine joint */
+    var lw=meet<0?0.05:0.07,rw=meet>0?0.05:0.07;
+    box(-pw/2+lw/2,doorH/2,0,lw,doorH,0.055,MAT.alum,g);
+    box(pw/2-rw/2,doorH/2,0,rw,doorH,0.055,MAT.alum,g);
     g.position.set(0,0,zTrack);
     entranceGroup.add(g);storeReg(g);
     return g;
   }
-  autoDoor.left=panel(z-0.15);
-  autoDoor.right=panel(z-0.08);
+  autoDoor.left=panel(z-0.15,1);
+  autoDoor.right=panel(z-0.08,-1);
   applyAutoDoor();
 })();
 /* ---- WC doors: interior-door GLB, button toggle (v0.9.5) ----
@@ -17692,7 +18225,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.62.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.64.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
