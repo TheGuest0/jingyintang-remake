@@ -4535,6 +4535,162 @@ function in64Kit(){
     (lensMesh.geometry.index?lensMesh.geometry.index.count/3:0);
   window.__in64={tris:Math.round(tris),draws:2};
   return grp;}
+/* ============ v0.10.65 INTERIOR FLOOR REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.64 noted candidate): the interior floor
+   is one 512px canvas texture repeated 12x13 over
+   27x28m -- 0.36m-wide plank rows, one end joint per
+   2.25m tile, uniform roughness 0.52 gloss everywhere,
+   no traffic wear, no scuffs, no dust at the walls, no
+   entrance mat; the biggest interior surface reads as
+   stretched printed vinyl. This round only the floor:
+   world-space plank shader on MAT.wood (0.18m rows,
+   1.5m staggered end joints, per-plank tone/hue hash,
+   stretched grain streaks, bevel seams; polished
+   traffic lanes from the entrance and across the
+   centre aisle, shoe scuffs, wall-edge dust, entrance
+   dirt tracking, per-plank roughness; decay field
+   quoted from norio/tokyo-platform patina.ts MIT, same
+   recipe family as v0.10.49/60/62/63/64) + merged
+   floor kit (ribbed entrance mat with aluminium edge
+   frame, threshold strip, wall-side floor outlet
+   covers). Cabinets/furniture untouched; judgement/
+   multiplayer/collision/layout untouched (mat is
+   18mm visual only, walked over); interior ~4000K
+   lights untouched (no light added/changed); rain
+   canopy + procedural v0.10.42 not restored. WebGPU
+   copy: onBeforeCompile is WebGL-only, kit geometry
+   still renders there. */
+function fl65Inject(mat){
+  mat.customProgramCacheKey=function(){return 'fl65';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.vertexShader='varying vec3 vFlW;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vFlW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    var body='{vec2 p=vFlW.xz;'
+      /* plank layout: 0.18m rows along X, 1.5m boards,
+         staggered end joints per row */
+      +'float row=floor(p.y/0.18);'
+      +'float stag=fract(sin(row*127.1)*43758.5453)*1.5;'
+      +'float col=floor((p.x+stag)/1.5);'
+      +'float ph=fract(sin(dot(vec2(row,col),'
+      +'vec2(127.1,311.7)))*43758.5453);'
+      +'float ph2=fract(sin(dot(vec2(col,row),'
+      +'vec2(269.5,183.3)))*28001.8384);'
+      /* grain: decay field stretched along the board */
+      +'float grain=texture2D(uFacDecay,'
+      +'vec2(p.x*0.055+ph*7.0,p.y*2.35)).r;'
+      +'float fine=texture2D(uFacDecay,'
+      +'vec2(p.x*0.42+ph2*3.0,p.y*9.0)).r;'
+      +'float blot=texture2D(uFacDecay,p*0.045).r;'
+      /* rebuild albedo as warm grey-brown vinyl wood,
+         keeping a whisper of the old map for breakup */
+      +'vec3 base=vec3(0.158,0.129,0.100);'
+      +'base*=0.86+ph*0.30;'
+      +'base*=vec3(1.0+(ph2-0.5)*0.14,1.0,'
+      +'1.0-(ph2-0.5)*0.16);'
+      +'base*=0.86+grain*0.28;'
+      +'base*=0.94+fine*0.12;'
+      +'base*=0.90+blot*0.20;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,base,0.88);'
+      /* seams: row groove + end joint + bevel catch */
+      +'float fr=abs(fract(p.y/0.18)-0.5)*0.18;'
+      +'float seamR=smoothstep(0.006,0.0015,0.09-fr);'
+      +'float fc=abs(fract((p.x+stag)/1.5)-0.5)*1.5;'
+      +'float seamC=smoothstep(0.006,0.0015,0.75-fc);'
+      +'float bev=smoothstep(0.016,0.007,0.09-fr)'
+      +'*(1.0-seamR);'
+      +'diffuseColor.rgb*=1.0-seamR*0.38-seamC*0.33;'
+      +'diffuseColor.rgb*=1.0+bev*0.10;'
+      /* traffic polish: entrance lane + centre aisle +
+         north-south spine, feathered rectangles */
+      +'float laneE=smoothstep(1.9,0.9,abs(p.x+2.2))'
+      +'*smoothstep(2.0,5.0,p.y);'
+      +'float laneC=smoothstep(2.2,1.1,abs(p.y-0.4))'
+      +'*smoothstep(13.5,10.0,abs(p.x));'
+      +'float laneN=smoothstep(1.8,0.9,abs(p.x-0.6))'
+      +'*smoothstep(2.0,-2.0,p.y);'
+      +'float wear=max(laneE,max(laneC*0.85,laneN*0.8));'
+      +'wear*=0.55+0.45*blot;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'diffuseColor.rgb*vec3(1.16,1.13,1.08),wear*0.55);'
+      /* shoe scuffs: crack channel, denser in lanes */
+      +'vec3 det=texture2D(uFacDecay,p*0.85).rgb;'
+      +'float scuff=smoothstep(0.62,0.95,det.g)'
+      +'*(0.35+0.65*wear);'
+      +'diffuseColor.rgb*=1.0-scuff*0.20;'
+      /* dust film along the perimeter walls */
+      +'float edge=min(min(p.x+13.41,12.88-p.x),'
+      +'min(p.y+13.63,13.37-p.y));'
+      +'float dust=smoothstep(0.85,0.12,edge)'
+      +'*(0.5+0.5*blot);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.28,0.25),dust*0.30);'
+      /* tracked-in dirt inside the entrance */
+      +'float dirt=smoothstep(9.2,12.6,p.y)'
+      +'*smoothstep(2.6,1.2,abs(p.x+2.2))'
+      +'*(0.45+0.55*det.r);'
+      +'diffuseColor.rgb*=1.0-dirt*0.26;'
+      +'gFlRough=(ph-0.5)*0.10+(grain-0.5)*0.08'
+      +'-wear*0.24+dust*0.20+scuff*0.10+dirt*0.06'
+      +'+seamR*0.12;}';
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'varying vec3 vFlW;\n'
+      +'float gFlRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'+body)
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gFlRough,'
+      +'0.22,0.95);');};
+  mat.needsUpdate=true;}
+fl65Inject(MAT.wood);
+function fl65Kit(){
+  var geos=[];
+  function paint(geo,c){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=c[0];col[i*3+1]=c[1];
+      col[i*3+2]=c[2];}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function bx(x,y,z,sx,sy,sz,c){
+    var g=new THREE.BoxGeometry(sx,sy,sz);
+    g.translate(x,y,z);return paint(g,c);}
+  var MATC=[0.13,0.13,0.14],RIB=[0.20,0.20,0.21],
+      ALU=[0.58,0.60,0.62],DARK=[0.16,0.16,0.17];
+  /* ribbed entrance mat inside the auto door */
+  bx(-2.20,0.009,12.42,2.70,0.018,1.70,MATC);
+  for(var i=0;i<17;i++)
+    bx(-2.20,0.020,11.66+i*0.095,2.58,0.006,0.045,RIB);
+  /* aluminium edge frame + threshold strip */
+  bx(-2.20,0.011,11.545,2.78,0.022,0.05,ALU);
+  bx(-3.575,0.011,12.42,0.05,0.022,1.78,ALU);
+  bx(-0.825,0.011,12.42,0.05,0.022,1.78,ALU);
+  bx(-2.20,0.012,13.33,2.40,0.024,0.10,ALU);
+  bx(-2.20,0.026,13.33,2.40,0.006,0.03,DARK);
+  /* floor outlet covers along the walls */
+  [[-12.95,-6],[-12.95,4],[12.42,-2],[12.42,7],
+   [-6,-13.15],[6,-13.15]].forEach(function(q){
+    bx(q[0],0.006,q[1],0.24,0.012,0.24,ALU);
+    bx(q[0],0.013,q[1],0.17,0.004,0.17,DARK);
+    bx(q[0],0.016,q[1],0.05,0.004,0.10,ALU);});
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.62,metalness:0.18,envMapIntensity:0.5});
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var tris=merged.index?merged.index.count/3:
+    merged.attributes.position.count/3;
+  window.__fl65={tris:Math.round(tris),draws:1};
+  return mesh;}
+scene.add(fl65Kit()); /* v0.10.65 floor kit */
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -18225,7 +18381,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.64.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.65',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
