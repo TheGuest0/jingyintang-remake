@@ -3728,6 +3728,276 @@ function glass61Kit(){
   window.__glass61={tris:Math.round(tris),draws:2};
   return grp;}
 glass61Inject(MAT.glass);
+/* ============ v0.10.62 LOWER WALL REALISM ==========
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.61 noted next candidate): the charcoal
+   lower walls (y0-4.2, all four sides) were one uniform
+   ribbed sheet with shader seam lines only -- no panel
+   construction, no top flashing under the sign band, no
+   corner trims, no vents, conduit, service panels or
+   fasteners, so the whole ground floor read as a flat
+   dark skirt. This round: merged cladding kit over the
+   existing sheet (sheet kept as backing, ribs still
+   show between battens) -- standing-seam battens every
+   0.90m, horizontal girt reveal at y2.10, plinth cap
+   rail, sloped top flashing with drip edge, corner
+   angles, fastener rows, louver vents, service/access
+   panels, meter cabinet + conduit runs + junction
+   boxes, hose bib, notice plates by the door, and
+   wall-pack light fixtures (emissive lens, night glow
+   via storefrontMats; no new real lights). Weathering
+   shader: chalking, streaks under flashing/girt, rust
+   weep under fastener rows, base splash/moss, wet
+   darkening, snow only on flashing tops (decay field
+   quoted from norio/tokyo-platform patina.ts MIT, same
+   recipe family as v0.10.49/60). Cabinets/furniture
+   untouched; judgement/multiplayer/collision/layout
+   untouched (kit proud of wall by <=0.10m, inside the
+   existing plinth/sign shadow lines); interior 4000K
+   + lights untouched; rain canopy + procedural
+   v0.10.42 not restored. WebGPU copy: onBeforeCompile
+   is WebGL-only, kit geometry still renders there. */
+function wall62Inject(mat){
+  mat.customProgramCacheKey=function(){return 'wall62';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.uniforms.uFacWet=fac49Uni.uWet;
+    sh.uniforms.uFacSnow=fac49Uni.uSnow;
+    sh.vertexShader='varying vec3 vWlW;varying vec3 vWlN;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vWlW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+      +'vWlN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'uniform float uFacWet;uniform float uFacSnow;\n'
+      +'varying vec3 vWlW;varying vec3 vWlN;\n'
+      +'float gWlRough=0.0;\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vWlN);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'float top=smoothstep(0.6,0.9,fn.y);'
+      +'float u=adir.x>adir.z?vWlW.z:vWlW.x;'
+      +'vec2 q=top>0.5?vWlW.xz:vec2(u,-vWlW.y);'
+      +'float stain=texture2D(uFacDecay,q*0.143).r;'
+      +'float detail=texture2D(uFacDecay,q*0.851).r;'
+      +'float runs=texture2D(uFacDecay,'
+      +'vec2(u*2.64,-vWlW.y*0.149)).r;'
+      +'float shade=stain*0.58+detail*0.35+runs*0.26+0.09;'
+      +'float mottle=smoothstep(0.55,1.05,shade);'
+      /* UV chalking fades charcoal toward grey-blue,
+         stronger high on the wall */
+      +'float chalk=(0.30+0.70*smoothstep(0.4,4.2,vWlW.y))'
+      +'*(0.35+0.65*mottle)*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.20,0.22,0.25),chalk*0.16);'
+      +'diffuseColor.rgb*=1.0-mottle*0.10*vert;'
+      /* rain streaks under top flashing + girt reveal */
+      +'float drip=exp(-max(4.18-vWlW.y,0.0)/0.60)'
+      +'+0.7*exp(-max(2.08-vWlW.y,0.0)/0.45);'
+      +'float streak=smoothstep(0.58,0.86,runs)*drip*vert'
+      +'*(0.35+0.65*mottle);'
+      +'diffuseColor.rgb*=1.0-streak*0.15;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.33,0.36),streak*0.16);'
+      /* rust weep below fastener rows */
+      +'float weep=(exp(-abs(vWlW.y-3.92)/0.15)'
+      +'+exp(-abs(vWlW.y-1.98)/0.15)'
+      +'+exp(-abs(vWlW.y-0.52)/0.15))*vert'
+      +'*smoothstep(0.68,0.92,runs);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.17,0.09),weep*0.14);'
+      /* wall-base splash, grime, moss */
+      +'float base=smoothstep(1.0,0.0,vWlW.y)*vert;'
+      +'diffuseColor.rgb*=1.0-base*'
+      +'(0.14+0.28*smoothstep(0.42,0.78,shade));'
+      +'float moss=smoothstep(0.50,0.04,vWlW.y)'
+      +'*(0.30+0.70*smoothstep(0.52,0.80,detail))*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.09,0.17,0.05),moss*0.38);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*uFacSnow*0.85);'
+      +'diffuseColor.rgb*=1.0-0.26*uFacWet;'
+      +'gWlRough=(shade-0.55)*0.32+chalk*0.14'
+      +'-uFacWet*0.32;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gWlRough,'
+      +'0.20,1.0);');};}
+function wall62Kit(){
+  var geos=[],lens=[];
+  function paint(geo,c){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=c[0];col[i*3+1]=c[1];
+      col[i*3+2]=c[2];}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  /* walls: axis = direction u runs, fixed = wall face
+     coordinate, sign = outward. World faces (shell scale
+     1.02/1.01 offset -0.16/-0.14): front z=14.00 with
+     glazing gap x[-5.57,1.17], back z=-14.28,
+     right x=13.61, left x=-13.93, height y0-4.2. */
+  var WALLS=[
+    {axis:'x',fixed:14.00,sign:1,segs:[[-13.93,-5.57],[1.17,13.61]]},
+    {axis:'x',fixed:-14.28,sign:-1,segs:[[-13.93,13.61]]},
+    {axis:'z',fixed:13.61,sign:1,segs:[[-14.28,14.00]]},
+    {axis:'z',fixed:-13.93,sign:-1,segs:[[-14.28,14.00]]}];
+  function wbox(wl,u,y,wid,h,dep,c,tilt){
+    var geo=wl.axis==='x'?new THREE.BoxGeometry(wid,h,dep)
+      :new THREE.BoxGeometry(dep,h,wid);
+    if(tilt){if(wl.axis==='x')geo.rotateX(tilt*wl.sign);
+      else geo.rotateZ(-tilt*wl.sign);}
+    var out=dep/2-0.012;
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*out);
+    else geo.translate(wl.fixed+wl.sign*out,y,u);
+    return paint(geo,c);}
+  function wdisc(wl,u,y,r,c){
+    var geo=new THREE.CylinderGeometry(r,r,0.016,8);
+    if(wl.axis==='x')geo.rotateX(Math.PI/2);
+    else geo.rotateZ(Math.PI/2);
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*0.052);
+    else geo.translate(wl.fixed+wl.sign*0.052,y,u);
+    return paint(geo,c);}
+  function wpipe(wl,u,y,len,r,c,horiz){
+    var geo=new THREE.CylinderGeometry(r,r,len,8);
+    if(horiz){if(wl.axis==='x')geo.rotateZ(Math.PI/2);
+      else geo.rotateX(Math.PI/2);}
+    var out=0.055;
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*out);
+    else geo.translate(wl.fixed+wl.sign*out,y,u);
+    return paint(geo,c);}
+  var BAT=[0.145,0.155,0.175],BAT2=[0.082,0.090,0.105],
+      FLASH=[0.33,0.36,0.40],RAIL=[0.055,0.060,0.070],
+      CORNER=[0.13,0.14,0.155],SCREW=[0.50,0.52,0.53],
+      DARK=[0.028,0.030,0.034],SLAT=[0.115,0.125,0.140],
+      GALV=[0.33,0.36,0.38],BOXC=[0.26,0.28,0.28],
+      WHITE=[0.72,0.73,0.72],RED=[0.42,0.055,0.045],
+      NAVY=[0.045,0.09,0.22];
+  WALLS.forEach(function(wl,wi){
+    wl.segs.forEach(function(seg){
+      var u0=seg[0],u1=seg[1],uc=(u0+u1)/2,len=u1-u0;
+      /* sloped top flashing + drip edge under sign band */
+      wbox(wl,uc,4.205,len,0.04,0.20,FLASH,0.22);
+      wbox(wl,uc,4.135,len,0.09,0.045,FLASH);
+      /* girt reveal + plinth cap rail */
+      wbox(wl,uc,2.10,len,0.055,0.055,RAIL);
+      wbox(wl,uc,0.415,len,0.05,0.075,FLASH);
+      /* standing-seam battens every 0.90m + fasteners */
+      var n=Math.floor(len/0.90);
+      for(var i=0;i<=n;i++){
+        var u=u0+0.45+i*0.90;if(u>u1-0.25)break;
+        wbox(wl,u,2.28,0.05,3.66,0.05,i%2?BAT:BAT2);
+        [0.62,1.98,2.24,3.92].forEach(function(fy){
+          wdisc(wl,u,fy,0.016,SCREW);});}
+    });});
+  /* corner angles */
+  [[13.61,14.00],[-13.93,14.00],[13.61,-14.28],[-13.93,-14.28]]
+  .forEach(function(cn){
+    var g1=new THREE.BoxGeometry(0.14,4.20,0.05);
+    g1.translate(cn[0]+(cn[0]>0?-0.045:0.045),2.10,
+      cn[1]+(cn[1]>0?0.013:-0.013));paint(g1,CORNER);
+    var g2=new THREE.BoxGeometry(0.05,4.20,0.14);
+    g2.translate(cn[0]+(cn[0]>0?0.013:-0.013),2.10,
+      cn[1]+(cn[1]>0?-0.045:0.045));paint(g2,CORNER);});
+  /* louver vents: recess + frame + angled slats */
+  function vent(wl,u,y,wid,h){
+    wbox(wl,u,y,wid,h,0.03,DARK);
+    wbox(wl,u,y+h/2+0.03,wid+0.10,0.06,0.06,FLASH);
+    wbox(wl,u,y-h/2-0.03,wid+0.10,0.06,0.06,FLASH);
+    wbox(wl,u-wid/2-0.03,y,0.06,h,0.06,FLASH);
+    wbox(wl,u+wid/2+0.03,y,0.06,h,0.06,FLASH);
+    var rows=Math.floor(h/0.13);
+    for(var i=0;i<rows;i++)
+      wbox(wl,u,y-h/2+0.09+i*0.13,wid-0.04,0.085,0.02,
+        SLAT,0.7);}
+  vent(WALLS[0],-10.6,3.05,1.30,0.85);
+  vent(WALLS[0],9.6,3.05,1.30,0.85);
+  vent(WALLS[2],-6.0,3.05,1.30,0.85);
+  vent(WALLS[2],5.0,3.05,1.30,0.85);
+  vent(WALLS[3],-4.0,3.05,1.30,0.85);
+  vent(WALLS[3],7.0,3.05,1.30,0.85);
+  vent(WALLS[1],-7.0,3.05,1.30,0.85);
+  vent(WALLS[1],6.0,3.05,1.30,0.85);
+  /* service / access panels with frame, hinges, handle */
+  function panel(wl,u,y,wid,h,c){
+    wbox(wl,u,y,wid,h,0.045,c);
+    wbox(wl,u,y+h/2,wid+0.06,0.05,0.055,RAIL);
+    wbox(wl,u,y-h/2,wid+0.06,0.05,0.055,RAIL);
+    wbox(wl,u-wid/2,y,0.05,h,0.055,RAIL);
+    wbox(wl,u+wid/2,y,0.05,h,0.055,RAIL);
+    [-0.32,0.32].forEach(function(f){
+      wbox(wl,u-wid/2+0.02,y+f*h,0.05,0.12,0.07,GALV);});
+    wbox(wl,u+wid/2-0.10,y,0.035,0.20,0.08,GALV);
+    wdisc(wl,u+wid/2-0.10,y+0.16,0.022,SCREW);}
+  panel(WALLS[0],5.4,1.25,0.78,1.15,[0.14,0.15,0.165]);
+  panel(WALLS[0],-7.6,1.15,0.62,0.95,[0.13,0.14,0.155]);
+  panel(WALLS[2],10.5,1.25,0.78,1.15,[0.14,0.15,0.165]);
+  panel(WALLS[1],0.5,1.25,0.90,1.30,[0.13,0.14,0.155]);
+  /* meter cabinet + conduit + junction boxes (right
+     side near front corner, as services usually are) */
+  panel(WALLS[2],11.9,1.55,0.85,1.25,BOXC);
+  wbox(WALLS[2],11.9,2.02,0.55,0.34,0.07,DARK);
+  wpipe(WALLS[2],11.35,3.05,1.75,0.026,GALV,false);
+  wpipe(WALLS[2],12.45,3.05,1.75,0.026,GALV,false);
+  wpipe(WALLS[2],11.9,3.92,1.35,0.026,GALV,true);
+  wbox(WALLS[2],11.35,2.45,0.16,0.22,0.09,BOXC);
+  wbox(WALLS[2],12.45,2.45,0.16,0.22,0.09,BOXC);
+  /* conduit run + hose bib (left side) */
+  wpipe(WALLS[3],9.5,3.55,7.0,0.024,GALV,true);
+  wpipe(WALLS[3],12.6,2.6,1.9,0.024,GALV,false);
+  wbox(WALLS[3],12.6,1.62,0.18,0.26,0.10,BOXC);
+  wpipe(WALLS[3],-11.5,0.75,0.75,0.028,GALV,false);
+  wbox(WALLS[3],-11.5,0.52,0.10,0.10,0.16,GALV);
+  wdisc(WALLS[3],-11.5,1.14,0.055,RED);
+  /* notice plates by the entrance (hours / no-smoking
+     style enamel plates, geometry lines, no text) */
+  wbox(WALLS[0],1.72,1.72,0.34,0.46,0.025,WHITE);
+  wbox(WALLS[0],1.72,1.88,0.34,0.10,0.032,NAVY);
+  [1.76,1.66,1.56].forEach(function(py){
+    wbox(WALLS[0],1.72,py,0.26,0.028,0.032,RAIL);});
+  wbox(WALLS[0],-5.95,1.72,0.30,0.30,0.025,WHITE);
+  wdisc(WALLS[0],-5.95,1.72,0.105,RED);
+  wbox(WALLS[0],-5.95,1.72,0.20,0.045,0.032,WHITE);
+  /* wall-pack fixtures: housing in kit, warm lens in
+     emissive mesh (night glow, no new real lights) */
+  function wallpack(wl,u){
+    wbox(wl,u,3.72,0.34,0.16,0.17,[0.09,0.095,0.105]);
+    wbox(wl,u,3.83,0.38,0.04,0.21,FLASH,0.25);
+    var lg=wl.axis==='x'?new THREE.BoxGeometry(0.28,0.05,0.13)
+      :new THREE.BoxGeometry(0.13,0.05,0.28);
+    if(wl.axis==='x')lg.translate(u,3.635,
+      wl.fixed+wl.sign*0.075);
+    else lg.translate(wl.fixed+wl.sign*0.075,3.635,u);
+    if(lg.attributes.uv)lg.deleteAttribute('uv');
+    lens.push(lg);}
+  wallpack(WALLS[0],-10.6);wallpack(WALLS[0],9.6);
+  wallpack(WALLS[0],3.4);wallpack(WALLS[0],-12.6);
+  wallpack(WALLS[2],0.0);wallpack(WALLS[3],1.0);
+  wallpack(WALLS[1],-1.0);
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.52,metalness:0.38,envMapIntensity:0.65});
+  wall62Inject(mat);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var lensMat=new THREE.MeshStandardMaterial({color:0x2a2118,
+    emissive:0xffc98a,emissiveIntensity:0.3,roughness:0.4});
+  lensMat.userData.sfBase=0.85;storefrontMats.push(lensMat);
+  var lensMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lens,false),
+    lensMat);
+  lensMesh.matrixAutoUpdate=false;
+  var grp=new THREE.Group();grp.add(mesh);grp.add(lensMesh);
+  var tris=(merged.index?merged.index.count/3:
+    merged.attributes.position.count/3)+
+    (lensMesh.geometry.index?lensMesh.geometry.index.count/3:0);
+  window.__wall62={tris:Math.round(tris),draws:2};
+  return grp;}
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -3790,6 +4060,7 @@ glass61Inject(MAT.glass);
     scene.add(roof59Kit()); /* v0.10.59 roof equipment */
     scene.add(sign60Kit()); /* v0.10.60 sign fascia */
     scene.add(glass61Kit()); /* v0.10.61 bands/gaskets */
+    scene.add(wall62Kit()); /* v0.10.62 lower wall kit */
     if(window.__fac49){var seen49={};
       inner.traverse(function(m){if(!m.isMesh)return;
         (Array.isArray(m.material)?m.material:[m.material])
@@ -17415,7 +17686,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.61',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.62',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
