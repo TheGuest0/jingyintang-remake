@@ -1352,7 +1352,7 @@ function makeSeaMaterial(){
      '  R=normalize(R);',
      '  vec3 refl=skyColor(R,0.0);',
      '  vec3 water=mix(uShallow,uDeep,',
-     '    smoothstep(0.2,19.0,sd));',
+     '    smoothstep(2.8,19.0,sd));',
      '  water*=0.90+0.20*clamp(crest*2.4+0.5,0.0,1.0);',
      '  vec3 col=mix(water,refl*mix(0.58,0.53,far57),',
      '    clamp(fres*mix(0.90,0.79,far57),0.0,1.0));',
@@ -1385,12 +1385,17 @@ function makeSeaMaterial(){
      '    +fbm(fp55*4.6+13.1)*0.38;',
      '  float swash55=0.5+0.5*sin(sd*1.45-uTime*1.05',
      '    +(fbm(p*0.22)-0.5)*2.6);',
-     '  float front55=smoothstep(4.8,0.15,sd);',
+     /* v0.10.67: foam bands moved seaward to the real
+        waterline (sd~2.9 where the rebuilt sand apron
+        crosses sea level); before, the strongest foam
+        sat at sd<0.15 under the flat skirt plane and
+        was never visible. */
+     '  float front55=smoothstep(6.4,2.7,sd);',
      '  float band55=pow(swash55,3.0)*front55;',
      '  float shoreFoam=smoothstep(0.42,0.78,',
      '    lace55*0.80+band55*0.65+front55*0.35)*front55;',
-     '  float edgeFoam=smoothstep(2.0,0.05,sd)',
-     '    *smoothstep(0.26,0.64,lace55+0.28*swash55);',
+     '  float edgeFoam=smoothstep(3.7,2.85,sd)',
+     '    *smoothstep(0.46,0.78,lace55+0.28*swash55);',
      '  float streak=fbm(vec2(p.x*0.32+p.y*0.85,',
      '    p.y*0.16-p.x*0.42)+uTime*0.05);',
      '  float caps=smoothstep(0.88,1.08,',
@@ -1399,10 +1404,10 @@ function makeSeaMaterial(){
      '    +smoothstep(0.74,0.94,',
      '      streak57*0.62+streak57b*0.48)*far57',
      '      *(0.05+uCloud*0.05+uRain*0.20);',
-     '  col*=1.0-0.16*smoothstep(2.4,0.0,sd);',
-     '  float foam=clamp(shoreFoam*0.82+edgeFoam*0.78+caps,',
+     '  col*=1.0-0.16*smoothstep(4.4,2.7,sd);',
+     '  float foam=clamp(shoreFoam*0.38+edgeFoam*0.46+caps,',
      '    0.0,0.88)*(1.0-uNight*0.72);',
-     '  vec3 foamCol=mix(vec3(0.90,0.93,0.94),refl*0.85,0.38);',
+     '  vec3 foamCol=mix(vec3(0.85,0.89,0.90),refl*0.85,0.42);',
      '  col=mix(col,foamCol,foam);',
      '  col=mix(col,vec3(0.60,0.66,0.72),uSnow*0.42);',
      /* fog toward the sky colour in this view direction */
@@ -1507,8 +1512,30 @@ scene.add(seaMesh);
 /* shore skirt: sand slope from island edge into the water,
    so asphalt never slices straight into the sea */
 (function(){
-  var sand=new THREE.MeshStandardMaterial({color:0xc9b18c,
-    roughness:1,envMapIntensity:0.3});
+  /* v0.10.67 island-edge realism (loop: next fakest
+     named in v0.10.66 README). Audit: the shore was
+     four flat cream planes at y=-0.19 whose ruler-
+     straight outer edges sliced into the sea (visible
+     as tan strips through the water), the sea foam
+     band sat underneath them, and shore rocks sat on
+     the flat plane with no waterline. Rebuilt as one
+     noise-displaced sand apron ring: sloped profile
+     from under the pavement down through an irregular
+     waterline to below sea level, vertex-colour dry/
+     damp/wet/submerged-algae bands; foam bands on sea
+     + sand moved to the real waterline (sd~2.9);
+     instanced shore rocks get a wet/algae band by
+     world height. Cabinets/furniture untouched;
+     judgement/multiplayer/collision/layout untouched
+     (apron is below pavement level, outside the
+     walkable island rect); interior ~4000K + lights
+     untouched; rain canopy + procedural v0.10.42 not
+     restored. Decay/grain recipe family quoted from
+     norio/tokyo-platform patina.ts (MIT), same as
+     v0.10.49-66. WebGL onBeforeCompile path; apron
+     geometry + vertex colours render on WebGPU too. */
+  var sand=new THREE.MeshStandardMaterial({color:0xffffff,
+    roughness:1,envMapIntensity:0.3,vertexColors:true});
   /* v0.10.55 wet-sand skirt: grain/mottle, dark wet band and
      animated foam lace at the waterline (island-rect SDF,
      same swash phase as the sea), wet sheen via roughness.
@@ -1538,7 +1565,7 @@ scene.add(seaMesh);
       +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.90,0.84),shell*0.5);'
       +'vec2 sq=abs(sp-vec2(0.0,7.75))-vec2(17.0,23.25);'
       +'float ssd=length(max(sq,vec2(0.0)))+min(max(sq.x,sq.y),0.0);'
-      +'float wet55=smoothstep(1.5,3.1,ssd'
+      +'float wet55=smoothstep(0.9,2.7,ssd'
       +'  +(sandNoise(sp*0.8)-0.5)*0.9);'
       +'diffuseColor.rgb*=1.0-wet55*0.34;'
       +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.36,0.32,0.26),wet55*0.30);'
@@ -1547,9 +1574,10 @@ scene.add(seaMesh);
       +'float slace=sandNoise(sfp*1.65)*0.62+sandNoise(sfp*4.6+13.1)*0.38;'
       +'float sswash=0.5+0.5*sin(ssd*1.45-uSandTime*1.05'
       +'  +(sandNoise(sp*0.22)-0.5)*2.6);'
-      +'float sfoam=smoothstep(2.05,3.30,ssd)'
-      +'  *smoothstep(0.30,0.66,slace+0.34*sswash);'
-      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.90,0.92,0.92),sfoam*0.75);'
+      +'float sfoam=smoothstep(2.45,3.05,ssd)'
+      +'  *(1.0-smoothstep(3.05,3.85,ssd))'
+      +'  *smoothstep(0.44,0.74,slace+0.34*sswash);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.90,0.92,0.92),sfoam*0.50);'
       +'gSandRough=-wet55*0.55+sfoam*0.30;}')
       .replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\n'
@@ -1559,17 +1587,124 @@ scene.add(seaMesh);
     color:sand.color.clone()};
   var rock=new THREE.MeshStandardMaterial({color:0x6d6a63,
     roughness:0.95,envMapIntensity:0.35});
-  function skirt(cx,cz,w,d,rot){
-    var m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),sand);
-    m.rotation.x=-Math.PI/2;m.rotation.z=rot||0;
-    m.position.set(cx,-0.19,cz);m.receiveShadow=true;
-    scene.add(m);return m;}
+  /* v0.10.67 shore rocks: wet band + algae by world
+     height so they sit in the water instead of on it */
+  rock.customProgramCacheKey=function(){return 'rock67';};
+  rock.onBeforeCompile=function(sh){
+    sh.vertexShader='varying vec3 vRockW;\n'+sh.vertexShader
+      .replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vec4 wp67=vec4(transformed,1.0);\n'
+      +'#ifdef USE_INSTANCING\n'
+      +'wp67=instanceMatrix*wp67;\n#endif\n'
+      +'vRockW=(modelMatrix*wp67).xyz;');
+    sh.fragmentShader='varying vec3 vRockW;\n'
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{float wet67=smoothstep(-0.05,-0.34,vRockW.y);'
+      +'float alg67=smoothstep(-0.30,-0.55,vRockW.y);'
+      +'diffuseColor.rgb*=1.0-wet67*0.38;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.23,0.30,0.22),alg67*0.55);}');};
   var W=ISLE.x1-ISLE.x0,D=ISLE.z1-ISLE.z0,
       cx=(ISLE.x0+ISLE.x1)/2,cz=(ISLE.z0+ISLE.z1)/2;
-  skirt(cx,ISLE.z1+1.6,W+6.4,3.6);
-  skirt(cx,ISLE.z0-1.6,W+6.4,3.6);
-  skirt(ISLE.x0-1.6,cz,3.6,D);
-  skirt(ISLE.x1+1.6,cz,3.6,D);
+  /* v0.10.67 sand apron ring (replaces 4 flat skirt
+     planes, removed not hidden): rounded-rect
+     perimeter sampled every ~0.5m, sloped cross-
+     section tucked under pavement (d=-0.7,y=0.03)
+     down past sea level (-0.38 at d~2.9) to d=5.4
+     under water; along-shore noise undulates height
+     and shifts the outer rings so the waterline
+     wanders instead of ruling a straight line. */
+  (function(){
+    function h2(a,b){var s=Math.sin(a*127.1+b*311.7)
+      *43758.5453;return s-Math.floor(s);}
+    function vn(x,y){var ix=Math.floor(x),iy=Math.floor(y),
+      fx=x-ix,fy=y-iy;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+      return h2(ix,iy)*(1-fx)*(1-fy)+h2(ix+1,iy)*fx*(1-fy)
+        +h2(ix,iy+1)*(1-fx)*fy+h2(ix+1,iy+1)*fx*fy;}
+    function fbm2(x,y){return vn(x,y)*0.62
+      +vn(x*2.13+5.2,y*2.13+1.3)*0.38;}
+    var hx=17,hz=23.25,ccx=0,ccz=7.75,cr=5;
+    /* perimeter samples: [x,z,nx,nz,s] */
+    var pts=[],sAcc=0;
+    function seg(x0,z0,x1,z1,nx,nz){
+      var len=Math.hypot(x1-x0,z1-z0),n=Math.max(2,
+        Math.round(len/0.5));
+      for(var i=0;i<n;i++){var t=i/n;
+        pts.push([x0+(x1-x0)*t,z0+(z1-z0)*t,nx,nz,
+          sAcc+len*t]);}
+      sAcc+=len;}
+    function arc(ax,az,a0,a1){
+      var len=Math.abs(a1-a0)*cr,n=Math.max(2,
+        Math.round(len/0.5));
+      for(var i=0;i<n;i++){var a=a0+(a1-a0)*i/n;
+        pts.push([ax+Math.cos(a)*cr,az+Math.sin(a)*cr,
+          Math.cos(a),Math.sin(a),sAcc+len*i/n]);}
+      sAcc+=len;}
+    /* south edge z=31 west->east, then CCW */
+    seg(ccx-hx+cr,ccz+hz,ccx+hx-cr,ccz+hz,0,1);
+    arc(ccx+hx-cr,ccz+hz-cr,Math.PI/2,0);
+    seg(ccx+hx,ccz+hz-cr,ccx+hx,ccz-hz+cr,1,0);
+    arc(ccx+hx-cr,ccz-hz+cr,0,-Math.PI/2);
+    seg(ccx+hx-cr,ccz-hz,ccx-hx+cr,ccz-hz,0,-1);
+    arc(ccx-hx+cr,ccz-hz+cr,-Math.PI/2,-Math.PI);
+    seg(ccx-hx,ccz-hz+cr,ccx-hx,ccz+hz-cr,-1,0);
+    arc(ccx-hx+cr,ccz+hz-cr,Math.PI,Math.PI/2);
+    var prof=[[-0.7,0.03],[0.0,-0.03],[0.8,-0.09],
+      [1.6,-0.16],[2.3,-0.25],[2.9,-0.38],[3.5,-0.56],
+      [4.3,-0.80],[5.4,-1.10]];
+    var dry=[0.80,0.70,0.54],damp=[0.64,0.55,0.42],
+      wet=[0.46,0.40,0.31],sub=[0.31,0.35,0.27];
+    function colAt(y,nz2){
+      var c;
+      if(y>-0.14)c=dry.map(function(v,i){
+        return v+(damp[i]-v)*Math.min(1,(-0.02-y)/0.12);});
+      else if(y>-0.40)c=damp.map(function(v,i){
+        return v+(wet[i]-v)*Math.min(1,(-0.14-y)/0.26);});
+      else c=wet.map(function(v,i){
+        return v+(sub[i]-v)*Math.min(1,(-0.40-y)/0.35);});
+      var m=0.88+nz2*0.24;
+      return [c[0]*m,c[1]*m,c[2]*m];}
+    var pos=[],col=[],idx=[],NP=pts.length,NQ=prof.length;
+    for(var i2=0;i2<NP;i2++){
+      var P=pts[i2],s=P[4];
+      var wob=(fbm2(s*0.055,3.7)-0.5)*1.15
+        +(fbm2(s*0.21,9.1)-0.5)*0.45;
+      for(var j=0;j<NQ;j++){
+        var d=prof[j][0],y=prof[j][1];
+        var out=Math.max(0,Math.min(1,(d+0.7)/3.6));
+        var dd=d+wob*out;
+        var yy=y+(fbm2(s*0.16+d*0.35,d*0.8)-0.5)
+          *0.13*out
+          +(fbm2(s*0.045,7.9)-0.5)*0.10*out;
+        if(j===0)yy=0.03;
+        pos.push(P[0]+P[2]*dd,yy,P[1]+P[3]*dd);
+        var cc=colAt(yy,fbm2(s*0.5,d*1.4));
+        col.push(cc[0],cc[1],cc[2]);}}
+    for(var i3=0;i3<NP;i3++){
+      var iN=(i3+1)%NP;
+      for(var j2=0;j2<NQ-1;j2++){
+        var a=i3*NQ+j2,b=iN*NQ+j2;
+        /* v0.10.67.1 winding fix: perimeter runs
+           clockwise from above (tangent x outward
+           = -y on every side), so triangles must
+           start outward-first or the whole apron
+           is backface-culled with downward normals
+           (Space audit P0; numeric check: all
+           4,896 tris had normalY<0). */
+        idx.push(a,a+1,b,b,a+1,b+1);}}
+    var g=new THREE.BufferGeometry();
+    g.setAttribute('position',
+      new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('color',
+      new THREE.Float32BufferAttribute(col,3));
+    g.setIndex(idx);g.computeVertexNormals();
+    var apron=new THREE.Mesh(g,sand);
+    apron.receiveShadow=true;scene.add(apron);
+    window.__edge67={tris:idx.length/3,perim:NP,
+      prof:NQ};})();
   /* scattered shore rocks, one instanced draw */
   var rockGeo=new THREE.DodecahedronGeometry(0.55,0);
   var rocks=new THREE.InstancedMesh(rockGeo,rock,72);
@@ -1580,7 +1715,8 @@ scene.add(seaMesh);
     else if(t<0.5){px=ISLE.x1+2.6;pz=ISLE.z1-(t-0.3)/0.2*D;}
     else if(t<0.8){px=ISLE.x1-(t-0.5)/0.3*W;pz=ISLE.z0-2.6;}
     else{px=ISLE.x0-2.6;pz=ISLE.z0+(t-0.8)/0.2*D;}
-    dummy.position.set(px+(wxHash(i*3)-0.5)*1.6,-0.28,
+    dummy.position.set(px+(wxHash(i*3)-0.5)*1.6,
+      -0.34+wxHash(i*11)*0.22,
       pz+(wxHash(i*7)-0.5)*1.6);
     dummy.rotation.set(wxHash(i)*3,wxHash(i*2)*3,0);
     var s=0.6+wxHash(i*5)*1.3;
@@ -4691,6 +4827,213 @@ function fl65Kit(){
   window.__fl65={tris:Math.round(tris),draws:1};
   return mesh;}
 scene.add(fl65Kit()); /* v0.10.65 floor kit */
+/* ============ v0.10.66 CEILING FIXTURE REALISM ============
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.65 noted candidate): the ceiling lights
+   are 64 uniform emissive slabs (0.74m, one flat white,
+   39 lit / 25 flat grey) with no diffuser texture, no
+   per-panel brightness or ageing, no frame trim or
+   screws -- and the vent branch in the panel loop can
+   never fire ((lx+ly)%24 is never 8 on this grid), so
+   the ceiling has no HVAC diffusers, sprinklers, smoke
+   detectors or speakers at all. This round only the
+   ceiling fixtures: world-space diffuser shader on
+   MAT.led / MAT.ledOff (prismatic speckle, centre-bright
+   edge falloff, per-panel brightness hash, a few aged
+   yellowed panels, dust specks; decay field quoted
+   from norio/tokyo-platform patina.ts MIT, same recipe
+   family as v0.10.49/60/62/63/64/65) + merged fixture
+   kit (frame trim + corner screws on all 64 panels,
+   8 square HVAC diffusers over off panels, 12 sprinkler
+   heads, 8 smoke detectors with LED, 6 PA speakers,
+   3 PIR sensors). Cabinets/furniture untouched;
+   judgement/multiplayer/collision/layout untouched
+   (all kit at y>=3.87, above head height); interior
+   ~4000K lights untouched (no light added/changed,
+   emissive tint stays warm-white); rain canopy +
+   procedural v0.10.42 not restored. WebGPU copy:
+   onBeforeCompile is WebGL-only, kit geometry still
+   renders there. */
+function ceil66Inject(mat,lit){
+  mat.customProgramCacheKey=function(){
+    return lit?'ceil66lit':'ceil66off';};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uFacDecay={value:__facDecay};
+    sh.vertexShader='varying vec3 vC66W;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vC66W=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    var body='{vec2 cp=vC66W.xz;'
+      /* panel grid: centres x=-11.560+i*3.303,
+         z=-12.0+j*3.429 (the lx/ly loop below) */
+      +'vec2 cell=floor((cp-vec2(-11.560,-12.0))'
+      +'/vec2(3.303,3.429)+0.5);'
+      +'vec2 ctr=vec2(-11.560,-12.0)'
+      +'+cell*vec2(3.303,3.429);'
+      +'vec2 loc=cp-ctr;'
+      +'float hash=fract(sin(dot(cell,'
+      +'vec2(127.1,311.7)))*43758.5453);'
+      +'float hash2=fract(sin(dot(cell,'
+      +'vec2(269.5,183.3)))*28001.8384);'
+      /* only the downward face is the diffuser */
+      +'float down=smoothstep(3.965,3.955,vC66W.y);'
+      +'float edge=max(abs(loc.x),abs(loc.y))/0.37;'
+      +'float rim=smoothstep(0.78,1.0,edge);'
+      +'vec3 det=texture2D(uFacDecay,cp*3.1).rgb;'
+      +'vec3 det2=texture2D(uFacDecay,cp*11.0).rgb;'
+      /* prismatic diffuser speckle */
+      +'float prism=0.90+det2.g*0.16+det.r*0.07;'
+      /* dust specks + a few insect shadows, rim-heavy */
+      +'float dust=smoothstep(0.78,0.96,det.g)'
+      +'*(0.35+0.65*rim);'
+      +'float aged=step(0.86,hash2);'
+      +(lit
+        ? 'float bright=(0.76+hash*0.34)*prism'
+          +'*(1.04-rim*0.44)*(1.0-dust*0.42)'
+          +'*(1.0-aged*0.16);'
+          +'gC66Emis=bright;'
+          +'gC66Tint=mix(vec3(1.0),'
+          +'vec3(1.06,0.93,0.74),aged*0.85);'
+          +'gC66Tint*=mix(vec3(1.0),'
+          +'vec3(0.97,1.0,1.04),hash*0.35);'
+          +'diffuseColor.rgb*=0.92+hash*0.10;'
+        : 'diffuseColor.rgb=mix(diffuseColor.rgb,'
+          +'vec3(0.60,0.60,0.58),down*0.72);'
+          +'diffuseColor.rgb*=down*(0.88+hash*0.20)'
+          +'*(1.0-rim*0.28)*(1.0-dust*0.38)'
+          +'*(0.94+det.r*0.10)+(1.0-down);'
+          +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+          +'diffuseColor.rgb*vec3(1.08,0.99,0.82),'
+          +'aged*down*0.8);'
+          +'gC66Emis=0.7+hash*0.5;'
+          +'gC66Tint=vec3(1.0);')
+      +'gC66Rough=(hash-0.5)*0.10+dust*0.16;}';
+    sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
+      +'varying vec3 vC66W;\n'
+      +'float gC66Rough=0.0;float gC66Emis=1.0;\n'
+      +'vec3 gC66Tint=vec3(1.0);\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'+body)
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gC66Rough,'
+      +'0.18,1.0);')
+      .replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n'
+      +'totalEmissiveRadiance*=gC66Emis*gC66Tint;');};}
+ceil66Inject(MAT.led,true);
+ceil66Inject(MAT.ledOff,false);
+function ceil66Kit(){
+  var geos=[],lens=[];
+  function paint(geo,c,list){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=c[0];col[i*3+1]=c[1];
+      col[i*3+2]=c[2];}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    (list||geos).push(geo);return geo;}
+  function bx(x,y,z,sx,sy,sz,c){
+    var g=new THREE.BoxGeometry(sx,sy,sz);
+    g.translate(x,y,z);return paint(g,c);}
+  function cyl(x,y,z,r,h,c,seg,r2){
+    var g=new THREE.CylinderGeometry(
+      r2==null?r:r2,r,h,seg||18);
+    g.translate(x,y,z);return paint(g,c);}
+  var TRIM=[0.80,0.81,0.79],SHADOW=[0.30,0.30,0.30],
+      WHITE=[0.88,0.88,0.86],CAV=[0.045,0.045,0.05],
+      STEEL=[0.58,0.60,0.62],BRASS=[0.62,0.48,0.24],
+      RED=[0.70,0.10,0.08],GRILLE=[0.22,0.22,0.23];
+  /* frame trim + corner screws on every panel */
+  var diffusers={'2,0':1,'7,1':1,'3,2':1,'5,3':1,
+    '0,4':1,'2,5':1,'7,5':1,'3,7':1};
+  for(var i=0;i<8;i++)for(var j=0;j<8;j++){
+    var cx=-11.560+i*3.303,cz=-12.0+j*3.429;
+    bx(cx,3.944,cz-0.415,0.88,0.026,0.05,TRIM);
+    bx(cx,3.944,cz+0.415,0.88,0.026,0.05,TRIM);
+    bx(cx-0.415,3.944,cz,0.05,0.026,0.78,TRIM);
+    bx(cx+0.415,3.944,cz,0.05,0.026,0.78,TRIM);
+    bx(cx,3.950,cz-0.385,0.79,0.010,0.018,SHADOW);
+    bx(cx,3.950,cz+0.385,0.79,0.010,0.018,SHADOW);
+    bx(cx-0.385,3.950,cz,0.018,0.010,0.75,SHADOW);
+    bx(cx+0.385,3.950,cz,0.018,0.010,0.75,SHADOW);
+    [[-0.415,-0.415],[0.415,-0.415],[-0.415,0.415],
+     [0.415,0.415]].forEach(function(s){
+      bx(cx+s[0],3.929,cz+s[1],0.020,0.006,0.020,STEEL);});
+    if(diffusers[i+','+j]){
+      /* square HVAC diffuser over this off panel:
+         stepped concentric rings + dark cavity */
+      bx(cx,3.938,cz,0.80,0.020,0.80,CAV);
+      [0.335,0.235,0.135].forEach(function(r,k){
+        var y=3.930-k*0.012,w=2*r+0.055;
+        bx(cx,y,cz-r,w,0.016,0.055,WHITE);
+        bx(cx,y,cz+r,w,0.016,0.055,WHITE);
+        bx(cx-r,y,cz,0.055,0.016,w-0.11,WHITE);
+        bx(cx+r,y,cz,0.055,0.016,w-0.11,WHITE);});
+      var cone=new THREE.CylinderGeometry(0.02,0.115,
+        0.035,4);
+      cone.rotateY(Math.PI/4);
+      cone.translate(cx,3.898,cz);paint(cone,WHITE);
+    }
+  }
+  /* sprinkler heads between panels */
+  [-9.91,-3.30,3.30,9.91].forEach(function(x){
+    [-10.29,-3.43,3.43].forEach(function(z){
+      cyl(x,3.992,z,0.048,0.014,WHITE,18);
+      cyl(x,3.950,z,0.013,0.075,BRASS,10);
+      bx(x,3.905,z,0.075,0.010,0.016,BRASS);
+      bx(x,3.905,z,0.016,0.010,0.075,BRASS);
+      cyl(x,3.888,z,0.010,0.030,RED,8);
+      cyl(x,3.872,z,0.038,0.008,BRASS,18);});});
+  /* smoke detectors with LED */
+  [[-6.6,-10.29],[6.6,-10.29],[-6.6,-3.43],[6.6,-3.43],
+   [-6.6,3.43],[6.6,3.43],[-6.6,10.29],[6.6,10.29]]
+  .forEach(function(q){
+    cyl(q[0],3.988,q[1],0.075,0.022,WHITE,22);
+    cyl(q[0],3.968,q[1],0.058,0.020,WHITE,22,0.046);
+    cyl(q[0],3.956,q[1],0.040,0.006,SHADOW,22);
+    var g=new THREE.BoxGeometry(0.014,0.008,0.014);
+    g.translate(q[0]+0.045,3.972,q[1]);
+    paint(g,[0.15,0.95,0.35],lens);});
+  /* round PA speakers */
+  [[0,-10.29],[-9.91,0],[9.91,0],[0,0],[-9.91,6.86],
+   [9.91,6.86]].forEach(function(q){
+    cyl(q[0],3.990,q[1],0.125,0.018,TRIM,26);
+    cyl(q[0],3.979,q[1],0.108,0.006,GRILLE,26);
+    [0.082,0.054,0.027].forEach(function(r){
+      var t=new THREE.TorusGeometry(r,0.0045,6,28);
+      t.rotateX(Math.PI/2);
+      t.translate(q[0],3.975,q[1]);paint(t,SHADOW);});});
+  /* PIR motion sensors */
+  [[-2.2,10.29],[-9.91,-6.86],[9.91,-6.86]]
+  .forEach(function(q){
+    bx(q[0],3.975,q[1],0.11,0.045,0.11,WHITE);
+    var s=new THREE.SphereGeometry(0.042,14,10);
+    s.scale(1,0.55,1);s.translate(q[0],3.948,q[1]);
+    paint(s,[0.86,0.84,0.78]);});
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.52,metalness:0.14,envMapIntensity:0.5});
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  var lensMat=new THREE.MeshStandardMaterial({vertexColors:true,
+    emissive:0xffffff,emissiveIntensity:0.9,roughness:0.4});
+  lensMat.emissive=new THREE.Color(0x113311);
+  var lensMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lens,false),
+    lensMat);
+  lensMesh.matrixAutoUpdate=false;
+  var grp=new THREE.Group();grp.add(mesh);grp.add(lensMesh);
+  var tris=(merged.index?merged.index.count/3:
+    merged.attributes.position.count/3)+
+    (lensMesh.geometry.index?lensMesh.geometry.index.count/3:0);
+  window.__ceil66={tris:Math.round(tris),draws:2,
+    panels:64,diffusers:8,sprinklers:12,detectors:8};
+  return grp;}
+scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
 /* Storefront shell (v0.10.1, user-approved 2026-12-22
    「沒事不用改了 可以上了」): hollow 27x28m overlay, front
    facing +Z (south entrance), 3D emissive sign letters,
@@ -5179,6 +5522,289 @@ function outdoorApplyDetail(){
         '#include <metalnessmap_fragment>\n'
         +'metalnessFactor=clamp(metalnessFactor'
         +'+gPropMetal,0.0,1.0);');};}
+
+  /* v0.10.68 guardrail + curb realism (loop: next fakest
+     named in v0.10.67 README). Audit: the perimeter rail
+     was two flat grey planks + a top tube on black posts
+     (Sculta boxes, v0.10.52 prop shader only) reading as
+     a painted fence, and the forecourt curb was one flat
+     concrete strip with a pristine white face + yellow
+     top stripe. This round only that system: old
+     guardrail/curb collects removed (not hidden), rebuilt
+     as one merged kit in the same runs/footprint -- W-beam
+     profile rails (folded crests/valleys catch the rake),
+     H-posts behind with spacer blocks, base plates +
+     anchor bolts, splice plates with bolt heads at every
+     3m joint, recessed reflector housings, end caps;
+     curb rebuilt as 1m blocks with real joints, per-block
+     tone/height jitter, chamfered arris, inset paint band
+     + top stripe. Weathering shader (decay field quoted
+     from norio/tokyo-platform patina.ts, MIT, same recipe
+     family as v0.10.49-67, own scales): galvanised
+     spangle, rust bleed under splice bolts, salt-spray
+     whitening low on the rail, base dirt, concrete
+     aggregate + tyre scuffs + moss, paint chipping back
+     to concrete, wet darkening, snow on up faces.
+     Cabinets/furniture untouched; judgement/chart/
+     multiplayer/collision/layout untouched (same lines,
+     rail face within old 0.13m envelope); indoor ~4000K
+     and indoor lights untouched; awning and procedural
+     v0.10.42 not restored. WebGPU copy: onBeforeCompile
+     is WebGL-only (same as v0.10.44/49-67), geometry and
+     logic synced, no TSL mirror. */
+  function rail68Inject(mat,mode){
+    mat.customProgramCacheKey=function(){
+      return 'rail68-'+mode;};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uRailDecay={value:__decayTex};
+      sh.uniforms.uRailWet=prop52Uni.uWet;
+      sh.uniforms.uRailSnow=prop52Uni.uSnow;
+      sh.vertexShader='varying vec3 vRailW;varying vec3 vRailN;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vRailW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+        +'vRailN=normal;');
+      var body='{vec3 nrm68=normalize(vRailN);'
+        +'vec3 dir68=abs(nrm68);'
+        +'vec2 side68=dir68.x>0.7?vec2(vRailW.z,-vRailW.y)'
+        +':vec2(vRailW.x,-vRailW.y);'
+        +'vec2 q68=dir68.y>0.68?vRailW.xz:side68;'
+        +'float stain68=texture2D(uRailDecay,q68*0.42+0.31).r;'
+        +'float mid68=texture2D(uRailDecay,q68*1.9+0.57).r;'
+        +'vec3 fine68=texture2D(uRailDecay,q68*4.6+0.13).rgb;'
+        +'float micro68=texture2D(uRailDecay,q68*11.0+0.71).b;'
+        +'float runs68=texture2D(uRailDecay,'
+        +'vec2(q68.x*8.5+0.23,q68.y*0.5)).r;'
+        +'float up68=smoothstep(0.55,0.92,nrm68.y);'
+        +'float base68=smoothstep(0.30,0.02,vRailW.y);'
+        +'float shade68=stain68*0.5+mid68*0.35+fine68.r*0.25;'
+        +'diffuseColor.rgb*=0.90+0.20*shade68;'
+        +'diffuseColor.rgb*=1.0-base68*0.36'
+        +'*(0.45+0.55*mid68);';
+      if(mode===0){ /* galvanised steel */
+        body+='float spangle68=smoothstep(0.35,0.85,fine68.g)'
+          +'*0.5+smoothstep(0.4,0.9,micro68)*0.5;'
+          +'diffuseColor.rgb*=0.92+0.16*spangle68;'
+          +'float salt68=smoothstep(0.55,0.10,vRailW.y)'
+          +'*(0.35+0.65*stain68);'
+          +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+          +'vec3(0.62,0.63,0.60),salt68*0.30);'
+          +'float rust68=smoothstep(0.62,0.95,'
+          +'runs68*0.75+shade68*0.45)'
+          +'*(0.35+0.65*smoothstep(0.75,0.15,vRailW.y));'
+          +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+          +'vec3(0.34,0.18,0.09),rust68*0.55);'
+          +'gRailMetal=-rust68*0.55;'
+          +'gRailRough=(shade68-0.55)*0.22+rust68*0.35'
+          +'-spangle68*0.06;';
+      }else{ /* curb concrete + paint */
+        body+='float agg68=smoothstep(0.72,0.97,micro68);'
+          +'diffuseColor.rgb*=1.0-agg68*0.26;'
+          +'diffuseColor.rgb*=0.94+0.12*fine68.b;'
+          +'float scuff68=smoothstep(0.60,0.92,'
+          +'texture2D(uRailDecay,'
+          +'vec2(vRailW.x*0.55+0.41,vRailW.y*6.0)).r)'
+          +'*smoothstep(0.16,0.05,vRailW.y)'
+          +'*(1.0-up68);'
+          +'diffuseColor.rgb*=1.0-scuff68*0.42;'
+          +'float moss68=base68*(0.30+0.70*stain68);'
+          +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+          +'vec3(0.09,0.17,0.05),moss68*0.36);'
+          +'float lum68=dot(diffuseColor.rgb,'
+          +'vec3(0.30,0.59,0.11));'
+          +'float sat68=max(diffuseColor.r,'
+          +'max(diffuseColor.g,diffuseColor.b))'
+          +'-min(diffuseColor.r,'
+          +'min(diffuseColor.g,diffuseColor.b));'
+          +'float painted68=smoothstep(0.55,0.72,lum68)'
+          +'+smoothstep(0.22,0.40,sat68);'
+          +'float chip68=smoothstep(0.58,0.82,'
+          +'mid68*0.55+fine68.r*0.45+base68*0.18)'
+          +'*clamp(painted68,0.0,1.0);'
+          +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+          +'vec3(0.36,0.35,0.32),chip68*0.85);'
+          +'gRailRough=(shade68-0.55)*0.16+chip68*0.20;';
+      }
+      body+='diffuseColor.rgb*=1.0-0.24*uRailWet;'
+        +'float snow68=smoothstep(0.55,0.92,nrm68.y)'
+        +'*uRailSnow*(0.55+0.45*mid68);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.86,0.90,0.97),snow68*0.90);'
+        +'gRailRough+=-0.24*uRailWet+snow68*0.30;}';
+      sh.fragmentShader=('uniform sampler2D uRailDecay;\n'
+        +'uniform float uRailWet;uniform float uRailSnow;\n'
+        +'varying vec3 vRailW;varying vec3 vRailN;\n'
+        +'float gRailRough=0.0;float gRailMetal=0.0;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'+body)
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor'
+        +'+gRailRough,0.16,1.0);')
+        .replace('#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n'
+        +'metalnessFactor=clamp(metalnessFactor'
+        +'+gRailMetal,0.0,1.0);');};}
+  function rail68Kit(){
+    var galv=[],conc=[],lens=[];
+    function paint(list,geo,c){
+      var n=geo.attributes.position.count;
+      var col=new Float32Array(n*3);
+      for(var i=0;i<n;i++){col[i*3]=c[0];col[i*3+1]=c[1];
+        col[i*3+2]=c[2];}
+      geo.setAttribute('color',
+        new THREE.BufferAttribute(col,3));
+      if(geo.attributes.uv)geo.deleteAttribute('uv');
+      list.push(geo);return geo;}
+    var GALV=[0.66,0.69,0.71],GALVD=[0.36,0.39,0.42],
+        POST=[0.30,0.33,0.36],DARK=[0.12,0.13,0.14],
+        BOLT=[0.44,0.46,0.48],WOOD=[0.42,0.33,0.24],
+        CONC=[0.52,0.51,0.48],PAINTW=[0.80,0.79,0.74],
+        PAINTY=[0.78,0.62,0.20],RED=[0.72,0.14,0.10],
+        AMBER=[0.80,0.45,0.10];
+    function hash68(a,b){var s=Math.sin(a*127.1+b*311.7)
+      *43758.5453;return s-Math.floor(s);}
+    function frame(o,d,n){
+      return function(s,t,y){
+        return [o[0]+d[0]*s+n[0]*t,y,o[1]+d[1]*s+n[1]*t];};}
+    function basis(F){
+      var d=F(1,0,0),o=F(0,0,0),nn=F(0,1,0);
+      return new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(d[0]-o[0],0,d[2]-o[2]),
+        new THREE.Vector3(0,1,0),
+        new THREE.Vector3(nn[0]-o[0],0,nn[2]-o[2]));}
+    function boxAt(list,F,s,t,y,ls,lt,ly,c){
+      var geo=new THREE.BoxGeometry(ls,ly,lt);
+      geo.applyMatrix4(basis(F));
+      var p=F(s,t,y);geo.translate(p[0],p[1],p[2]);
+      return paint(list,geo,c);}
+    function cylAt(list,F,s,t,y,r,h,c,axis){
+      var geo=new THREE.CylinderGeometry(r,r,h,6);
+      if(axis==='t')geo.rotateX(Math.PI/2);
+      geo.applyMatrix4(basis(F));
+      var p=F(s,t,y);geo.translate(p[0],p[1],p[2]);
+      return paint(list,geo,c);}
+    function beam(F,s0,s1,prof,c){
+      var pos=[],col=[],idx=[];
+      [s0,s1].forEach(function(s){
+        prof.forEach(function(p){
+          var w=F(s,p[0],p[1]);
+          pos.push(w[0],w[1],w[2]);
+          col.push(c[0]*p[2],c[1]*p[2],c[2]*p[2]);});});
+      var NP=prof.length;
+      for(var i=0;i<NP-1;i++)
+        idx.push(i,i+NP,i+1,i+1,i+NP,i+NP+1);
+      var g=new THREE.BufferGeometry();
+      g.setAttribute('position',
+        new THREE.Float32BufferAttribute(pos,3));
+      g.setAttribute('color',
+        new THREE.Float32BufferAttribute(col,3));
+      g.setIndex(idx);g.computeVertexNormals();
+      galv.push(g);}
+    var TOP=[[0.00,0.80,0.82],[0.07,0.765,1.06],
+      [0.105,0.685,1.14],[0.045,0.620,0.78],
+      [0.105,0.555,1.12],[0.07,0.485,1.02],
+      [0.00,0.455,0.80]];
+    var LOW=[[0.00,0.40,0.82],[0.06,0.375,1.05],
+      [0.085,0.325,1.10],[0.035,0.285,0.80],
+      [0.06,0.245,1.00],[0.00,0.225,0.80]];
+    function railRun(o,d,n,len){
+      var F=frame(o,d,n);
+      beam(F,0,len,TOP,GALV);
+      beam(F,0,len,LOW,GALV);
+      boxAt(galv,F,len/2,0.005,0.805,len,0.05,0.018,GALVD);
+      var nPost=Math.round(len/1.5);
+      for(var i=0;i<=nPost;i++){
+        var s=i*1.5;if(s>len)s=len;
+        boxAt(galv,F,s,-0.14,0.38,0.13,0.10,0.76,POST);
+        boxAt(galv,F,s,-0.085,0.62,0.10,0.05,0.30,WOOD);
+        boxAt(galv,F,s,-0.14,0.775,0.16,0.13,0.03,GALVD);
+        boxAt(galv,F,s,-0.14,0.018,0.26,0.26,0.036,GALVD);
+        [[-0.09,-0.23],[0.09,-0.23],[-0.09,-0.05],
+         [0.09,-0.05]].forEach(function(b){
+          cylAt(galv,F,s+b[0],b[1],0.05,0.016,0.035,BOLT,'y');});
+        cylAt(galv,F,s,0.115,0.685,0.024,0.03,BOLT,'t');
+        cylAt(galv,F,s,0.095,0.325,0.020,0.03,BOLT,'t');
+        if(i<nPost){
+          boxAt(galv,F,s+0.75,0.055,0.62,0.13,0.03,0.11,DARK);
+          boxAt(lens,F,s+0.75,0.078,0.62,0.12,0.016,0.09,RED);}}
+      for(var j=3;j<len;j+=3){
+        boxAt(galv,F,j,0.108,0.628,0.34,0.012,0.30,GALVD);
+        [-0.11,0.11].forEach(function(ds){
+          [0.72,0.54].forEach(function(y){
+            cylAt(galv,F,j+ds,0.12,y,0.018,0.025,BOLT,'t');});});}
+      [0,len].forEach(function(s){
+        boxAt(galv,F,s,0.03,0.51,0.03,0.14,0.60,GALVD);
+        boxAt(lens,F,s+(s===0?0.02:-0.02),0.075,0.62,
+          0.012,0.05,0.09,AMBER);});}
+    railRun([-15,30.55],[1,0],[0,-1],30);
+    railRun([-16.75,16],[0,1],[1,0],15);
+    railRun([16.75,31],[0,-1],[-1,0],15);
+    var FC=frame([-16,15.78],[1,0],[0,1]);
+    for(var bx=0;bx<32;bx++){
+      var cx=-16+bx+0.5;
+      if(cx>-5&&cx<1)continue;
+      var tone=0.90+hash68(bx,3)*0.20;
+      var hh=0.150+(hash68(bx,7)-0.5)*0.008;
+      var cc=[CONC[0]*tone,CONC[1]*tone,CONC[2]*tone];
+      var profC=[[-0.09,0],[0.09,0],[0.09,hh-0.035],
+        [0.055,hh],[-0.09,hh]];
+      var pos=[],col=[],idx=[];
+      [bx+0.006,bx+0.994].forEach(function(s){
+        profC.forEach(function(p){
+          var w=FC(s,p[0],p[1]);
+          pos.push(w[0],w[1],w[2]);
+          col.push(cc[0],cc[1],cc[2]);});});
+      var NPC=profC.length;
+      for(var i2=0;i2<NPC;i2++){
+        var iN=(i2+1)%NPC;
+        idx.push(i2,iN,i2+NPC,iN,iN+NPC,i2+NPC);}
+      idx.push(0,2,1,0,3,2,0,4,3);
+      idx.push(NPC,NPC+1,NPC+2,NPC,NPC+2,NPC+3,
+        NPC,NPC+3,NPC+4);
+      var g2=new THREE.BufferGeometry();
+      g2.setAttribute('position',
+        new THREE.Float32BufferAttribute(pos,3));
+      g2.setAttribute('color',
+        new THREE.Float32BufferAttribute(col,3));
+      g2.setIndex(idx);g2.computeVertexNormals();
+      conc.push(g2);
+      boxAt(conc,FC,bx+0.5,0.0915,hh-0.075,0.96,0.006,
+        0.07,PAINTW);
+      boxAt(conc,FC,bx+0.5,0.02,hh+0.002,0.96,0.07,
+        0.005,PAINTY);
+      boxAt(conc,FC,bx+1.0,-0.015,hh/2,0.012,0.14,hh*0.96,
+        [0.16,0.16,0.15]);}
+    function finish(list,mat){
+      var merged=THREE.BufferGeometryUtils
+        .mergeGeometries(list,false);
+      var mesh=new THREE.Mesh(merged,mat);
+      mesh.castShadow=true;mesh.receiveShadow=true;
+      return mesh;}
+    var galvMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.38,metalness:0.60,
+      envMapIntensity:0.95,side:THREE.DoubleSide});
+    rail68Inject(galvMat,0);
+    var concMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.94,metalness:0.0,
+      envMapIntensity:0.35});
+    rail68Inject(concMat,1);
+    var lensMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.35,metalness:0.0,
+      emissive:new THREE.Color(0.75,0.12,0.06),
+      emissiveIntensity:0.85,envMapIntensity:0.6});
+    var grp=new THREE.Group();
+    var m1=finish(galv,galvMat),m2=finish(conc,concMat),
+        m3=finish(lens,lensMat);
+    grp.add(m1);grp.add(m2);grp.add(m3);
+    function tris(m){var g=m.geometry;
+      return Math.round((g.index?g.index.count
+        :g.attributes.position.count)/3);}
+    window.__rail68={tris:tris(m1)+tris(m2)+tris(m3),
+      galv:tris(m1),conc:tris(m2),lens:tris(m3),draws:3};
+    return grp;}
+  scene.add(rail68Kit()); /* v0.10.68 guardrail+curb */
 
   /* v0.10.47 leaf-spray alpha texture (procedural, near-white
      so vertex colour tints): clustered small leaves on a stem,
@@ -5677,6 +6303,27 @@ function outdoorApplyDetail(){
               wetEnv:tune?tune.wetEnv:undefined,
               color:mat.color.clone()};
             WX_GROUND.push(mat);}});
+        /* v0.10.67: parking markings carry stray
+           stretched triangles reaching z=44.75 / x=+-18.8
+           (visible as tan planks running into the sea);
+           drop any marking triangle with a vertex
+           outside the island rect. */
+        if(kitName==='parking'&&/^markings_/.test(o.name||'')){
+          var gg=o.geometry,pp=gg.attributes.position;
+          var inside=function(vi){var vx=pp.getX(vi),
+            vz=pp.getZ(vi);
+            return vx>=-17.3&&vx<=17.3&&vz>=-16&&vz<=31.3;};
+          if(gg.index){var ia=gg.index.array,keep=[];
+            for(var ti=0;ti<ia.length;ti+=3){
+              if(inside(ia[ti])&&inside(ia[ti+1])
+                &&inside(ia[ti+2]))
+                keep.push(ia[ti],ia[ti+1],ia[ti+2]);}
+            gg.setIndex(keep);}
+          else{var keep2=[];
+            for(var tj=0;tj<pp.count;tj+=3){
+              if(inside(tj)&&inside(tj+1)&&inside(tj+2))
+                keep2.push(tj,tj+1,tj+2);}
+            gg.setIndex(keep2);}}
         o.receiveShadow=true;o.castShadow=false;
         o.frustumCulled=false;o.matrixAutoUpdate=false;});
       scene.add(kits[kitName]);});
@@ -5832,14 +6479,8 @@ function outdoorApplyDetail(){
     collect('core','sculta','bicycle',12.0,0,15.05,-0.05,1);
     collect('core','sculta','signboard',-13.2,0,15.6,0.25,1);
     collect('core','sculta','signboard',13.4,0,28.9,2.85,1);
-    for(var gx2=-15;gx2<15;gx2+=3)
-      collect('core','sculta','guardrail',gx2,0,30.55,0,1);
-    for(var gz2=16;gz2<29;gz2+=3){
-      collect('core','sculta','guardrail',-16.75,0,gz2+3,Math.PI/2,1);
-      collect('core','sculta','guardrail',16.75,0,gz2,-Math.PI/2,1);}
-    for(var cx2=-16;cx2<16;cx2+=2){
-      if(cx2>-5&&cx2<1)continue; /* entrance crossing */
-      collect('core','sculta','curb',cx2,0,15.78,0,1);}
+    /* v0.10.68: guardrail + curb collects removed,
+       rebuilt as rail68Kit() merged kit (same lines) */
     collect('hi','sculta','drain',-8,-0.014,20.65,0,1);
     collect('hi','sculta','drain',6,-0.014,20.65,0,1);
     collect('hi','sculta','drain',-2,-0.008,28.35,0,1);
@@ -7245,12 +7886,143 @@ var cat58Uni={uCatWet:{value:0},uCatSnow:{value:0},
   uCatSunDir:skyUni.uSunDir,uCatSunCol:skyUni.uSunCol,
   uCatSunI:skyUni.uSunI,uCatNight:skyUni.uNight};
 window.__cat58Uni=cat58Uni;
-function cat58Inject(mat){
+function cat69Glsl(){
+  /* bind-pose local space (model 1.75m): body blob y0.30-1.60,
+     face y1.23-1.37 front +Z, arms |x|0.19-0.85 along X,
+     legs y0-0.44. Bands are smoothstepped so hems read as
+     cloth edges, not paint stripes. */
+  return ''
+  +'float cY=vCatL.y;float cAx=abs(vCatL.x);'
+  +'float cAng=atan(vCatL.z,vCatL.x);'
+  /* garment masks */
+  +'float cTop=1.125-0.065*smoothstep(0.02,0.30,vCatL.z);' /* r2 scoop */
+  +'float mTorso=smoothstep(0.585,0.62,cY)*(1.0-smoothstep(cTop-0.025,cTop,cY))'
+  +'*(1.0-smoothstep(0.40,0.46,cAx));'
+  +'float mSleeve=smoothstep(0.30,0.36,cAx)*(1.0-smoothstep(0.615,0.665,cAx))'
+  +'*(1.0-smoothstep(1.24,1.30,cY))*smoothstep(0.50,0.56,cY);'
+  +'float mShorts=smoothstep(0.175,0.21,cY)*(1.0-smoothstep(0.60,0.635,cY))'
+  +'*(1.0-smoothstep(0.42,0.48,cAx));'
+  +'float mShoe=1.0-smoothstep(0.085,0.115,cY);'
+  +'float mCloth=max(max(mTorso,mSleeve),max(mShorts,mShoe));'
+  /* fabric weave + wrinkle folds (vertical, stronger low torso) */
+  +'float weave=0.96+0.07*catNoise(vec2(cAng*38.0,cY*150.0));'
+  +'float fold=catNoise(vec2(cAng*7.0+3.0,cY*2.2));'
+  +'float wrinkle=1.0-(fold-0.5)*0.22*(1.0-smoothstep(0.62,1.05,cY));'
+  /* shirt base + pattern */
+  +'vec3 shirt=uCatShirt;'
+  +'if(uCatPattern>0.5&&uCatPattern<1.5){' /* stripes */
+  +'  float st=step(0.5,fract(cY*7.5));'
+  +'  shirt=mix(uCatShirt,uCatAccent,st*0.92);}'
+  +'else if(uCatPattern>1.5&&uCatPattern<2.5){' /* chest band */
+  +'  float band=smoothstep(0.86,0.885,cY)*(1.0-smoothstep(0.97,0.995,cY));'
+  +'  shirt=mix(uCatShirt,uCatAccent,band);'
+  +'  float pin=smoothstep(0.845,0.855,cY)*(1.0-smoothstep(0.865,0.875,cY));'
+  +'  shirt=mix(shirt,uCatAccent,pin*0.8);}'
+  +'else if(uCatPattern>2.5&&uCatPattern<3.5){' /* raglan sleeves */
+  +'  shirt=mix(uCatShirt,uCatAccent,'
+  +'    smoothstep(0.30,0.40,cAx)*step(0.60,cY));}'
+  +'else{' /* pocket tee: chest pocket + button dots, front only */
+  +'  float front=smoothstep(0.16,0.26,vCatL.z);'
+  +'  float pocket=front*smoothstep(0.10,0.125,vCatL.x)'
+  +'    *(1.0-smoothstep(0.225,0.25,vCatL.x))'
+  +'    *smoothstep(0.78,0.80,cY)*(1.0-smoothstep(0.90,0.92,cY));'
+  +'  shirt=mix(uCatShirt,uCatAccent,pocket*0.85);'
+  +'  float placket=front*(1.0-smoothstep(0.012,0.03,cAx))'
+  +'    *smoothstep(0.64,0.68,cY)*(1.0-smoothstep(1.06,1.10,cY));'
+  +'  shirt*=1.0-placket*0.18;}'
+  /* ribbed collar / hem / cuffs: darker + fine ribs + stitch dashes */
+  +'float rib=0.90+0.10*sin(cAng*90.0);'
+  +'float collar=smoothstep(cTop-0.045,cTop-0.025,cY)*(1.0-smoothstep(cTop-0.005,cTop+0.02,cY))'
+  +'*(1.0-smoothstep(0.40,0.46,cAx));'
+  +'float hem=smoothstep(0.585,0.605,cY)*(1.0-smoothstep(0.65,0.675,cY))'
+  +'*(1.0-smoothstep(0.40,0.46,cAx));'
+  +'float cuff=smoothstep(0.59,0.615,cAx)*(1.0-smoothstep(0.64,0.665,cAx));'
+  +'vec3 trim=mix(uCatShirt,uCatAccent,0.35)*0.72*rib;'
+  +'shirt=mix(shirt,trim,max(collar,max(hem,cuff)));'
+  +'float stitch=step(0.45,fract(cAng*22.0))'
+  +'*(smoothstep(0.685,0.695,cY)*(1.0-smoothstep(0.705,0.715,cY))'
+  +'+smoothstep(1.065,1.075,cY)*(1.0-smoothstep(1.085,1.095,cY)));'
+  +'shirt=mix(shirt,uCatAccent,stitch*0.55*(1.0-smoothstep(0.40,0.46,cAx)));'
+  +'shirt*=weave*wrinkle;'
+  /* shorts: denim grain, waistband, cuffs, side stripe, pockets */
+  +'vec3 pants=(uCatPants*1.22+vec3(0.035))*(0.92+0.14*catNoise(vec2(cAng*30.0,cY*90.0)));'
+  +'float waist=smoothstep(0.565,0.585,cY)*(1.0-smoothstep(0.615,0.635,cY));'
+  +'pants*=1.0-waist*0.22;'
+  +'float scuff=smoothstep(0.175,0.195,cY)*(1.0-smoothstep(0.235,0.26,cY))'
+  +'*(1.0-smoothstep(0.34,0.42,cAx));'
+  +'pants=mix(pants,pants*1.28+vec3(0.05),scuff*0.7);'
+  +'float sideStripe=smoothstep(0.30,0.335,cAx)'
+  +'*(1.0-smoothstep(0.375,0.41,cAx))'
+  +'*(1.0-smoothstep(0.10,0.22,abs(vCatL.z)));'
+  +'pants=mix(pants,uCatAccent,sideStripe*0.75);'
+  +'pants*=weave;'
+  /* sneakers: accent upper, white sole + toe cap, lace bars */
+  +'vec3 shoe=mix(uCatAccent,uCatShirt,0.45);'
+  +'float sole=1.0-smoothstep(0.030,0.045,cY);'
+  +'shoe=mix(shoe,vec3(0.92,0.92,0.90),sole);'
+  +'float toe=smoothstep(0.10,0.16,vCatL.z)'
+  +'*(1.0-smoothstep(0.05,0.085,cY));'
+  +'shoe=mix(shoe,vec3(0.92,0.92,0.90),toe*0.85);'
+  +'float lace=smoothstep(0.02,0.06,vCatL.z)'
+  +'*(1.0-smoothstep(0.10,0.14,vCatL.z))'
+  +' *step(0.55,fract(cY*46.0))*smoothstep(0.045,0.06,cY);'
+  +'shoe=mix(shoe,vec3(0.95),lace*0.8);'
+  /* compose over fur; hem shadow on fur just below the shirt */
+  +'vec3 cloth=mix(shirt,pants,clamp(mShorts,0.0,1.0));'
+  +'cloth=mix(cloth,shoe,clamp(mShoe,0.0,1.0));'
+  +'diffuseColor.rgb=mix(diffuseColor.rgb,cloth,clamp(mCloth,0.0,1.0));'
+  +'float hemShadow=smoothstep(0.50,0.60,cY)*(1.0-smoothstep(0.60,0.635,cY))'
+  +'*(1.0-smoothstep(0.40,0.46,cAx));'
+  +'diffuseColor.rgb*=1.0-hemShadow*0.16*(1.0-clamp(mCloth,0.0,1.0));'
+  +'gCatRough+=clamp(mCloth,0.0,1.0)*0.12;';
+}
+/* v0.10.69 cat outfit realism (loop: next fakest = NPC/player
+   cats are naked pastel blobs at frame centre while Yu wears
+   a uniform). Garment painted in bind-pose local space inside
+   the v0.10.58 surface shader, so it sticks to the skin
+   through every bone pose with no clipping and no new mesh:
+   tee/hoodie torso + short sleeves + ribbed collar/hem/cuffs,
+   shorts with cuffs, sneakers with soles. Fabric weave,
+   wrinkle folds, dashed stitching, hem shadow on the fur
+   below, denim grain on the shorts (decay/AO recipe family
+   after tokyo-platform patina.ts, MIT). Outfit is chosen by
+   fur-tint index, so NPCs are fixed-seed identical on every
+   client and remote players match automatically via the
+   already-synced tint field -- no protocol change. Yu's
+   clerk model keeps her own uniform (no outfit passed). */
+var CAT_OUTFITS=[ /* per CAT_COLORS index: shirt,accent,pants,pattern */
+  [0x2e6f8e,0xf2e3c6,0x3a4a63,1], /* pink fur: teal stripe tee */
+  [0xd95f43,0xf6ead8,0x44586e,2], /* blue fur: rust chest-band */
+  [0x5b4a8a,0xe8d44d,0x333a45,3], /* green fur: violet raglan */
+  [0x3f7d5a,0xf2e3c6,0x6b5136,4], /* cream fur: green pocket tee */
+  [0xc94f6d,0xf6ead8,0x3a4a63,1], /* lavender: rose stripes */
+  [0x2f5d8a,0xe8d44d,0x4a4238,2], /* peach: navy chest-band */
+  [0xe07b39,0x2e6f8e,0x3f5a4a,3], /* mint: orange raglan */
+  [0x7a4a2b,0xf2e3c6,0x33475e,4], /* yellow: brown pocket tee */
+  [0x38618c,0xf6ead8,0x5a4a3a,1], /* coral: steel stripes */
+  [0x8a3b4f,0xe8d44d,0x2f3e50,2]]; /* sky: wine chest-band */
+function catOutfitFor(tint){
+  var i=CAT_COLORS.indexOf(tint);
+  if(i<0)i=Math.abs((tint||0)*2654435761>>8)%CAT_OUTFITS.length;
+  var o=CAT_OUTFITS[i%CAT_OUTFITS.length];
+  return {shirt:new THREE.Color(o[0]),accent:new THREE.Color(o[1]),
+    pants:new THREE.Color(o[2]),pattern:o[3]};}
+window.__cat69={outfits:CAT_OUTFITS.length};
+function cat58Inject(mat,outfit){
   if(!mat||mat.userData.cat58)return mat;
   mat.userData.cat58=true;
-  mat.customProgramCacheKey=function(){return 'cat58';};
+  /* v0.10.69.1: clothed/plain fragment shaders differ, so the
+     program cache key must too -- sharing 'cat58' let Three.js
+     reuse whichever compiled first (Yu in a tee, or naked cats) */
+  mat.customProgramCacheKey=function(){
+    return outfit?'cat58-clothed':'cat58-plain';};
   mat.onBeforeCompile=function(sh){
     for(var k in cat58Uni)sh.uniforms[k]=cat58Uni[k];
+    if(outfit){
+      sh.uniforms.uCatShirt={value:outfit.shirt};
+      sh.uniforms.uCatAccent={value:outfit.accent};
+      sh.uniforms.uCatPants={value:outfit.pants};
+      sh.uniforms.uCatPattern={value:outfit.pattern};}
     sh.vertexShader=('varying vec3 vCatW;varying vec3 vCatL;\n'
       +sh.vertexShader)
       .replace('#include <begin_vertex>',
@@ -7261,6 +8033,8 @@ function cat58Inject(mat){
     sh.fragmentShader=('uniform float uCatWet;uniform float uCatSnow;'
       +'uniform vec3 uCatSunDir;uniform vec3 uCatSunCol;'
       +'uniform float uCatSunI;uniform float uCatNight;'
+      +(outfit?'uniform vec3 uCatShirt;uniform vec3 uCatAccent;'
+        +'uniform vec3 uCatPants;uniform float uCatPattern;':'')
       +'varying vec3 vCatW;varying vec3 vCatL;'
       +'float gCatRough=0.0;vec3 gCatTint=vec3(1.0);\n'
       +'float catHash(vec2 c){return fract(sin(dot(c,'
@@ -7273,6 +8047,7 @@ function cat58Inject(mat){
       .replace('#include <map_fragment>',
         '#include <map_fragment>\n'
         +'{vec3 cWN=normalize(mat3(inverse(viewMatrix))*vNormal);'
+        +(outfit?cat69Glsl():'')
         /* fur grain in bind-pose local space: vertical strands
            + fine speckle, sticks to the surface while walking */
         +'float strand=catNoise(vec2((vCatL.x+vCatL.z)*46.0,'
@@ -7292,7 +8067,7 @@ function cat58Inject(mat){
         +'diffuseColor.rgb=mix(diffuseColor.rgb,'
         +'vec3(0.93,0.95,0.98),snowM*uCatSnow*0.50);'
         +'gCatTint=diffuseColor.rgb;'
-        +'gCatRough=(grain-0.5)*0.18-uCatWet*0.38'
+        +'gCatRough+=(grain-0.5)*0.18-uCatWet*0.38' /* += keeps cloth rough */
         +'+snowM*uCatSnow*0.10;}')
       .replace('#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\n'
@@ -7335,7 +8110,8 @@ function heroClone(tint,heightM){
         var c=m.clone();
         if(c.color&&tint&&(!c.name||c.name==='CatBody'))
           c.color.multiply(new THREE.Color(tint)); /* face/blush stay */
-        if(!c.name||c.name==='CatBody')cat58Inject(c); /* v0.10.58 */
+        if(!c.name||c.name==='CatBody')
+          cat58Inject(c,catOutfitFor(tint)); /* v0.10.58+69 */
         if(c.name==='FaceDark'||c.name==='BlushPink'){
           /* v0.10.21 mouth tube sits flush with body surface and was
              swallowed (mouth invisible); pull face forward in depth */
@@ -7351,7 +8127,8 @@ function collectBones(root){
   var bones={},rest={};
   root.traverse(function(o){
     if(o.isBone){var k=o.name.replace(/[^A-Za-z0-9_]/g,'');bones[k]=o;rest[k]=o.quaternion.clone();
-      if(o.name==='Hips')rest.__hipsY=o.position.y;}
+      if(o.name==='Hips'){rest.__hipsY=o.position.y;
+      rest.__hipsX=o.position.x;rest.__hipsZ=o.position.z;}}
   });
   return {bones:bones,rest:rest};
 }
@@ -7395,6 +8172,7 @@ function attachHero(av){
   av.group.add(av.model);
   var cb=collectBones(av.model);
   av.bones=cb.bones;av.rest=cb.rest;
+  rigAttachTail(av,av.tint); /* v0.10.70 tail chain */
   av.faceMeshes=collectFace(av.model);setFace(av,'default');
   catArmDownBase(av);
   av.mixer=new THREE.AnimationMixer(av.model);
@@ -7420,6 +8198,207 @@ function loadHero(){
   });
 }
 loadHero();
+
+/* ===== v0.10.70 character rig redesign (user: 角色動畫骨架
+   重新設計). Old rig audit: cat-v2/cat-clerk-v2 share a
+   23-bone skeleton (Hips/Spine/Chest/Neck/Head/Ear x2,
+   Shoulder/UpperArm/LowerArm/Hand x2, Thigh/Shin/Foot/Toe
+   x2), no tail at all, no GLB clips (all procedural).
+   Chest/Neck were never posed (spine did everything, head
+   glued to torso), ears only moved in NPC cabinet phases,
+   gait was sine thigh swing (foot speed sinusoidal = skate,
+   knee/ankle curves hand-tuned separately so the foot
+   floated/sank), idle was a hips bob only, no weight shift,
+   no look-around, no turn lean, no landing squash, arms
+   swung from the shoulder ball with a fixed elbow.
+   New rig layer (visual only; protocol/collision/layout
+   untouched, remote players render through the same code):
+   - spine chain distributed Hips->Spine->Chest->Neck->Head
+     with head stabilisation against chest yaw/roll;
+   - foot-target gait: stance foot travels backward at
+     constant rate (linear, not sine), swing foot arcs with
+     clearance, thigh/shin solved by 2-bone IK in the
+     sagittal plane, ankle keeps the foot flat in stance,
+     heel-rise + toe bend at push-off, duty factor drops
+     for running (flight phase);
+   - pelvis lateral sway toward the stance leg + yaw,
+     chest/shoulder counter-rotation, arm swing opposite
+     the same-side leg with elbow pumping and wrist lag,
+     shoulder girdle roll/lift;
+   - idle breathing (chest/shoulders), slow weight shift,
+     look-around (neck+head yaw, ear twitch);
+   - secondary springs: ears lag bob/landing, tail is a
+     new 5-bone skinned chain (model had none) with
+     per-segment lag, counter-sway in gait, stream-back
+     when running/airborne, curl when sitting, droop/wag
+     in NPC result poses;
+   - turn lean from heading rate, slope pitch from ground
+     height ahead/behind, landing squash on air->ground.
+   Leg geometry (model units, 1.75m bind): hip joint y0.46,
+   thigh 0.22, shin 0.15, ankle rest y0.09. Walk speed
+   3.36m/s on a 0.53m world leg cannot be skate-free at
+   any cadence the eye accepts; linear stance + IK removes
+   the sinusoidal surge and keeps the foot planted at
+   constant height, which is what reads as skating. */
+var RIG70={thigh:0.22,shin:0.15,hipY:0.46,ankleY:0.09,
+  walkA:0.205,runA:0.235,walkDuty:0.58,runDuty:0.40};
+window.__rig70={bones:23,tailBones:5,gait:'foot-target-ik'};
+function rigState(av){
+  if(!av.rig70)av.rig70={ear:{x:0,v:0},tail:[0,0,0,0,0],
+    tailV:[0,0,0,0,0],look:0,lookT:0,lookNext:0,
+    lean:0,prevRot:null,land:0,prevAir:0,
+    seed:((av.tint||0x9e3779b9)%997)/997};
+  return av.rig70;}
+/* tail: tapered tube skinned to a 5-bone chain rooted on
+   Hips; geometry in bind model space curving back (-Z)
+   and up at the tip, fur material + cat58 surface shader
+   (plain key, no outfit paint on the tail). */
+function rigAttachTail(av,tint){
+  if(!av.model||!av.bones||av.tailBones)return;
+  var hips=av.bones['Hips'];if(!hips)return;
+  var pts=[[0,0.55,-0.30],[0,0.48,-0.43],[0,0.40,-0.56],
+    [0,0.38,-0.69],[0,0.44,-0.80],[0,0.56,-0.86]];
+  var bones=[],parent=hips,prev=null;
+  for(var i=0;i<5;i++){
+    var b=new THREE.Bone();b.name='Tail'+i;
+    if(prev)b.position.set(pts[i][0]-pts[i-1][0],
+      pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]);
+    else b.position.set(pts[0][0],pts[0][1]-0.52,pts[0][2]);
+    parent.add(b);bones.push(b);parent=b;prev=b;}
+  var radial=8,segs=20,pos=[],norm=[],idx=[],skinI=[],skinW=[];
+  function curvePt(t){
+    var f=t*(pts.length-1),i=Math.min(pts.length-2,Math.floor(f)),
+      u=f-i;
+    return [pts[i][0]+(pts[i+1][0]-pts[i][0])*u,
+      pts[i][1]+(pts[i+1][1]-pts[i][1])*u,
+      pts[i][2]+(pts[i+1][2]-pts[i][2])*u];}
+  for(var s=0;s<=segs;s++){
+    var t=s/segs,c=curvePt(t),c2=curvePt(Math.min(1,t+0.02));
+    var tan=[c2[0]-c[0],c2[1]-c[1],c2[2]-c[2]];
+    var tl=Math.hypot(tan[0],tan[1],tan[2])||1;
+    tan=[tan[0]/tl,tan[1]/tl,tan[2]/tl];
+    var r=0.072*(1-t*0.58)+0.014*Math.sin(t*Math.PI);
+    for(var a=0;a<radial;a++){
+      var th=a/radial*Math.PI*2;
+      /* ring basis: X side, and up-ish perpendicular */
+      var up=[0,tan[2],-tan[1]];
+      var ul=Math.hypot(up[0],up[1],up[2])||1;
+      up=[up[0]/ul,up[1]/ul,up[2]/ul];
+      var nx=Math.cos(th),ny=Math.sin(th)*up[1],
+        nz=Math.sin(th)*up[2];
+      pos.push(c[0]+nx*r,c[1]+ny*r,c[2]+nz*r);
+      norm.push(nx,ny,nz);
+      var bf=t*4,bi=Math.min(3,Math.floor(bf)),bu=bf-bi;
+      skinI.push(bi,bi+1,0,0);skinW.push(1-bu,bu,0,0);}}
+  for(var s2=0;s2<segs;s2++)for(var a2=0;a2<radial;a2++){
+    var q0=s2*radial+a2,q1=s2*radial+(a2+1)%radial,
+      q2=q0+radial,q3=q1+radial;
+    idx.push(q0,q2,q1,q1,q2,q3);}
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
+  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinI,4));
+  geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(skinW,4));
+  geo.setIndex(idx);
+  var mat=new THREE.MeshStandardMaterial({
+    color:tint||0xffffff,roughness:0.92,metalness:0});
+  mat.name='CatBody';cat58Inject(mat);
+  var mesh=new THREE.SkinnedMesh(geo,mat);
+  mesh.name='Tail';mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.frustumCulled=false;
+  av.model.add(mesh);
+  av.group.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  av.tailBones=bones;av.tailMesh=mesh;}
+/* spring helper: critically-damped-ish follow with lag */
+function rigSpring(st,key,target,dt,stiff){
+  var s=st[key];if(!s)st[key]=s={x:target,v:0};
+  var k=stiff||90,d=2*Math.sqrt(k)*0.72;
+  s.v+=( (target-s.x)*k - s.v*d )*dt;
+  s.x+=s.v*dt;return s.x;}
+/* one leg from foot target: u 0=heel strike .. duty=toe-off
+   .. 1=next strike. Returns pose angles via bonePose. */
+function rigLeg(av,side,u,blend,runK,hipsDrop,slopePitch){
+  var duty=runK?RIG70.runDuty:RIG70.walkDuty;
+  var A=(runK?RIG70.runA:RIG70.walkA)*blend;
+  var fz,fy,pitch,toe;
+  if(u<duty){ /* stance: linear backward travel, planted */
+    var s=u/duty;
+    fz=A*(1-2*s);
+    fy=RIG70.ankleY+Math.max(0,s-0.78)/0.22*0.045*blend;
+    pitch=s<0.14?-0.34*(1-s/0.14):s>0.72?0.62*((s-0.72)/0.28):0;
+    toe=s>0.62?Math.sin((s-0.62)/0.38*Math.PI)*0.72:0;
+  }else{ /* swing: arc forward with clearance, ease ends */
+    var w=(u-duty)/(1-duty);
+    var e=w*w*(3-2*w);
+    fz=A*(-1+2*e);
+    fy=RIG70.ankleY+Math.sin(w*Math.PI)*(runK?0.16:0.105)*blend
+      +0.02*blend;
+    pitch=-0.28+0.34*w; /* toe-off point -> dorsiflex strike */
+    toe=Math.max(0,0.5-w*1.4)*0.6;
+  }
+  var hipJointY=RIG70.hipY-hipsDrop;
+  var D=Math.max(0.12,hipJointY-fy),F=fz;
+  var d=Math.hypot(D,F),maxD=(RIG70.thigh+RIG70.shin)*0.995;
+  if(d>maxD){D*=maxD/d;F*=maxD/d;d=maxD;}
+  var lineAng=Math.atan2(F,D);
+  var alpha=Math.acos(Math.max(-1,Math.min(1,
+    (RIG70.thigh*RIG70.thigh+d*d-RIG70.shin*RIG70.shin)/
+    (2*RIG70.thigh*d))));
+  var interior=Math.acos(Math.max(-1,Math.min(1,
+    (RIG70.thigh*RIG70.thigh+RIG70.shin*RIG70.shin-d*d)/
+    (2*RIG70.thigh*RIG70.shin))));
+  var thighRx=-(lineAng+alpha);
+  var shinRx=(Math.PI-interior);
+  /* idle: straighten toward rest as blend -> 0 */
+  thighRx*=Math.max(blend,0.0);shinRx*=Math.max(blend,0.0);
+  var lat=side==='L'?0.035:-0.035;
+  bonePose(av,'thigh.'+side,thighRx,lat);
+  bonePose(av,'shin.'+side,shinRx,0);
+  bonePose(av,'foot.'+side,
+    -(thighRx+shinRx)+pitch*blend+(slopePitch||0)*blend,0);
+  bonePose(av,'toe.'+side,toe*blend,0);
+  return {u:u,stance:u<duty,fz:fz,fy:fy};}
+/* secondary motion: ears + tail springs, called after the
+   main pose (npcPoseApply may override ears afterwards).
+   mode: {blend,runK,air,sit,play,wag,droop,turn,bobV} */
+function rigSecondary(av,dt,t,phase,m){
+  if(!av.bones)return;
+  var st=rigState(av),dts=Math.min(0.05,Math.max(0.001,dt));
+  var bobAcc=m.blend>0.05?Math.sin(phase*2)*0.16*m.blend:0;
+  var earTarget=(m.air?-0.55:0)+bobAcc-(st.land||0)*0.7
+    +(m.droop?0.5:0);
+  var earX=rigSpring(st,'ear',earTarget,dts,120);
+  /* idle ear twitch: brief flick every few seconds */
+  var tw=0,twCyc=(t*0.23+st.seed*7)%1;
+  if(m.blend<0.1&&twCyc<0.03)tw=Math.sin(twCyc/0.03*Math.PI)*0.35;
+  ['Ear_L','Ear_R'].forEach(function(k,i){
+    var b=av.bones[k];if(!b||!av.rest[k])return;
+    b.quaternion.copy(av.rest[k]);
+    _q1.setFromAxisAngle(_ax,earX+(i===0?tw:0));
+    b.quaternion.multiply(_q1);
+    _q2.setFromAxisAngle(_az,(i===0?1:-1)*
+      (0.05*m.blend+(m.droop?0.45:0)-(m.air?0.18:0)));
+    b.quaternion.multiply(_q2);});
+  if(av.tailBones){
+    var sway=m.blend>0.05?Math.sin(phase)*0.34*m.blend
+      :Math.sin(t*1.25+st.seed*9)*0.16;
+    if(m.wag)sway=Math.sin(t*10)*0.5;
+    var lift=m.air?0.55:m.runK?0.42*m.blend:
+      m.sit?-0.30:m.droop?-0.55:0.10+Math.sin(t*1.7+st.seed*5)*0.05;
+    var curl=m.sit?0.55:0.16;
+    for(var i=0;i<5;i++){
+      var seg=st.tail[i],segV=st.tailV[i];
+      var targetZ=sway*(0.35+i*0.22)-(m.turn||0)*(0.4+i*0.3)
+        +curl*(i>2?0.5:0.12);
+      var k=70-i*9,d=2*Math.sqrt(k)*0.62;
+      segV+=((targetZ-seg)*k-segV*d)*dts;
+      seg+=segV*dts;st.tail[i]=seg;st.tailV[i]=segV;
+      var b2=av.tailBones[i];
+      b2.rotation.set(
+        -(lift*(i===0?0.7:0.22))+ (m.droop?0.16:0),
+        seg*0.55,seg*0.30);}}
+}
 
 /* Cat T-pose arms point sideways; record a local "arms down"
    base quaternion per arm bone by aiming at a down target
@@ -8219,6 +9198,7 @@ function loadCatClerk(){
     catClerk.group.add(catClerk.model);
     var cb=collectBones(catClerk.model);
     catClerk.bones=cb.bones;catClerk.rest=cb.rest;
+    rigAttachTail(catClerk,0xf3ead8); /* v0.10.70 */
     catClerk.faceMeshes=collectFace(catClerk.model);
     setFace(catClerk,'default');
     catClerk.loaded=true;
@@ -8311,29 +9291,32 @@ function updateCatClerk(nowMs){
     (catClerk.mode==='idle'?Math.sin(t*0.45)*0.07:0);
   catClerk.group.rotation.z=walking?
     Math.sin(catClerk.walkPhase)*0.05:Math.sin(t*0.9)*0.012;
-  if(walking){ /* v0.10.38 Yu shares the real gait */
+  if(walking){ /* v0.10.70 Yu shares the foot-target gait */
     var yp=catClerk.walkPhase;
-    var yg=function(off){var u=((yp/(Math.PI*2)+off)%1+1)%1;
-      var th=-Math.cos(u*Math.PI*2);
-      var knee=0.07+(u<0.5?Math.sin(u/0.5*Math.PI)*0.16:
-        Math.sin((u-0.5)*2*Math.PI)*0.95);
-      var ankle=u<0.08?-0.38+u/0.08*0.38:u<0.32?0:
-        u<0.5?(u-0.32)/0.18*0.55:u<0.62?0.55-(u-0.5)/0.12*0.80:-0.25;
-      var toe=(u>0.34&&u<0.58)?Math.sin((u-0.34)/0.24*Math.PI)*0.75:0;
-      return {th:th,knee:knee,ankle:ankle,toe:toe};};
-    var yL=yg(0),yR=yg(0.5);
-    bonePose(catClerk,'thigh.L',-yL.th*0.58,0.03);
-    bonePose(catClerk,'thigh.R',-yR.th*0.58,-0.03);
-    bonePose(catClerk,'shin.L',yL.knee,0);
-    bonePose(catClerk,'shin.R',yR.knee,0);
-    bonePose(catClerk,'foot.L',yL.ankle,0);
-    bonePose(catClerk,'foot.R',yR.ankle,0);
-    bonePose(catClerk,'toe.L',yL.toe,0);
-    bonePose(catClerk,'toe.R',yR.toe,0);
-    bonePose(catClerk,'hips',0,Math.sin(yp)*0.07,-Math.sin(yp)*0.16);
-    bonePose(catClerk,'spine',0.06,Math.sin(yp)*0.05,Math.sin(yp)*0.20);
+    var uL=((yp/(Math.PI*2))%1+1)%1,uR=(uL+0.5)%1;
+    var bobY=(0.5-0.5*Math.cos(yp*2))*0.034;
+    rigLeg(catClerk,'L',uL,1,0,0.052-bobY,0);
+    rigLeg(catClerk,'R',uR,1,0,0.052-bobY,0);
+    bonePose(catClerk,'hips',0.02,Math.sin(yp)*0.075,
+      -Math.sin(yp)*0.17);
+    bonePose(catClerk,'spine',0.05,Math.sin(yp)*0.045,
+      Math.sin(yp)*0.15);
+    bonePose(catClerk,'chest',0.04,-Math.sin(yp)*0.03,
+      Math.sin(yp)*0.13);
+    bonePose(catClerk,'neck',-0.04,0,-Math.sin(yp)*0.07);
+    bonePose(catClerk,'head',-0.03,0,-Math.sin(yp)*0.06);
     bonePose(catClerk,'shoulder.L',Math.sin(yp)*0.10,0.06);
     bonePose(catClerk,'shoulder.R',-Math.sin(yp)*0.10,-0.06);
+  }else{
+    /* idle: breathing chest/shoulders, look-around */
+    var br2=Math.sin(t*1.65);
+    bonePose(catClerk,'spine',br2*0.012,0,Math.sin(t*0.42)*0.03);
+    bonePose(catClerk,'chest',br2*0.020,0,0);
+    bonePose(catClerk,'neck',0,0,Math.sin(t*0.31)*0.18);
+    bonePose(catClerk,'head',Math.sin(t*0.9)*0.02,
+      Math.sin(t*0.55)*0.06,Math.sin(t*0.31)*0.24);
+    bonePose(catClerk,'shoulder.L',-br2*0.03,0.06);
+    bonePose(catClerk,'shoulder.R',-br2*0.03,-0.06);
   }
   catClerk.group.updateMatrixWorld(true);
   catAimArm('L',0,t);
@@ -8342,6 +9325,9 @@ function updateCatClerk(nowMs){
     bonePose(catClerk,'hand.L',Math.sin(catClerk.walkPhase-0.7)*0.38,0.10,0);
     bonePose(catClerk,'hand.R',-Math.sin(catClerk.walkPhase-0.7)*0.38,-0.10,0);
   }
+  rigSecondary(catClerk,1/60,t,catClerk.walkPhase,{
+    blend:walking?1:0,runK:0,air:false,sit:false,
+    wag:waveEnv>0.5,droop:false,turn:0});
 }
 var _q1=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),
     _ax=new THREE.Vector3(1,0,0),_ay=new THREE.Vector3(0,1,0),_az=new THREE.Vector3(0,0,1);
@@ -8353,7 +9339,8 @@ var BONE_MAP={'upper_arm.L':'UpperArm_L','upper_arm.R':'UpperArm_R',
   'foot.L':'Foot_L','foot.R':'Foot_R',
   'toe.L':'Toe_L','toe.R':'Toe_R',
   'shin.L':'Shin_L','shin.R':'Shin_R',
-  spine:'Spine',chest:'Chest',head:'Head',hips:'Hips'};
+  spine:'Spine',chest:'Chest',neck:'Neck',head:'Head',hips:'Hips',
+  'ear.L':'Ear_L','ear.R':'Ear_R'};
 function bonePose(av,name,rx,rz,ry){
   var k=(BONE_MAP[name]||name).replace(/[^A-Za-z0-9_]/g,'');
   var b=av.bones&&av.bones[k]; if(!b)return;
@@ -8634,82 +9621,138 @@ function animateAvatar(av,phase,blend,airK,now,y){
   if(!heroClips.length){
     for(var bk in av.bones)av.bones[bk].quaternion.copy(av.rest[bk]);
     var runK=(av.speedHint||0)>4.6?1:0;
-    var amp=blend*(runK?1.35:1);
-    var bob=blend>0.05?Math.abs(Math.cos(phase))*0.035*amp:
-      Math.sin(t*1.8)*0.008;
-    if(hips)hips.position.y=av.rest.__hipsY+bob-(airK>0?0.02:0);
-    var legSwing=swing*0.75*amp, armSwing=swing*0.60*amp;
+    var amp=blend;
+    var st70=rigState(av);
+    /* turn rate from heading change -> lean into the turn */
+    var rotY=av.group.rotation.y;
+    if(st70.prevRot!=null&&dtn>0){
+      var dRot=(rotY-st70.prevRot)%(Math.PI*2);
+      if(dRot>Math.PI)dRot-=Math.PI*2;
+      if(dRot<-Math.PI)dRot+=Math.PI*2;
+      var turnTarget=Math.max(-0.30,Math.min(0.30,
+        dRot/(dtn/1000)*0.055))*blend;
+      st70.lean+=(turnTarget-st70.lean)*Math.min(1,dtn/140);}
+    st70.prevRot=rotY;
+    /* landing squash: air -> ground edge */
+    if(st70.prevAir>0&&airK<=0)st70.land=1;
+    st70.prevAir=airK;
+    st70.land=Math.max(0,(st70.land||0)-dtn/260);
+    var landK=st70.land*st70.land;
+    /* slope pitch from ground height ahead/behind (plan) */
+    var slopePitch=0;
+    if(blend>0.05&&typeof platformHeightAt==='function'){
+      var gx=av.group.position.x/SX+50,gz=av.group.position.z/SZ+50;
+      /* plan forward for group rotation.y (heading=PI-rotY) */
+      var fx=Math.sin(rotY),fy=Math.cos(rotY);
+      var hA=platformHeightAt(gx+fx*2.2,gz+fy*2.2);
+      var hB=platformHeightAt(gx-fx*2.2,gz-fy*2.2);
+      slopePitch=Math.max(-0.22,Math.min(0.22,
+        Math.atan2(hA-hB,1.2)))*0.7;}
+    /* breathing + look-around (idle-weighted) */
+    var idleK=1-blend;
+    var breath=Math.sin(t*1.65+st70.seed*6.28);
+    if(t>st70.lookNext){
+      st70.lookNext=t+2.6+((st70.seed*37+t)%1)*3.4;
+      st70.lookT=blend>0.3?0:(((st70.seed*91+t*0.37)%1)-0.5)*1.15;}
+    st70.look+=(st70.lookT-st70.look)*Math.min(1,dtn/320);
+    var lookYaw=st70.look*idleK;
     if(airK>0){
-      bonePose(av,'thigh.L',-0.55,0.06);bonePose(av,'thigh.R',-0.25,-0.06);
-      bonePose(av,'shin.L',0.85,0);bonePose(av,'shin.R',0.55,0);
-      bonePose(av,'upper_arm.L',-2.45,0.35);bonePose(av,'upper_arm.R',-2.45,-0.35);
-      bonePose(av,'forearm.L',0,-0.25);bonePose(av,'forearm.R',0,0.25);
-      bonePose(av,'spine',0.10,0);
+      /* airborne: legs trail/tuck, arms up-out for balance,
+         spine arch, ears/tail stream (secondary below) */
+      var tuck=Math.min(1,(y||0)*1.6);
+      if(hips){hips.position.y=av.rest.__hipsY-0.015;
+        hips.position.x=av.rest.__hipsX||0;}
+      bonePose(av,'thigh.L',-0.62+0.25*tuck,0.07);
+      bonePose(av,'thigh.R',0.30-0.15*tuck,-0.07);
+      bonePose(av,'shin.L',0.95,0);bonePose(av,'shin.R',0.62,0);
+      bonePose(av,'foot.L',0.45,0);bonePose(av,'foot.R',0.55,0);
+      bonePose(av,'toe.L',0.5,0);bonePose(av,'toe.R',0.5,0);
+      bonePose(av,'upper_arm.L',-2.35,0.42);
+      bonePose(av,'upper_arm.R',-2.35,-0.42);
+      bonePose(av,'forearm.L',0,-0.30);bonePose(av,'forearm.R',0,0.30);
+      bonePose(av,'shoulder.L',-0.30,0.22);
+      bonePose(av,'shoulder.R',-0.30,-0.22);
+      bonePose(av,'hips',-0.06,0,0);
+      bonePose(av,'spine',-0.10,0,0);
+      bonePose(av,'chest',-0.08,0,0);
+      bonePose(av,'neck',0.10,0,0);
+      bonePose(av,'head',0.14,0,lookYaw*0.4);
     }else{
-      /* v0.10.38 user: 走路動作要真實 + 腳也是 -- real gait
-         cycle per leg (u=0 heel strike, 0.5 toe-off, swing
-         0.5-1): heel strike toe-up -> foot flat roll -> heel
-         rise -> toe bend push-off -> swing knee lift -> ankle
-         dorsiflex clearance -> extend for next strike. Hips
-         sway/bob/yaw, chest+shoulders counter-rotate, arms
-         swing opposite the same-side leg with elbow/wrist lag.
-         Phase rate is tied to speed/stride at the call sites
-         so feet do not skate; blend eases start/stop. */
-      var gait=function(off){
-        var u=((phase/(Math.PI*2)+off)%1+1)%1;
-        var th=-Math.cos(u*Math.PI*2); /* +1 fwd at strike */
-        /* flatten stance, quicker swing-through */
-        th=th>0?Math.pow(th,0.75):-Math.pow(-th,1.25);
-        var swingPh=u>0.5?(u-0.5)*2:0; /* 0..1 during swing */
-        var knee=0.07
-          +(u<0.5?Math.sin(u/0.5*Math.PI)*0.16:0) /* stance flex */
-          +(u>=0.5?Math.sin(swingPh*Math.PI)*(runK?1.65:1.15):0);
-        var ankle,toe;
-        if(u<0.08)ankle=-0.38+u/0.08*0.38;      /* heel strike->flat */
-        else if(u<0.32)ankle=Math.sin((u-0.08)/0.24*Math.PI)*0.06;
-        else if(u<0.5)ankle=(u-0.32)/0.18*0.55; /* heel rise plantar */
-        else if(u<0.62)ankle=0.55-(u-0.5)/0.12*0.80; /* toe-off->clear */
-        else ankle=-0.25+Math.sin((u-0.62)/0.38*Math.PI)*0.08-((u-0.62)/0.38)*0.13;
-        toe=(u>0.34&&u<0.58)?Math.sin((u-0.34)/0.24*Math.PI)*0.75:0;
-        return {th:th,knee:knee,ankle:ankle,toe:toe,u:u};
-      };
-      var gL=gait(0),gR=gait(0.5);
-      var thighAmp=(runK?1.05:0.80)*amp;
-      bonePose(av,'thigh.L',-gL.th*thighAmp,0.03);
-      bonePose(av,'thigh.R',-gR.th*thighAmp,-0.03);
-      bonePose(av,'shin.L',gL.knee*amp+0.03,0);
-      bonePose(av,'shin.R',gR.knee*amp+0.03,0);
-      bonePose(av,'foot.L',gL.ankle*amp,0);
-      bonePose(av,'foot.R',gR.ankle*amp,0);
-      bonePose(av,'toe.L',gL.toe*amp,0);
-      bonePose(av,'toe.R',gR.toe*amp,0);
-      /* hips: lateral sway toward stance leg, yaw with legs,
-         vertical bob twice per cycle (low at double support) */
-      if(hips)hips.position.y=av.rest.__hipsY
-        +(blend>0.05?(0.5-0.5*Math.cos(phase*2))*(runK?0.085:0.050)*amp
-          -0.012*amp:Math.sin(t*1.8)*0.008);
-      bonePose(av,'hips',0,swing*0.07*amp,-swing*0.16*amp);
-      /* chest + shoulders counter-rotate against hips */
-      bonePose(av,'spine',(runK?0.20:0.06)*amp+0.02
-        +Math.sin(t*1.8)*0.015*(1-blend),swing*0.05*amp,swing*0.26*amp);
-      bonePose(av,'shoulder.L',swing*0.10*amp,0.06);
-      bonePose(av,'shoulder.R',-swing*0.10*amp,-0.06);
-      bonePose(av,'head',-0.02-(runK?0.06:0)*amp,
-        Math.sin(t*0.55)*0.08*(1-blend),-swing*0.08*amp);
-      /* arms opposite same-side leg; elbow bends more as the
-         arm comes forward; wrist lags behind the swing */
-      var armAmp=(runK?0.95:0.72)*amp;
-      var aL=-Math.cos(phase),aR=-aL; /* arm fwd when same-side leg back */
-      bonePose(av,'upper_arm.L',aL*armAmp,0.10+Math.sin(t*1.8)*0.03*(1-blend));
-      bonePose(av,'upper_arm.R',aR*armAmp,-0.10-Math.sin(t*1.8)*0.03*(1-blend));
-      bonePose(av,'forearm.L',0,-(0.22+amp*(runK?0.85:0.38)
-        +Math.max(0,-aL)*0.35*amp));
-      bonePose(av,'forearm.R',0,(0.22+amp*(runK?0.85:0.38)
-        +Math.max(0,-aR)*0.35*amp));
-      bonePose(av,'hand.L',Math.sin(phase-0.7)*0.38*amp,0.10,
-        Math.sin(phase-0.7)*0.20*amp);
-      bonePose(av,'hand.R',-Math.sin(phase-0.7)*0.38*amp,-0.10,
-        Math.sin(phase-0.7)*0.20*amp);
+      /* v0.10.70 foot-target gait (see rig module): pelvis
+         drops into the stride so the short legs can reach,
+         bobs twice per cycle (low at double support, high
+         over the stance leg; run adds flight lift), sways
+         laterally toward the stance leg. */
+      var uL=((phase/(Math.PI*2))%1+1)%1,uR=(uL+0.5)%1;
+      var duty=runK?RIG70.runDuty:RIG70.walkDuty;
+      var flight=runK?Math.max(0,Math.sin(phase*2))*0.045:0;
+      var hipsDrop=(runK?0.075:0.052)*blend+landK*0.085;
+      var bobY=blend>0.03?
+        (0.5-0.5*Math.cos(phase*2))*(runK?0.055:0.034)*blend
+        +flight*blend
+        :breath*0.006;
+      if(hips){
+        hips.position.y=av.rest.__hipsY-hipsDrop+bobY;
+        hips.position.x=(av.rest.__hipsX||0)
+          +Math.sin(phase)*(runK?0.020:0.030)*blend
+          +Math.sin(t*0.42+st70.seed*6.28)*0.022*idleK;
+        hips.position.z=av.rest.__hipsZ||0;}
+      var effDrop=hipsDrop-bobY;
+      rigLeg(av,'L',uL,blend,runK,effDrop,slopePitch);
+      rigLeg(av,'R',uR,blend,runK,effDrop,slopePitch);
+      if(landK>0.01){ /* landing crouch overrides legs */
+        bonePose(av,'thigh.L',-0.55*landK,0.08);
+        bonePose(av,'thigh.R',-0.48*landK,-0.08);
+        bonePose(av,'shin.L',0.85*landK,0);
+        bonePose(av,'shin.R',0.78*landK,0);
+        bonePose(av,'foot.L',-0.30*landK,0);
+        bonePose(av,'foot.R',-0.30*landK,0);}
+      /* spine chain: hips yaw/roll with legs, chest counter-
+         rotates, neck/head stabilise against chest so the
+         gaze stays level; forward lean grows with speed */
+      var leanF=(runK?0.24:0.085)*blend+slopePitch*0.6
+        +landK*0.30;
+      bonePose(av,'hips',leanF*0.25,
+        swing*0.075*blend+st70.lean*0.7,-swing*0.17*blend);
+      bonePose(av,'spine',leanF*0.42+breath*0.012*idleK,
+        swing*0.045*blend+st70.lean*0.5,swing*0.15*blend);
+      bonePose(av,'chest',leanF*0.33+breath*0.020*idleK,
+        -swing*0.03*blend+st70.lean*0.35,swing*0.13*blend);
+      bonePose(av,'neck',-leanF*0.45,
+        -st70.lean*0.45,lookYaw*0.42-swing*0.07*blend);
+      bonePose(av,'head',-leanF*0.35-0.015
+        +Math.sin(t*0.9+st70.seed*4)*0.02*idleK,
+        Math.sin(t*0.55+st70.seed*3)*0.07*idleK
+        -st70.lean*0.4,
+        lookYaw*0.58-swing*0.06*blend);
+      /* arms: swing opposite same-side leg from the shoulder
+         girdle, elbow pumps (more bend coming forward, much
+         more when running), wrist lags the swing; idle arms
+         hang with breath sway */
+      var armAmp=(runK?1.02:0.68)*blend;
+      var aL=-Math.cos(phase),aR=-aL;
+      bonePose(av,'shoulder.L',
+        aL*0.16*blend-breath*0.03*idleK,
+        0.07+Math.max(0,aL)*0.08*blend);
+      bonePose(av,'shoulder.R',
+        aR*0.16*blend-breath*0.03*idleK,
+        -0.07-Math.max(0,aR)*0.08*blend);
+      bonePose(av,'upper_arm.L',aL*armAmp-landK*0.7,
+        0.11+breath*0.025*idleK+st70.lean*0.4);
+      bonePose(av,'upper_arm.R',aR*armAmp-landK*0.7,
+        -0.11-breath*0.025*idleK+st70.lean*0.4);
+      bonePose(av,'forearm.L',0,-(0.24*idleK+blend*
+        ((runK?0.95:0.42)+Math.max(0,-aL)*(runK?0.55:0.38)))
+        -landK*0.4);
+      bonePose(av,'forearm.R',0,(0.24*idleK+blend*
+        ((runK?0.95:0.42)+Math.max(0,-aR)*(runK?0.55:0.38)))
+        +landK*0.4);
+      bonePose(av,'hand.L',Math.sin(phase-0.85)*0.42*blend
+        +breath*0.05*idleK,0.10,
+        Math.sin(phase-0.85)*0.22*blend);
+      bonePose(av,'hand.R',-Math.sin(phase-0.85)*0.42*blend
+        +breath*0.05*idleK,-0.10,
+        Math.sin(phase-0.85)*0.22*blend);
     }
     if(av.emoteId&&av.emoteId!==4){
       var el=av.emoteT||0,dur=EMOTE_DUR[av.emoteId]||2000;
@@ -8918,6 +9961,8 @@ function animateAvatar(av,phase,blend,airK,now,y){
     bonePose(av,'shin.L',M(0,P.shL),0);
     bonePose(av,'shin.R',M(0,P.shR),0);
     bonePose(av,'spine',M(0,P.sp[0]),M(0,P.sp[1]));
+    bonePose(av,'chest',M(0,P.sp[0]*0.55),M(0,P.sp[1]*0.6));
+    bonePose(av,'neck',M(0,-P.sp[0]*0.4),M(0,-P.sp[1]*0.5));
     bonePose(av,'head',M(0,P.hd[0]),M(0,P.hd[1]));
     bonePose(av,'hips',0,M(0,P.hip[1]));
     if(hips)hips.position.y=av.rest.__hipsY+M(0,P.hipY);
@@ -9215,6 +10260,13 @@ function animateAvatar(av,phase,blend,airK,now,y){
       });
     }
   }
+  /* v0.10.70 secondary: ear/tail springs */
+  rigSecondary(av,dtn/1000,t,phase,{
+    blend:blend,runK:(av.speedHint||0)>4.6?1:0,air:airK>0,
+    sit:!!(av.sit||av.sitPose),
+    wag:!!(av.npcPose&&av.npcPose.kind==='celebrate'),
+    droop:!!(av.npcPose&&av.npcPose.kind==='sad'),
+    turn:rigState(av).lean});
   if(av.npcPose)npcPoseApply(av,now);
 }
 var localAvatar=makeAvatar({tint:CAT_COLORS[localCatColorIdx],heightM:PLAYER_H});
@@ -18381,7 +19433,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.65',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.70',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -18750,6 +19802,26 @@ window.__store1={version:'v0.10.65',weather:WX,player:player,OBJECTS:OBJECTS,MOD
     camYaw=player.heading;camPitch=0.18;camDist=camDistTarget=3.5;camPos=null;
     walkFirstPerson=true;if(localAvatar.model)localAvatar.model.visible=false;
     return {i:OBJECTS.indexOf(o),type:type,kind:kind||'play'};},
+  rigProbe:function(ph,blend,run,air,view){
+    walkFirstPerson=false;
+    if(localAvatar.model)localAvatar.model.visible=true;
+    /* outdoor forecourt, side/front/back camera */
+    player.px=42;player.py=126;player.heading=0;player.y=0;
+    avatar.position.set(X(42),0,Z(126));avatar.rotation.y=Math.PI;
+    camYaw=view==='front'?Math.PI:view==='back'?0:Math.PI/2;
+    camPitch=0.06;camDist=camDistTarget=4.6;camPos=null;
+    walkPhase=ph;moveBlend=blend==null?1:blend;
+    localAvatar.speedHint=run?6.24:3.36;
+    animateAvatar(localAvatar,ph,blend==null?1:blend,air?1:0,
+      performance.now(),air?0.5:0);
+    localAvatar.group.updateMatrixWorld(true);
+    var out={tail:!!localAvatar.tailBones};
+    ['Foot_L','Toe_L','Foot_R','Toe_R','Hand_L','Hand_R','Head']
+      .forEach(function(k){var v=new THREE.Vector3();
+        localAvatar.bones[k].getWorldPosition(v);
+        out[k]=[+v.x.toFixed(2),+v.y.toFixed(2),+v.z.toFixed(2)];});
+    out.hipsY=+localAvatar.bones['Hips'].position.y.toFixed(3);
+    return out;},
   walkProbe:function(ph,blend,run){walkFirstPerson=false;
     if(localAvatar.model)localAvatar.model.visible=true;
     player.px=24;player.py=96;player.heading=0;player.y=0;
