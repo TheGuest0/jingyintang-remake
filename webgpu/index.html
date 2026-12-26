@@ -590,6 +590,17 @@ var WALLS=[
 ]; /* v0.10.18 v21 wall layout 37 walls (user 2026-12-23 01:27) */
 var GLASS=[[27,96.8,35,98]]; /* v0.10.18 v21 glass wall shortened; entrance 35-49 unchanged */
 var ENTRANCE=[35,96.8,49,98];
+/* v0.10.62.1 user: 「自動門位置修改成符合模型」-- the JS
+   auto door was built from the gameplay ENTRANCE gap
+   (14 grid = 3.85m wide, 2.3m tall, z=13.54), but the
+   storefront.glb door opening (Glass_Door_L/R hidden,
+   shell scale 1.02/1.01 offset -0.16/-0.14) measures
+   x[-3.322,-1.078] (2.244m, centre -2.20), pane height
+   3.20m under the 3.16-3.25 mid rail, glass face
+   z=13.95. Leaves/rail/collision now use the model
+   opening; ENTRANCE stays the gameplay/sensor rect. */
+var DOOR_M={x1:-3.322,x2:-1.078,cx:-2.20,z:13.95,h:3.16};
+var DOOR_G1=DOOR_M.x1/SX+50,DOOR_G2=DOOR_M.x2/SX+50;
 var DOORS=[
   {x:84.8,y:62,label:'WC1',face:'N',gap:5.1,span:[80.8,96.8],host:'WC1北牆'},
   {x:93.3,y:50.4,label:'WC2',face:'S',gap:5,span:[88.1,96.8],host:'WC2南牆'}
@@ -598,6 +609,9 @@ var FLOORS=[
   [0,0,98.1,98,'wood']
 ];
 var COLLIDERS=WALLS.concat(GLASS).concat([
+  /* v0.10.62.1 fixed glazing either side of the model
+     door opening, inside the wider gameplay gap */
+  [35,96.8,DOOR_G1,98],[DOOR_G2,96.8,49,98],
   [-14,-5,-11.5,161],[111.5,-5,114,161],
   [-14,-5,114,-2.8],[-14,157.5,114,161]]); /* v0.10.40 island edge: sea beyond, nobody drives in */
 
@@ -5428,10 +5442,10 @@ var sensorLedMat=new THREE.MeshStandardMaterial({color:0x222222,
 function autoDoorEased(){var o=autoDoor.open;return o*o*(3-2*o);}
 function applyAutoDoor(){
   if(!autoDoor.left||!autoDoor.right)return;
-  var pw=(ENTRANCE[2]-ENTRANCE[0])*SX/2;
+  var pw=(DOOR_M.x2-DOOR_M.x1)/2;
   var slide=autoDoorEased()*pw*0.94;
-  autoDoor.left.position.x=X(ENTRANCE[0])+pw/2-slide;
-  autoDoor.right.position.x=X(ENTRANCE[2])-pw/2+slide;
+  autoDoor.left.position.x=DOOR_M.x1+pw/2-slide;
+  autoDoor.right.position.x=DOOR_M.x2-pw/2+slide;
 }
 function updateAutoDoor(dt){
   var cx=(ENTRANCE[0]+ENTRANCE[2])/2,cy=(ENTRANCE[1]+ENTRANCE[3])/2;
@@ -5458,31 +5472,23 @@ function updateAutoDoor(dt){
   applyAutoDoor();
 }
 (function buildEntrance(){
-  var x1=ENTRANCE[0],x2=ENTRANCE[2],z=Z((ENTRANCE[1]+ENTRANCE[3])/2),h=WALL_H;
-  var openW=(x2-x1)*SX,cx=X((x1+x2)/2);
-  box(cx,h-0.28,z,openW,0.56,0.16,MAT.frame,entranceGroup);
-  box(X(x1),h/2,z,0.12,h,0.14,MAT.frame,entranceGroup);
-  box(X(x2),h/2,z,0.12,h,0.14,MAT.frame,entranceGroup);
-  var doorH=Math.min(2.3,Math.max(1.9,h-0.2));
-  /* top rail / sensor housing (plain, no sign) */
-  box(cx,doorH+0.08,z,openW+0.24,0.16,0.24,MAT.alum,entranceGroup);
-  box(cx,doorH+0.08,z-0.15,0.36,0.08,0.06,MAT.frame,entranceGroup);
+  /* v0.10.62.1 leaves/rail fit the model opening
+     (DOOR_M); the shell's own posts, mid rail, header
+     glass and DoorHeaderBar stay visible, so the old
+     duplicate JS header/transom/jamb boxes are gone */
+  var z=DOOR_M.z,openW=DOOR_M.x2-DOOR_M.x1,cx=DOOR_M.cx;
+  var doorH=DOOR_M.h;
+  /* top rail / sensor housing under the model header
+     bar (y3.23-3.41, front z=14.03), sensor faces out */
+  box(cx,doorH+0.08,z-0.08,openW+0.24,0.16,0.24,MAT.alum,entranceGroup);
+  box(cx,doorH+0.08,z-0.01,0.36,0.08,0.06,MAT.frame,entranceGroup);
   var led=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.02,0.01),sensorLedMat);
-  led.position.set(cx,doorH+0.08,z-0.185); entranceGroup.add(led);storeReg(led);
-  /* fixed transom glass between the rail and the header */
-  var tBot=doorH+0.16,tTop=h-0.56;
-  if(tTop-tBot>0.06){
-    var tp=box(cx,(tBot+tTop)/2,z,openW,tTop-tBot,0.04,MAT.glass,entranceGroup);
-    tp.renderOrder=5;
-    box(cx,tBot+0.03,z,openW,0.06,0.1,MAT.frame,entranceGroup);
-    for(var mx2=x1;mx2<=x2+0.1;mx2+=3.5)
-      box(X(Math.min(mx2,x2)),(tBot+tTop)/2,z,0.07,tTop-tBot,0.09,MAT.frame,entranceGroup);
-  }
+  led.position.set(cx,doorH+0.08,z+0.025); entranceGroup.add(led);storeReg(led);
   /* sliding glass panels with slim aluminium frames */
   autoDoor.panelW=openW/2;
-  autoDoor.closedL=X(x1)+autoDoor.panelW/2;
-  autoDoor.closedR=X(x2)-autoDoor.panelW/2;
-  function panel(zOff){
+  autoDoor.closedL=DOOR_M.x1+autoDoor.panelW/2;
+  autoDoor.closedR=DOOR_M.x2-autoDoor.panelW/2;
+  function panel(zTrack){
     var g=new THREE.Group(),pw=autoDoor.panelW;
     var pane=box(0,doorH/2,0,pw-0.1,doorH-0.16,0.02,MAT.glass,g);
     pane.renderOrder=5;
@@ -5497,12 +5503,12 @@ function updateAutoDoor(dt){
     box(0,0.98,0,pw,0.06,0.05,MAT.alum,g);
     box(-pw/2+0.035,doorH/2,0,0.07,doorH,0.055,MAT.alum,g);
     box(pw/2-0.035,doorH/2,0,0.07,doorH,0.055,MAT.alum,g);
-    g.position.set(0,0,z+zOff);
+    g.position.set(0,0,zTrack);
     entranceGroup.add(g);storeReg(g);
     return g;
   }
-  autoDoor.left=panel(-0.05);
-  autoDoor.right=panel(0.05);
+  autoDoor.left=panel(z-0.15);
+  autoDoor.right=panel(z-0.08);
   applyAutoDoor();
 })();
 /* ---- WC doors: interior-door GLB, button toggle (v0.9.5) ----
@@ -8339,10 +8345,10 @@ function collides(px,py,rad,ignoreObj){
   }
   /* automatic-door panels collide only where the glass currently is */
   if(autoDoor.open<0.99){
-    var slide=autoDoorEased()*((ENTRANCE[2]-ENTRANCE[0])/2)*0.94;
-    var mid=(ENTRANCE[0]+ENTRANCE[2])/2;
-    var panels=[[ENTRANCE[0]-slide,ENTRANCE[1]+0.1,mid-slide,ENTRANCE[3]-0.1],
-                [mid+slide,ENTRANCE[1]+0.1,ENTRANCE[2]+slide,ENTRANCE[3]-0.1]];
+    var slide=autoDoorEased()*((DOOR_G2-DOOR_G1)/2)*0.94;
+    var mid=(DOOR_G1+DOOR_G2)/2;
+    var panels=[[DOOR_G1-slide,ENTRANCE[1]+0.1,mid-slide,ENTRANCE[3]-0.1],
+                [mid+slide,ENTRANCE[1]+0.1,DOOR_G2+slide,ENTRANCE[3]-0.1]];
     for(var k=0;k<2;k++){
       var pr=panels[k];
       var pcx=Math.max(pr[0],Math.min(px,pr[2])),
@@ -16642,10 +16648,10 @@ function collidesWall(px,py,rad,forPath){
     if(dx*dx+dy*dy<rr*rr)return true;
   }
   if(!forPath&&autoDoor.open<0.99){ /* pathfinding: sensor door opens on approach */
-    var slide=autoDoorEased()*((ENTRANCE[2]-ENTRANCE[0])/2)*0.94;
-    var mid=(ENTRANCE[0]+ENTRANCE[2])/2;
-    var panels=[[ENTRANCE[0]-slide,ENTRANCE[1]+0.1,mid-slide,ENTRANCE[3]-0.1],
-                [mid+slide,ENTRANCE[1]+0.1,ENTRANCE[2]+slide,ENTRANCE[3]-0.1]];
+    var slide=autoDoorEased()*((DOOR_G2-DOOR_G1)/2)*0.94;
+    var mid=(DOOR_G1+DOOR_G2)/2;
+    var panels=[[DOOR_G1-slide,ENTRANCE[1]+0.1,mid-slide,ENTRANCE[3]-0.1],
+                [mid+slide,ENTRANCE[1]+0.1,DOOR_G2+slide,ENTRANCE[3]-0.1]];
     for(var k=0;k<2;k++){
       var pr=panels[k];
       var pcx=Math.max(pr[0],Math.min(px,pr[2])),
@@ -17429,7 +17435,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.62',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.62.1',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
