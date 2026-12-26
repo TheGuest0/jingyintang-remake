@@ -84,6 +84,7 @@ ALLOY   = mat("MachinedAlloy", (0.62, 0.64, 0.66), 1.0, 0.32)
 DARKMET = mat("DarkMetal", (0.10, 0.10, 0.11), 0.9, 0.45)
 TIRE    = mat("TireRubber", (0.015, 0.015, 0.016), 0.0, 0.94)
 BRAKE   = mat("BrakeDisc", (0.45, 0.46, 0.47), 1.0, 0.38)
+CALIPER = mat("BrakeCaliper", (0.32, 0.035, 0.025), 0.2, 0.5)
 LENS    = mat("HeadlampLens", (0.75, 0.85, 0.92), 0.2, 0.12, alpha=0.55)
 LED     = mat("LEDClear", (0.9, 0.95, 1.0), 0.0, 0.3,
               emissive=(0.85, 0.92, 1.0), ei=2.4)
@@ -262,65 +263,114 @@ def join_objs(objs, name, origin_game):
     return o
 
 # ---------- wheel (shared) ----------
-def build_wheel(name, cx, cu, cf, radius, width, spokes=5,
-                disc=True, tread_n=26):
-    parts = []
-    # tire: lathe profile around x axis
-    prof = [(-0.50, 0.62), (-0.50, 0.86), (-0.42, 0.97),
-            (-0.20, 1.0), (0.20, 1.0), (0.42, 0.97),
-            (0.50, 0.86), (0.50, 0.62)]
+def lathe_x(name, cx, cu, cf, prof, material, seg=48):
+    """prof: [(x_offset, radius)] revolved about the x axle."""
     verts, faces = [], []
-    SEG = 40
-    for si in range(SEG):
-        a = si / SEG * math.tau
+    for si in range(seg):
+        a = si / seg * math.tau
         for xo, rr in prof:
-            verts.append((cx + xo * width,
-                          cu + math.sin(a) * rr * radius,
-                          cf + math.cos(a) * rr * radius))
+            verts.append((cx + xo, cu + math.sin(a) * rr,
+                          cf + math.cos(a) * rr))
     np_ = len(prof)
-    for si in range(SEG):
-        sj = (si + 1) % SEG
+    for si in range(seg):
+        sj = (si + 1) % seg
         for pi in range(np_ - 1):
             faces.append((si * np_ + pi, si * np_ + pi + 1,
                           sj * np_ + pi + 1, sj * np_ + pi))
-    parts.append(mesh_obj(name + "_tire", verts, faces, TIRE))
-    # tread blocks
+    return mesh_obj(name, verts, faces, material)
+
+def build_wheel(name, cx, cu, cf, radius, width, spokes=5,
+                disc=True, tread_n=26):
+    """v0.10.83: open barrel + recessed twin spokes + visible
+    brake disc/caliper + sidewall ring grooves + chevron tread.
+    Same node name / axle / radius / width contract as v0.10.48."""
+    parts = []
+    w = width
+    # tire lathe: bead, rim-protector bulge, two sidewall ring
+    # grooves per side, shoulder, tread crown with centre groove
+    prof = [(-0.50, 0.60), (-0.515, 0.68), (-0.50, 0.74),
+            (-0.512, 0.795), (-0.498, 0.85), (-0.505, 0.905),
+            (-0.47, 0.955), (-0.34, 0.992), (-0.16, 1.0),
+            (-0.045, 0.988), (0.045, 0.988), (0.16, 1.0),
+            (0.34, 0.992), (0.47, 0.955), (0.505, 0.905),
+            (0.498, 0.85), (0.512, 0.795), (0.50, 0.74),
+            (0.515, 0.68), (0.50, 0.60)]
+    parts.append(lathe_x(name + "_tire", cx, cu, cf,
+                         [(xo * w, rr * radius) for xo, rr in prof],
+                         TIRE, seg=48))
+    # chevron tread blocks: two shoulder rows, centre groove open
     for i in range(tread_n):
         a = i / tread_n * math.tau
-        parts.append(rbox(name + f"_tread{i}",
-            (cx, cu + math.sin(a) * radius * 0.995,
-             cf + math.cos(a) * radius * 0.995),
-            (width * 0.82, radius * 0.055, radius * 0.16),
-            0.004, TIRE, rot=(90 - math.degrees(a), 0, 0)))
-    # rim barrel + lip
-    parts.append(cyl(name + "_rim", (cx, cu, cf),
-                     radius * 0.60, width * 0.72, 'x', DARKMET))
-    side = 1 if cx >= 0 else -1
-    parts.append(torus(name + "_lip",
-        (cx + side * width * 0.38, cu, cf),
-        radius * 0.60, radius * 0.045, 'x', ALLOY))
+        for sgn in (-1, 1):
+            parts.append(rbox(name + f"_tread{i}_{sgn}",
+                (cx + sgn * w * 0.215,
+                 cu + math.sin(a) * radius * 0.992,
+                 cf + math.cos(a) * radius * 0.992),
+                (w * 0.37, radius * 0.05, radius * 0.15),
+                0.004, TIRE,
+                rot=(90 - math.degrees(a), 0, sgn * 16)))
+    # open rim barrel: closed-loop tube profile (outer wall, lip
+    # step, inner wall) so spoke windows show depth, not a cap
+    barrel = [(-0.36, 0.60), (0.30, 0.60), (0.37, 0.615),
+              (0.37, 0.575), (0.28, 0.555), (-0.30, 0.555),
+              (-0.36, 0.575), (-0.36, 0.60)]
+    parts.append(lathe_x(name + "_rim", cx, cu, cf,
+                         [(xo * w, rr * radius) for xo, rr in barrel],
+                         DARKMET, seg=48))
+    faces = [1 if cx >= 0 else -1] if cx != 0 else [-1, 1]
     if disc:
-        parts.append(cyl(name + "_disc",
-            (cx - side * width * 0.10, cu, cf),
-            radius * 0.44, 0.024, 'x', BRAKE))
-    for i in range(spokes):
-        a = i / spokes * math.tau + 0.3
-        mx = cx + side * width * 0.30
-        parts.append(rbox(name + f"_spoke{i}",
-            (mx, cu + math.sin(a) * radius * 0.34,
-             cf + math.cos(a) * radius * 0.34),
-            (width * 0.20, radius * 0.62, radius * 0.17),
-            radius * 0.05, ALLOY, rot=(90 - math.degrees(a), 0, 0)))
-    parts.append(cyl(name + "_hub",
-        (cx + side * width * 0.32, cu, cf),
-        radius * 0.16, width * 0.24, 'x', ALLOY))
-    for i in range(5):
-        a = i / 5 * math.tau
-        parts.append(cyl(name + f"_lug{i}",
-            (cx + side * width * 0.45,
-             cu + math.sin(a) * radius * 0.09,
-             cf + math.cos(a) * radius * 0.09),
-            radius * 0.035, 0.02, 'x', DARKMET, verts=6))
+        # brake disc behind the spoke plane + red caliper
+        parts.append(cyl(name + "_disc", (cx, cu, cf),
+                         radius * 0.46, 0.022, 'x', BRAKE, verts=40))
+        parts.append(cyl(name + "_disc_hat", (cx, cu, cf),
+                         radius * 0.24, 0.034, 'x', DARKMET, verts=32))
+        ca = math.radians(125)
+        parts.append(rbox(name + "_caliper",
+            (cx, cu + math.sin(ca) * radius * 0.40,
+             cf + math.cos(ca) * radius * 0.40),
+            (w * 0.34, radius * 0.36, radius * 0.20),
+            radius * 0.05, CALIPER,
+            rot=(90 - math.degrees(ca), 0, 0)))
+    for side in faces:
+        # polished lip ring at the outer edge
+        parts.append(torus(name + f"_lip{side}",
+            (cx + side * w * 0.375, cu, cf),
+            radius * 0.605, radius * 0.032, 'x', ALLOY))
+        # recessed twin spokes: outer face at 0.30w, lip at 0.375w
+        for i in range(spokes):
+            for off in (-0.115, 0.115):
+                a = i / spokes * math.tau + 0.3 + off
+                parts.append(rbox(name + f"_spoke{side}_{i}_{off}",
+                    (cx + side * w * 0.20,
+                     cu + math.sin(a) * radius * 0.335,
+                     cf + math.cos(a) * radius * 0.335),
+                    (w * 0.20, radius * 0.60, radius * 0.105),
+                    radius * 0.04, ALLOY,
+                    rot=(90 - math.degrees(a), 0, 0)))
+        # hub + centre cap + lug nuts, all recessed behind lip
+        parts.append(cyl(name + f"_hub{side}",
+            (cx + side * w * 0.20, cu, cf),
+            radius * 0.17, w * 0.22, 'x', ALLOY, verts=32))
+        parts.append(cyl(name + f"_cap{side}",
+            (cx + side * w * 0.315, cu, cf),
+            radius * 0.085, 0.016, 'x', GLOSSBK, verts=24))
+        for i in range(5):
+            a = i / 5 * math.tau + 0.3
+            parts.append(cyl(name + f"_lug{side}_{i}",
+                (cx + side * w * 0.315,
+                 cu + math.sin(a) * radius * 0.125,
+                 cf + math.cos(a) * radius * 0.125),
+                radius * 0.032, 0.02, 'x', DARKMET, verts=6))
+        # valve stem
+        va = math.radians(210)
+        parts.append(cyl_between(name + f"_valve{side}",
+            (cx + side * w * 0.30,
+             cu + math.sin(va) * radius * 0.52,
+             cf + math.cos(va) * radius * 0.52),
+            (cx + side * w * 0.40,
+             cu + math.sin(va) * radius * 0.55,
+             cf + math.cos(va) * radius * 0.55),
+            radius * 0.022, MATTEBK, verts=8))
     return join_objs(parts, name, (cx, cu, cf))
 
 # ============================================================
@@ -367,7 +417,11 @@ def build_car():
     # dark arch inners + lips
     for i, (sx, wf) in enumerate([(-1, 1.35), (1, 1.35),
                                   (-1, -1.27), (1, -1.27)]):
-        cyl(f"ArchInner{i}", (sx * 0.55, 0.36, wf), 0.42, 0.72,
+        # v0.10.83: tub cap must sit BEHIND the wheel inner face
+        # (|x|=0.665); the old centre/depth put the cap at |x|=0.91
+        # in front of the tyre, hiding the whole wheel as a black
+        # disc. Cap now at |x|=0.63, dark backdrop for spoke windows.
+        cyl(f"ArchInner{i}", (sx * 0.38, 0.36, wf), 0.42, 0.50,
             'x', MATTEBK)
         torus(f"ArchLip{i}", (sx * 0.895, 0.33, wf), 0.415, 0.032,
               'x', GLOSSBK, arc=200)

@@ -3114,8 +3114,16 @@ function idleLoad(fn){
     else if(cls===2){mat.roughness=/Tire/.test(nm)?0.93:0.85;
       mat.envMapIntensity=0.25;}
     else if(cls===3){mat.roughness=/Chrome/.test(nm)?0.16
-        :/Alloy/.test(nm)?0.34:/Brake/.test(nm)?0.42:0.48;
-      mat.envMapIntensity=/Chrome/.test(nm)?0.85:0.68;}
+        :/Alloy/.test(nm)?0.36:/Brake/.test(nm)?0.42:0.48;
+      /* v0.10.83: GLB has no metallicFactor (=1.0 pure metal),
+         side-facing alloy reflected only dark ground and the
+         wheels read as black discs; painted alloy/caliper are
+         dielectric, chrome stays near-metal */
+      mat.metalness=/Chrome/.test(nm)?0.88
+        :/Alloy/.test(nm)?0.35:/Caliper/.test(nm)?0.25
+        :/Brake/.test(nm)?0.55:0.55;
+      mat.envMapIntensity=/Chrome/.test(nm)?0.9
+        :/Alloy/.test(nm)?0.85:0.68;}
     else if(cls===4){mat.roughness=0.56;mat.envMapIntensity=0.44;}
     else if(cls===5){mat.roughness=/TanVinyl/.test(nm)?0.62:0.90;
       mat.envMapIntensity=0.3;}
@@ -20705,7 +20713,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.82',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.83',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
