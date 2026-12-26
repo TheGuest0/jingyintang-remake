@@ -10059,11 +10059,23 @@ function npcWalkStep(n,dt){
 function maiSongIsTest(song){
   return !!song&&(/test/i.test(song.id||'')||
     /測試/.test(song.title||''));}
+/* v0.10.86 user: 「NPC只能選紫譜或白譜」-- NPC difficulty
+   pool is MASTER (紫, diff position 3) and Re:MASTER
+   (白, position 4) only, per MAI_DIFF_NAMES/COLORS and
+   maiDiffPos (BASIC綠/ADVANCED黃/EXPERT紅 excluded).
+   Songs without a purple/white chart are skipped by
+   NPCs; player difficulty select untouched. */
+function npcMaiDiffPool(song){
+  var out=[];
+  if(song&&song.diffs)song.diffs.forEach(function(d,di){
+    if(maiDiffPos(song,di)>=3)out.push(di);});
+  return out;}
 function npcMaiSongPool(){
   var pool=[];
   if(typeof MAI_SONGS!=='undefined')
     MAI_SONGS.forEach(function(song,i){
-      if(!maiSongIsTest(song))pool.push(i);});
+      if(!maiSongIsTest(song)&&npcMaiDiffPool(song).length)
+        pool.push(i);});
   return pool;}
 /* v0.10.82 NPC hand assignment: greedy nearest-hand in
    time order (simultaneous notes split across hands,
@@ -10117,9 +10129,9 @@ function npcMaiUpdate(n,dt){
         n.requestSongIdx:__pool[Math.floor(
           Math.random()*__pool.length)];
       if(n.songsDone>0)n.requestSongIdx=null;
-      var diffIdx=MAI_SONGS[songIdx].diffs?
-        Math.floor(Math.random()*
-          MAI_SONGS[songIdx].diffs.length):0;
+      var __dpool=npcMaiDiffPool(MAI_SONGS[songIdx]);
+      var diffIdx=__dpool.length?__dpool[Math.floor(
+        Math.random()*__dpool.length)]:0;
       var rp0=maiRemoteEnsure(o,side);
       if(!rp0){npcEndAct(n);return;}
       rp0.npc=true;rp0.songIdx=songIdx;rp0.diffIdx=diffIdx;
@@ -10146,8 +10158,10 @@ function npcMaiUpdate(n,dt){
       var __pool2=npcMaiSongPool();
       if(__pool2.length)dispSi=__pool2[
         Math.floor(phaseT/0.5)%__pool2.length];}
-    if(phase==='diff'&&song.diffs&&phaseT<1.1)
-      dispDi=Math.floor(phaseT/0.37)%song.diffs.length;
+    if(phase==='diff'&&phaseT<1.1){
+      var __dp=npcMaiDiffPool(song);
+      if(__dp.length)dispDi=__dp[
+        Math.floor(phaseT/0.37)%__dp.length];}
     rp.state=phase;rp.uiPhase=phase;
     rp.songIdx=dispSi;rp.diffIdx=dispDi;
     rp.sel={si:dispSi,di:dispDi,
@@ -20886,7 +20900,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.85',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.86',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
