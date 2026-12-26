@@ -1135,13 +1135,13 @@ var WX_GROUND=WX_GROUND||[];
   function groundMat(tex,tile,rough){
     var m=new THREE.MeshStandardMaterial({map:tex,
       bumpMap:tex,bumpScale:0.25,roughness:rough,
-      envMapIntensity:0.5});
+      envMapIntensity:0.28});
     m.userData.tile=tile;
-    m.userData.wxBase={rough:rough,env:0.5,
+    m.userData.wxBase={rough:rough,env:0.28,
       color:m.color.clone()};
     WX_GROUND.push(m);return m;}
-  var asphalt=groundMat(asphaltTex,6,.72); /* grazing sheen at dusk */
-  var concrete=groundMat(concreteTex,4,.85);
+  var asphalt=groundMat(asphaltTex,6,.86); /* grazing sheen at dusk */
+  var concrete=groundMat(concreteTex,4,.94);
   var grass=groundMat(grassTex,8,1);
   /* worn paint, lit like everything else (was unlit Basic,
      glowing flat white at dusk/night) */
@@ -1479,6 +1479,8 @@ function wxStep(dt){
     window.__asp50Uni.uSnow.value=WX.snowG;} /* v0.10.50 */
   if(window.__prop52Uni){window.__prop52Uni.uWet.value=WX.wet;
     window.__prop52Uni.uSnow.value=WX.snowG;} /* v0.10.52 */
+  if(window.__veh71Uni){window.__veh71Uni.uWet.value=WX.wet;
+    window.__veh71Uni.uSnow.value=WX.snowG;} /* v0.10.71 */
   if(window.__lh56Uni){window.__lh56Uni.uWet.value=WX.wet;
     window.__lh56Uni.uSnow.value=WX.snowG;} /* v0.10.56 */
   if(window.__cat58Uni){window.__cat58Uni.uCatWet.value=WX.wet;
@@ -1535,7 +1537,7 @@ scene.add(seaMesh);
      v0.10.49-66. WebGL onBeforeCompile path; apron
      geometry + vertex colours render on WebGPU too. */
   var sand=new THREE.MeshStandardMaterial({color:0xffffff,
-    roughness:1,envMapIntensity:0.3,vertexColors:true});
+    roughness:1,envMapIntensity:0.20,vertexColors:true});
   /* v0.10.55 wet-sand skirt: grain/mottle, dark wet band and
      animated foam lace at the waterline (island-rect SDF,
      same swash phase as the sea), wet sheen via roughness.
@@ -1887,8 +1889,8 @@ scene.add(seaMesh);
       rg.translate(Math.cos(ka)*kd,ky,Math.sin(ka)*kd);
       lhRockGeos.push(rg);}})();
   var lhRockMat=new THREE.MeshStandardMaterial({
-    vertexColors:true,roughness:0.96,flatShading:true,
-    envMapIntensity:0.3});
+    vertexColors:true,roughness:0.98,flatShading:true,
+    envMapIntensity:0.20});
   lhPaint(lhRockMat);
   lh.add(new THREE.Mesh(
     THREE.BufferGeometryUtils.mergeGeometries(lhRockGeos),
@@ -2878,7 +2880,13 @@ function applyDayNight(){
   if(streetPoolMat)streetPoolMat.opacity=0.22*k.night;
   /* storefront sign letters / soffit LEDs glow at night */
   storefrontMats.forEach(function(m){
-    m.emissiveIntensity=m.userData.sfBase*(0.55+1.9*k.night)*(1-_dusk01*0.25);});
+    /* v0.10.75: channel letters are acrylic over LED --
+       near-off in daylight (diffuse carries them), gentle
+       at dusk, bright but below clip at night; soffit
+       LEDs keep the v0.10.38.1 curve */
+    m.emissiveIntensity=m.userData.sfKind==='letter'
+      ?m.userData.sfBase*(0.20+1.02*k.night)*(1-_dusk01*0.30)
+      :m.userData.sfBase*(0.55+1.9*k.night)*(1-_dusk01*0.25);});
   indoorLights.forEach(function(l){l.intensity=(17+11*k.night)*l.userData.pool*(l.userData.cullDim||1);}); /* v0.10.38 4 lights carry the old 9 (env+hemi+decals fill) */
   MAT.glass.opacity=0.22+0.16*k.night;
   if(window.__glass61Uni)
@@ -2959,6 +2967,247 @@ function idleLoad(fn){
   if(window.requestIdleCallback)
     requestIdleCallback(fn,{timeout:2500});
   else setTimeout(fn,900);}
+
+  /* v0.10.71 vehicle material realism (loop: next fakest
+     named in v0.10.70.1 README). Audit: hatchback/scooter
+     GLBs (v0.10.48 models) are all flat baseColorFactor,
+     no textures; paint roughnessFactor absent = 1.0 with
+     metalness .65, so the teal hatchback reads as a matte
+     toy at noon, tinted glass is metalness .9 (a mirror),
+     tyres/trim/chrome are uniform. This round: vehicle-
+     local-space shader (aVehL attribute baked at load so
+     the pattern rides with the car/bike instead of
+     swimming in world space while driving; decay field
+     quoted from norio/tokyo-platform patina.ts MIT, same
+     recipe as v0.10.44/49/50/52, own seed/scales) --
+     metallic flake + orange-peel roughness + stone chips
+     + lower splash dirt on paint, dielectric glass with
+     dust film, tyre dust/dried mud, chrome tarnish,
+     brake dust, trim chalk fade, vinyl/fabric grain,
+     plate yellowing + lens fluting; wet darkening and
+     snow settling on up-facing panels for all. Models,
+     driving/collision/seats untouched; cabinets and
+     furniture untouched (user exclusion); judgement /
+     chart / multiplayer / layout untouched; indoor
+     ~4000K and indoor lights untouched; awning and
+     procedural v0.10.42 not restored. WebGPU copy:
+     onBeforeCompile is WebGL-only (same as v0.10.52),
+     logic + tuning synced, no TSL mirror. */
+  var veh71Uni={uWet:{value:0},uSnow:{value:0}};
+  window.__veh71Uni=veh71Uni;
+  var __veh71Tex=(function(){
+    var n=256,seed=71071;
+    function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    var cv=document.createElement('canvas');
+    cv.width=cv.height=n;
+    var ctx=cv.getContext('2d');
+    ctx.strokeStyle='#fff';
+    function fracture(x,y,a,d,w){
+      for(var i=0;i<d;i++){
+        a+=(rng()-.5)*1.18;
+        var px=x+Math.cos(a)*(2+9*rng()),
+            py=y+Math.sin(a)*(2+9*rng());
+        ctx.lineWidth=w*(1-i/d)+.36;
+        ctx.beginPath();ctx.moveTo(x,y);
+        ctx.lineTo(px,py);ctx.stroke();
+        if(w>1.12&&rng()<.17)
+          fracture(px,py,a+(rng()<.5?-1:1),12+rng()*8,w*.52);
+        x=px;y=py;}}
+    for(var i=0;i<16;i++)
+      fracture(n*rng(),n*rng(),rng()*6.28,17+33*rng(),.97+3*rng());
+    var crack=ctx.getImageData(0,0,n,n).data;
+    var sum=new Float32Array(n*n),arr=new Uint8Array(n*n*4);
+    function lerp(a,b,t){return a+(b-a)*t;}
+    function sstep(x){x=Math.max(0,Math.min(1,x));
+      return x*x*(3-2*x);}
+    for(var j=0;j<8;j++){
+      var k=4<<j,step=n/k,field=new Float32Array(k*k);
+      for(var q=0;q<k*k;q++)field[q]=rng()-.5;
+      var weight=158*Math.pow(.694,j);
+      for(var y=0;y<n;y++){
+        var y0=Math.floor(y/step),y1=(y0+1)%k;
+        var v=sstep(y/step-y0);
+        for(var x=0;x<n;x++){
+          var x0=Math.floor(x/step),x1=(x0+1)%k;
+          var u=sstep(x/step-x0);
+          sum[y*n+x]+=weight*lerp(
+            lerp(field[y0*k+x0],field[y0*k+x1],u),
+            lerp(field[y1*k+x0],field[y1*k+x1],u),v);}}}
+    for(var i2=0;i2<sum.length;i2++){
+      arr[4*i2]=Math.max(0,Math.min(255,128+sum[i2]));
+      arr[4*i2+1]=crack[4*i2+3];
+      arr[4*i2+2]=rng()*255;arr[4*i2+3]=255;}
+    var tex=new THREE.DataTexture(arr,n,n);
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.minFilter=THREE.LinearMipmapLinearFilter;
+    tex.magFilter=THREE.LinearFilter;
+    tex.generateMipmaps=true;tex.needsUpdate=true;
+    return tex;})();
+  function veh71Class(name){
+    name=name||'';
+    if(/Paint|MintCream|CreamAccent/.test(name))return 0;
+    if(/Glass|HeadlampLens|AmberGlass/.test(name))return 1;
+    if(/Tire|DarkMattePlastic/.test(name))return 2;
+    if(/Chrome|Alloy|Brake|DarkMetal/.test(name))return 3;
+    if(/GlossBlack|PanelCrease/.test(name))return 4;
+    if(/Interior|SeatFabric|TanVinyl|CenterScreen/.test(name))return 5;
+    if(/LicensePlate|LED/.test(name))return 6;
+    return -1;}
+  function veh71Inject(mat,cls){
+    if(mat.userData.veh71!=null)return;
+    mat.userData.veh71=cls;
+    var nm=mat.name||'';
+    if(cls===0){mat.roughness=/Cream/.test(nm)?0.48:0.44;
+      mat.metalness=0.12;mat.envMapIntensity=0.82;}
+    else if(cls===1){if(!/Mirror/.test(nm)){
+        mat.metalness=0.05;mat.roughness=0.07;}
+      mat.envMapIntensity=0.90;}
+    else if(cls===2){mat.roughness=/Tire/.test(nm)?0.93:0.85;
+      mat.envMapIntensity=0.25;}
+    else if(cls===3){mat.roughness=/Chrome/.test(nm)?0.16
+        :/Alloy/.test(nm)?0.34:/Brake/.test(nm)?0.42:0.48;
+      mat.envMapIntensity=/Chrome/.test(nm)?0.85:0.68;}
+    else if(cls===4){mat.roughness=0.56;mat.envMapIntensity=0.44;}
+    else if(cls===5){mat.roughness=/TanVinyl/.test(nm)?0.62:0.90;
+      mat.envMapIntensity=0.3;}
+    else if(cls===6){mat.roughness=0.52;mat.envMapIntensity=0.48;}
+    mat.customProgramCacheKey=function(){return 'veh71-'+cls;};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uVehDecay={value:__veh71Tex};
+      sh.uniforms.uVehWet=veh71Uni.uWet;
+      sh.uniforms.uVehSnow=veh71Uni.uSnow;
+      sh.uniforms.uVehCls={value:cls};
+      sh.vertexShader=('attribute vec3 aVehL;\n'
+        +'varying vec3 vVehL;varying vec3 vVehNL;'
+        +'varying vec3 vVehNW;varying float vVehWy;\n')
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vVehL=aVehL;vVehNL=normal;\n'
+        +'vVehNW=normalize(mat3(modelMatrix)*normal);\n'
+        +'vVehWy=(modelMatrix*vec4(transformed,1.0)).y;');
+      sh.fragmentShader=('uniform sampler2D uVehDecay;\n'
+        +'uniform float uVehWet;uniform float uVehSnow;\n'
+        +'uniform float uVehCls;\n'
+        +'varying vec3 vVehL;varying vec3 vVehNL;'
+        +'varying vec3 vVehNW;varying float vVehWy;\n'
+        +'float gVehRough=0.0;float gVehMetal=0.0;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec3 nl=normalize(vVehNL);vec3 dirA=abs(nl);'
+        +'vec2 sideQ=dirA.x>0.7?vec2(vVehL.z,-vVehL.y)'
+        +':vec2(vVehL.x,-vVehL.y);'
+        +'vec2 q=dirA.y>0.68?vVehL.xz:sideQ;'
+        +'float stain=texture2D(uVehDecay,q*0.55+0.19).r;'
+        +'float mid=texture2D(uVehDecay,q*2.3+0.43).r;'
+        +'vec3 fine=texture2D(uVehDecay,q*5.0+0.67).rgb;'
+        +'float micro=texture2D(uVehDecay,q*16.0+0.29).b;'
+        +'float micro2=texture2D(uVehDecay,q*34.0+0.53).b;'
+        +'float runs=texture2D(uVehDecay,'
+        +'vec2(q.x*9.0+0.11,q.y*0.8)).r;'
+        +'float scratch=texture2D(uVehDecay,q*6.0+0.71).g;'
+        +'float up=smoothstep(0.55,0.92,vVehNW.y);'
+        +'float side=1.0-abs(vVehNW.y);'
+        +'float splash=smoothstep(0.52,0.04,vVehWy)'
+        +'*(0.35+0.65*mid);'
+        +'float shade=stain*0.5+mid*0.35+fine.r*0.25;'
+        +'float lum=dot(diffuseColor.rgb,'
+        +'vec3(0.30,0.59,0.11));'
+        +'if(uVehCls<0.5){'
+        /* paint: flake, orange peel, chips, splash dirt */
+        +'diffuseColor.rgb*=0.93+0.14*shade;'
+        +'float flake=smoothstep(0.72,0.98,micro2);'
+        +'diffuseColor.rgb*=1.0+flake*0.16;'
+        +'diffuseColor.rgb*=0.97+0.06*micro;'
+        +'float chip=smoothstep(0.94,0.995,micro)'
+        +'*smoothstep(0.85,0.20,vVehWy);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.32,0.33,0.34),chip*0.55);'
+        +'float swirl=smoothstep(0.55,0.95,scratch)*0.10;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum)*1.25+0.03,swirl);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.13,0.105,0.075),splash*0.34);'
+        +'diffuseColor.rgb*=1.0-side*runs*0.07;'
+        +'gVehRough=(fine.r-0.5)*0.12+(shade-0.55)*0.10'
+        +'+splash*0.30+chip*0.25-swirl*0.4;'
+        +'}else if(uVehCls<1.5){'
+        /* glass: dust film, rain runs, no mirror metal */
+        +'float dust=up*(0.30+0.70*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.30,0.29,0.26),dust*0.16);'
+        +'diffuseColor.rgb*=0.96+0.08*shade;'
+        +'gVehRough=dust*0.22+side*runs*0.05;'
+        +'}else if(uVehCls<2.5){'
+        /* tyre / matte plastic: dust + dried mud */
+        +'diffuseColor.rgb*=0.88+0.24*micro;'
+        +'float dust=up*(0.35+0.65*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.16,0.15,0.13),dust*0.36);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.20,0.165,0.12),splash*0.44);'
+        +'gVehRough=(shade-0.55)*0.12-dust*0.06;'
+        +'}else if(uVehCls<3.5){'
+        /* chrome/alloy/brake: tarnish + brake dust */
+        +'float tarn=smoothstep(0.45,0.90,'
+        +'stain*0.55+mid*0.45);'
+        +'diffuseColor.rgb*=1.0-tarn*0.14;'
+        +'diffuseColor.rgb*=0.94+0.12*micro;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.10,0.085,0.07),splash*0.20);'
+        +'float rust=smoothstep(0.78,0.98,'
+        +'stain*0.5+splash*0.55);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.24,0.11,0.05),rust*0.30);'
+        +'gVehMetal=-rust*0.45;'
+        +'gVehRough=tarn*0.20+splash*0.22+rust*0.30;'
+        +'}else if(uVehCls<4.5){'
+        /* gloss trim: UV chalk fade + scuffs */
+        +'float chalk=(0.14+0.26*up)*(0.4+0.6*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.16,0.16,0.165),chalk);'
+        +'float scuff=smoothstep(0.60,0.92,'
+        +'mid*0.55+fine.r*0.45);'
+        +'diffuseColor.rgb*=1.0+scuff*0.35;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.13,0.105,0.075),splash*0.26);'
+        +'gVehRough=chalk*0.42+(shade-0.55)*0.16;'
+        +'}else if(uVehCls<5.5){'
+        /* vinyl / fabric / interior: grain + fade */
+        +'diffuseColor.rgb*=0.90+0.20*micro;'
+        +'diffuseColor.rgb*=0.94+0.12*shade;'
+        +'float fade=up*(0.3+0.7*stain);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(lum)*1.15+0.02,fade*0.20);'
+        +'gVehRough=(micro-0.5)*0.14;'
+        +'}else{'
+        /* plate / LED lens: yellowing, dirt, fluting */
+        +'float flute=0.5+0.5*sin(vVehL.x*210.0'
+        +'+vVehL.y*40.0);'
+        +'diffuseColor.rgb*=0.94+0.10*flute;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.42,0.36,0.22),stain*0.14);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.13,0.105,0.075),splash*0.30);'
+        +'gVehRough=(shade-0.55)*0.14+splash*0.18;'
+        +'}'
+        /* wet darkening + snow on up-facing panels */
+        +'diffuseColor.rgb*=1.0-0.16*uVehWet;'
+        +'float snowTop=smoothstep(0.55,0.90,vVehNW.y)'
+        +'*uVehSnow*(0.55+0.45*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.85,0.89,0.97),snowTop*0.90);'
+        +'gVehRough+=-0.14*uVehWet+snowTop*0.32;'
+        +'}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor'
+        +'+gVehRough,0.05,1.0);')
+        .replace('#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n'
+        +'metalnessFactor=clamp(metalnessFactor'
+        +'+gVehMetal,0.0,1.0);');};}
 function loadVehicleModel(v,file,onReady){
   fetchGlb(file).then(function(gltf){
     var inner=gltf.scene;
@@ -2970,6 +3219,27 @@ function loadVehicleModel(v,file,onReady){
     });
     applyShadowFlags(inner);
     v.group.add(inner);
+    /* v0.10.71 bake vehicle-local coords + material classes */
+    inner.updateMatrixWorld(true);
+    var _invG=new THREE.Matrix4()
+      .copy(v.group.matrixWorld).invert();
+    inner.traverse(function(m){
+      if(!m.isMesh)return;
+      var pos=m.geometry.attributes.position;
+      if(pos&&!m.geometry.attributes.aVehL){
+        var rel=new THREE.Matrix4().multiplyMatrices(
+          _invG,m.matrixWorld);
+        var arr=new Float32Array(pos.count*3);
+        var _v=new THREE.Vector3();
+        for(var i=0;i<pos.count;i++){
+          _v.fromBufferAttribute(pos,i).applyMatrix4(rel);
+          arr[i*3]=_v.x;arr[i*3+1]=_v.y;arr[i*3+2]=_v.z;}
+        m.geometry.setAttribute('aVehL',
+          new THREE.BufferAttribute(arr,3));}
+      var mats=Array.isArray(m.material)?m.material:[m.material];
+      mats.forEach(function(mat){
+        var vc=veh71Class(mat&&mat.name);
+        if(vc>=0)veh71Inject(mat,vc);});});
     onReady(inner);
     syncVehicleMesh(v);
   }).catch(function(err){
@@ -3117,6 +3387,48 @@ var __facDecay=(function(){
   return tex;})();
 /* mode: 0 light concrete, 1 charcoal lower, 2 navy sign,
    3 roof, 4 trim metal/plinth (vertex-coloured) */
+/* v0.10.76 de-plastic (user: outdoor models look like
+   plastic): kit vertex-colour materials had mid roughness,
+   metalness on painted surfaces and high env = injection-
+   moulded sheen, over flat saturated albedo. Parameters
+   retuned per kit (roughness up, painted metalness ~0,
+   env down); this wrap adds world-space albedo mottle +
+   desaturation + roughness variation on top of the
+   existing weathering shaders (decay recipe family after
+   norio/tokyo-platform patina.ts, MIT). */
+function matte76(mat,amt){
+  if(!mat||mat.userData.matte76)return mat;
+  mat.userData.matte76=amt;
+  var prev=mat.onBeforeCompile;
+  mat.onBeforeCompile=function(sh){
+    if(prev)prev(sh);
+    sh.uniforms.uM76={value:amt};
+    sh.vertexShader=('varying vec3 vM76W;\n'+sh.vertexShader)
+      .replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vM76W=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader=('uniform float uM76;varying vec3 vM76W;\n'
+      +'float m76hash(vec3 p){return fract(sin(dot(p,'
+      +'vec3(127.1,311.7,74.7)))*43758.5453);}'
+      +'float m76noise(vec3 p){vec3 i=floor(p);vec3 f=fract(p);'
+      +'f=f*f*(3.0-2.0*f);'
+      +'return mix(mix(mix(m76hash(i),m76hash(i+vec3(1,0,0)),f.x),'
+      +'mix(m76hash(i+vec3(0,1,0)),m76hash(i+vec3(1,1,0)),f.x),f.y),'
+      +'mix(mix(m76hash(i+vec3(0,0,1)),m76hash(i+vec3(1,0,1)),f.x),'
+      +'mix(m76hash(i+vec3(0,1,1)),m76hash(i+vec3(1,1,1)),f.x),f.y),f.z);}\n'
+      +sh.fragmentShader)
+      .replace('#include <color_fragment>',
+      '#include <color_fragment>\n'
+      +'{float m76a=m76noise(vM76W*0.55);'
+      +'float m76b=m76noise(vM76W*3.1);'
+      +'float m76lum=dot(diffuseColor.rgb,vec3(0.333));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(m76lum),uM76);'
+      +'diffuseColor.rgb*=0.90+0.16*m76a+0.07*(m76b-0.5);}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor'
+      +'+(m76noise(vM76W*1.7)-0.5)*0.22,0.05,1.0);');};
+  return mat;}
 function fac49Inject(mat,mode){
   if(mat.userData.fac49!=null)return;
   mat.userData.fac49=mode;
@@ -3303,8 +3615,8 @@ function fac49Trim(){
       box(0.16,0.05,0.16,p[0],by,p[1],0.22,0.24,0.27);});});
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.5,metalness:0.45,envMapIntensity:0.6});
-  fac49Inject(mat,4);
+    roughness:0.84,metalness:0.05,envMapIntensity:0.30});
+  fac49Inject(mat,4);matte76(mat,0.22);
   var mesh=new THREE.Mesh(merged,mat);
   mesh.castShadow=true;mesh.receiveShadow=true;
   mesh.matrixAutoUpdate=false;
@@ -3522,8 +3834,8 @@ function roof59Kit(){
   cyl(0.06,0.06,0.6,8,-12.35,RY+0.55,-1.7,YEL);
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.55,metalness:0.35,envMapIntensity:0.55});
-  roof59Inject(mat);
+    roughness:0.86,metalness:0.05,envMapIntensity:0.28});
+  roof59Inject(mat);matte76(mat,0.22);
   var mesh=new THREE.Mesh(merged,mat);
   mesh.castShadow=true;mesh.receiveShadow=true;
   mesh.matrixAutoUpdate=false;
@@ -3694,8 +4006,8 @@ function sign60Kit(){
     box(0.035,0.10,3.70,s[0]+s[1]*0.02,5.795,12.59,FLASH);});
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.38,metalness:0.22,envMapIntensity:0.85});
-  sign60Inject(mat);
+    roughness:0.58,metalness:0.04,envMapIntensity:0.42});
+  sign60Inject(mat);matte76(mat,0.38);
   var mesh=new THREE.Mesh(merged,mat);
   mesh.castShadow=true;mesh.receiveShadow=true;
   mesh.matrixAutoUpdate=false;
@@ -3703,6 +4015,122 @@ function sign60Kit(){
     merged.attributes.position.count/3;
   window.__sign60={tris:Math.round(tris),draws:1};
   return mesh;}
+/* ============ v0.10.75 CHANNEL-LETTER SIGN REALISM ======
+   User loop: 「一直重複循環改進靜音堂直到他變得真實」
+   「模型什麼的也可以思考」「機台家具不用重做」.
+   Audit (v0.10.74 noted next candidate): the sign letters
+   / icon plate / plaque border / blade disc share one
+   LetterWhiteEmissive material -- pure-white albedo,
+   uniform emissive, roughness 0.40 -- so at dusk and
+   night the whole wordmark clips to a white blob with
+   bloom, strokes merge, and at noon the faces read as
+   flat glowing plastic instead of acrylic diffuser over
+   LED modules. Letter returns (LetterSideDark) and the
+   dark icon glyphs are equally flat. v0.10.60 rebuilt
+   the ACM fascia behind them but left the letters.
+   This round only that system: face material becomes
+   aged acrylic (warm off-white albedo, higher roughness,
+   lower env) with a world-space shader -- yellowing
+   mottling, vertical dirt runs, dust on top edges, wet
+   sheen, snow on letter tops, and LED-module hotspots
+   (0.22m grid) modulating the emissive so the glow is
+   uneven like a real channel letter instead of a flat
+   white fill (decay field quoted from norio/
+   tokyo-platform patina.ts MIT, same recipe family as
+   v0.10.49/60). Returns/icon get chalking, rust weep
+   and roughness variation. Emissive day/night curve
+   retuned for letters only: near-off by day, gentle at
+   dusk, bright but unclipped at night (soffit LEDs
+   keep their curve). Geometry/placements untouched;
+   cabinets/furniture untouched (user exclusion);
+   judgement/chart/multiplayer/collision/layout
+   untouched; interior ~4000K and indoor lights
+   untouched; awning and procedural v0.10.42 not
+   restored. WebGPU copy: onBeforeCompile is WebGL-only
+   (same as v0.10.50/60/72), logic synced, no TSL. */
+function sign75Inject(mat,mode){
+  if(mat.userData.sign75!=null)return;
+  mat.userData.sign75=mode;
+  mat.customProgramCacheKey=function(){
+    return 'sign75-'+mode;};
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uS75Decay={value:__facDecay};
+    sh.uniforms.uS75Wet=fac49Uni.uWet;
+    sh.uniforms.uS75Snow=fac49Uni.uSnow;
+    sh.uniforms.uS75Mode={value:mode};
+    sh.vertexShader=('varying vec3 vS75W;'
+      +'varying vec3 vS75N;\n')
+      +sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'
+      +'vS75W=(modelMatrix*vec4(transformed,1.0)).xyz;'
+      +'vS75N=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=('uniform sampler2D uS75Decay;\n'
+      +'uniform float uS75Wet;uniform float uS75Snow;\n'
+      +'uniform float uS75Mode;\n'
+      +'varying vec3 vS75W;varying vec3 vS75N;\n'
+      +'float gS75Rough=0.0;float gS75Glow=1.0;\n'
+      +'vec3 gS75Tint=vec3(1.0);\n')
+      +sh.fragmentShader
+      .replace('#include <map_fragment>',
+      '#include <map_fragment>\n'
+      +'{vec3 fn=normalize(vS75N);vec3 adir=abs(fn);'
+      +'float vert=1.0-smoothstep(0.55,0.85,adir.y);'
+      +'float top=smoothstep(0.55,0.9,fn.y);'
+      +'float u=adir.x>adir.z?vS75W.z:vS75W.x;'
+      +'vec2 q=vec2(u,vS75W.y);'
+      +'float stain=texture2D(uS75Decay,q*0.173).r;'
+      +'vec3 detail=texture2D(uS75Decay,q*1.31).rgb;'
+      +'float runs=texture2D(uS75Decay,'
+      +'vec2(u*3.17,-vS75W.y*0.21)).r;'
+      +'float shade=stain*0.55+detail.r*0.38'
+      +'+runs*0.24+detail.b*0.08;'
+      +'float mottle=smoothstep(0.52,1.02,shade);'
+      +'if(uS75Mode<0.5){'
+      /* aged acrylic face: yellowing patches, dirt
+         runs down the strokes, dust settled on the
+         top edges of each letter */
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.62,0.55,0.40),mottle*0.20*vert);'
+      +'float streak=smoothstep(0.60,0.88,runs)*vert;'
+      +'diffuseColor.rgb*=1.0-streak*0.13;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.45,0.42,0.36),top*0.35);'
+      /* LED modules behind the diffuser: soft
+         hotspots on a 0.22m grid, dimmer where the
+         acrylic has yellowed, warm tint variation */
+      +'vec2 gg=q/0.22;vec2 ff=abs(fract(gg)-0.5);'
+      +'float hot=exp(-dot(ff,ff)*6.5);'
+      +'gS75Glow=(0.78+0.30*hot)'
+      +'*(1.0-mottle*0.22)*(0.92+0.16*detail.g);'
+      +'gS75Tint=mix(vec3(1.0,0.97,0.90),'
+      +'vec3(1.0,0.90,0.74),mottle);'
+      +'gS75Rough=mottle*0.22+detail.r*0.10'
+      +'-uS75Wet*0.34;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*uS75Snow*0.8);'
+      +'gS75Glow*=1.0-top*uS75Snow*0.55;'
+      +'}else{'
+      /* painted aluminium returns / dark icon glyphs:
+         chalk fade, rust weep, grime at the base */
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.30,0.33,0.38),mottle*0.28*vert);'
+      +'float weep=smoothstep(0.66,0.92,runs)*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.28,0.16,0.08),weep*0.20);'
+      +'diffuseColor.rgb*=1.0-mottle*0.10*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.90,0.93,1.0),top*uS75Snow*0.85);'
+      +'gS75Rough=mottle*0.30+detail.r*0.12'
+      +'-uS75Wet*0.22;'
+      +'}'
+      +'diffuseColor.rgb*=1.0-0.20*uS75Wet;}')
+      .replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n'
+      +'roughnessFactor=clamp(roughnessFactor+gS75Rough,'
+      +'0.16,1.0);')
+      .replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n'
+      +'totalEmissiveRadiance*=gS75Glow*gS75Tint;');};}
 /* ============ v0.10.61 GLASS STOREFRONT REALISM =====
    User loop: 「一直重複循環改進靜音堂直到他變得真實」
    「模型什麼的也可以思考」「機台家具不用重做」.
@@ -4130,8 +4558,8 @@ function wall62Kit(){
   wallpack(WALLS[1],-1.0);
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.52,metalness:0.38,envMapIntensity:0.65});
-  wall62Inject(mat);
+    roughness:0.82,metalness:0.04,envMapIntensity:0.32});
+  wall62Inject(mat);matte76(mat,0.28);
   var mesh=new THREE.Mesh(merged,mat);
   mesh.castShadow=true;mesh.receiveShadow=true;
   mesh.matrixAutoUpdate=false;
@@ -4417,8 +4845,8 @@ function up63Kit(){
   cctv(WALLS[1],-13.2);cctv(WALLS[1],12.9);
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.62,metalness:0.10,envMapIntensity:0.55});
-  up63Inject(mat);
+    roughness:0.90,metalness:0.02,envMapIntensity:0.28});
+  up63Inject(mat);matte76(mat,0.24);
   var mesh=new THREE.Mesh(merged,mat);
   mesh.castShadow=true;mesh.receiveShadow=true;
   mesh.matrixAutoUpdate=false;
@@ -5072,7 +5500,7 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
         if(!mat)return;
         if(mat.transparent){mat.depthWrite=false;
           /* v0.10.38.1 shell glazing picks up env reflection */
-          mat.envMapIntensity=1.65;mat.roughness=0.05;
+          mat.envMapIntensity=1.05;mat.roughness=0.09;
           glass61Inject(mat); /* v0.10.61 */}
         else if(mat.color){
           /* v0.10.38.1 facade was near-black flat (dark
@@ -5082,16 +5510,31 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
           var lum=mat.color.r*0.3+mat.color.g*0.59+mat.color.b*0.11;
           if(lum<0.16)mat.color.multiplyScalar(3.1); /* v0.10.38.2 facade must catch golden rake */
           if(mat.metalness>0.15)mat.metalness*=0.35;
-          mat.envMapIntensity=lum<0.16?0.75:0.5;}
+          mat.envMapIntensity=lum<0.16?0.42:0.30;
+          if(mat.roughness<0.72)mat.roughness=0.72;}
         /* v0.10.49 facade seams/streaks/grime (exterior) */
         var fm49=fac49Mode(mat.name||'');
-        if(fm49>=0&&!mat.transparent)fac49Inject(mat,fm49);
+        if(fm49>=0&&!mat.transparent){fac49Inject(mat,fm49);matte76(mat,0.25);}
+        /* v0.10.75 channel-letter realism (see
+           sign75Inject): aged acrylic faces, painted
+           returns, dark icon glyphs */
+        if(/LetterWhiteEmissive/.test(mat.name||'')){
+          mat.color.setHex(0xbfb8a6);mat.roughness=0.58;
+          mat.envMapIntensity=0.35;sign75Inject(mat,0);}
+        else if(/LetterSideDark/.test(mat.name||'')){
+          mat.roughness=0.52;mat.envMapIntensity=0.5;
+          sign75Inject(mat,1);}
+        else if(/IconDark/.test(mat.name||'')){
+          mat.roughness=0.55;mat.envMapIntensity=0.45;
+          sign75Inject(mat,2);}
         if(/LetterWhiteEmissive|WarmLED/.test(mat.name||'')&&
            storefrontMats.indexOf(mat)<0){
           /* v0.10.38.1 sign emissive down: letters stay
              readable, bloom only kisses them at night */
           mat.userData.sfBase=
             /Letter/.test(mat.name)?0.42:0.62;
+          mat.userData.sfKind=
+            /Letter/.test(mat.name)?'letter':'led';
           storefrontMats.push(mat);}
       });
     });
@@ -5318,6 +5761,11 @@ function outdoorApplyDetail(){
     tex.generateMipmaps=true;tex.needsUpdate=true;
     return tex;})();
   function patinaInject(mat){
+    /* de-plastic: authored GLB mats arrive env=1 and often
+       mid roughness = injection-moulded sheen outdoors */
+    if(mat.roughness<0.82)mat.roughness=0.82;
+    if(mat.metalness>0.25)mat.metalness=0.25;
+    mat.envMapIntensity=0.30;
     mat.onBeforeCompile=function(sh){
       sh.uniforms.uDecay={value:__decayTex};
       sh.vertexShader='varying vec3 vPatW;varying vec3 vPatN;\n'
@@ -5342,6 +5790,8 @@ function outdoorApplyDetail(){
         +'gPatShade=stain*0.58+detail.r*0.35+runs*0.26'
         +'+detail.b*0.076+0.052;'
         +'float grime=smoothstep(0.55,1.05,gPatShade);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(dot(diffuseColor.rgb,vec3(0.333))),0.32);'
         +'diffuseColor.rgb*=1.0-grime*0.34;'
         +'diffuseColor.rgb*=1.0-seam*0.45;'
         /* moss tint near ground on up-facing (approx) */
@@ -5396,16 +5846,39 @@ function outdoorApplyDetail(){
     if(/copper|brass/.test(name))return 5;
     if(/galv|steel|rim|spoke|cast_iron|post_grey|sign_dark|crank/.test(name))return 2;
     return 1;}
+  /* v0.10.72 prop edge wear + micro-relief + grounding
+     (loop: next fakest named in v0.10.71 README --
+     parking-lot props at close range). v0.10.52 gave
+     s43_* props surface weathering, but every arris
+     stayed factory-sharp and uniform, faces had no
+     micro-relief under raking light, and undersides/
+     ground contact had no AO so benches, bins, cones
+     and racks floated on the pavement at noon. This
+     round only that system, inside prop52Inject:
+     derivative edge detection wears arrises to bare
+     material per class, derivative bump from the
+     decay field (quoted norio/tokyo-platform
+     patina.ts MIT, same recipe family) gives wood
+     grain / concrete aggregate / cast-metal relief,
+     underside + contact-band AO and top dust film
+     ground the props. Models/placement/collision
+     untouched; cabinets/furniture untouched (user
+     exclusion); judgement/chart/multiplayer/layout
+     untouched; indoor ~4000K and lights untouched;
+     awning and procedural v0.10.42 not restored.
+     WebGPU copy: onBeforeCompile is WebGL-only (same
+     as v0.10.52/71), logic synced, no TSL mirror. */
+  window.__prop72={edge:'fwidth',bump:'deriv'};
   function prop52Inject(mat,cls){
     if(mat.userData.prop52!=null)return;
     mat.userData.prop52=cls;
-    var tune=[{rough:0.78,env:0.40},{rough:null,env:0.55},
-      {rough:null,env:1.05},{rough:0.95,env:0.35},
-      {rough:0.94,env:0.30},{rough:null,env:0.85}][cls];
+    var tune=[{rough:0.88,env:0.24},{rough:null,env:0.34},
+      {rough:null,env:0.58},{rough:0.97,env:0.22},
+      {rough:0.96,env:0.18},{rough:null,env:0.48}][cls];
     if(tune.rough!=null)mat.roughness=tune.rough;
-    else if(cls===1)mat.roughness=Math.min(0.85,mat.roughness+0.07);
+    else if(cls===1)mat.roughness=Math.min(0.92,mat.roughness+0.16);
     mat.envMapIntensity=tune.env;
-    mat.customProgramCacheKey=function(){return 'prop52-'+cls;};
+    mat.customProgramCacheKey=function(){return 'prop72-'+cls;};
     mat.onBeforeCompile=function(sh){
       sh.uniforms.uPropDecay={value:__decayTex};
       sh.uniforms.uPropWet=prop52Uni.uWet;
@@ -5420,7 +5893,8 @@ function outdoorApplyDetail(){
         +'uniform float uPropWet;uniform float uPropSnow;\n'
         +'uniform float uPropCls;\n'
         +'varying vec3 vPropW;varying vec3 vPropN;\n'
-        +'float gPropRough=0.0;float gPropMetal=0.0;\n')
+        +'float gPropRough=0.0;float gPropMetal=0.0;\n'
+        +'float gPropH=0.5;float gPropBump=0.5;\n')
         +sh.fragmentShader
         .replace('#include <map_fragment>',
         '#include <map_fragment>\n'
@@ -5439,6 +5913,18 @@ function outdoorApplyDetail(){
         +'float side=1.0-dirA.y;'
         +'float baseDirt=smoothstep(0.38,0.02,vPropW.y);'
         +'float shade=stain*0.5+mid*0.35+fine.r*0.25;'
+        /* v0.10.72 underside/cavity AO + ground contact band:
+           props sat on the pavement with no grounding --
+           undersides were as bright as tops at noon */
+        +'diffuseColor.rgb*=1.0-0.30*clamp(-nrm.y,0.0,1.0);'
+        +'diffuseColor.rgb*=1.0-0.26*smoothstep(0.14,0.0,'
+        +'vPropW.y)*side*(0.5+0.5*mid);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.30,0.285,0.25),up*(0.10+0.14*stain));'
+        +'gPropH=micro*0.6+fine.r*0.4;'
+        +'gPropBump=uPropCls<0.5?0.38:uPropCls<1.5?0.22:'
+        +'uPropCls<2.5?0.35:uPropCls<3.5?1.1:'
+        +'uPropCls<4.5?0.45:0.35;'
         +'diffuseColor.rgb*=0.90+0.18*shade;'
         +'diffuseColor.rgb*=1.0-baseDirt*0.34'
         +'*(0.45+0.55*mid);'
@@ -5456,6 +5942,7 @@ function outdoorApplyDetail(){
         +'diffuseColor.rgb=mix(diffuseColor.rgb,'
         +'vec3(0.20,0.175,0.145),silver*0.38);'
         +'gPropRough=(shade-0.55)*0.22+grain*0.06;'
+        +'gPropH=grain*0.45+micro*0.30;'
         +'}else if(uPropCls<1.5){'
         /* painted / plastic: chalk fade, scuff, scratches */
         +'float chalk=(0.16+0.22*up)*(0.4+0.6*stain);'
@@ -5484,6 +5971,7 @@ function outdoorApplyDetail(){
         /* concrete: aggregate speckle, cracks, moss */
         +'diffuseColor.rgb*=0.86+0.26*micro;'
         +'float agg=smoothstep(0.72,0.95,fine.r);'
+        +'gPropH=micro*0.7+agg*0.3;'
         +'diffuseColor.rgb*=1.0-agg*0.30;'
         +'diffuseColor.rgb*=1.0-scratch*0.42;'
         +'float moss=baseDirt*(0.30+0.70*stain);'
@@ -5506,6 +5994,35 @@ function outdoorApplyDetail(){
         +'gPropMetal=-verd*0.5;'
         +'gPropRough=(shade-0.55)*0.25+verd*0.30;'
         +'}'
+        /* v0.10.72 edge wear: fwidth of the interpolated
+           normal spikes only in pixel quads straddling a
+           geometric edge (flat faces and smooth cylinders
+           stay near zero), so wear lands on arrises --
+           bench slat edges, bin rim, cone base, rack
+           tubes, AC casing corners -- broken up by the
+           decay field so it is not a CAD highlight line.
+           Paint wears to bare metal (metalness up,
+           roughness down), wood/concrete pale and roughen,
+           galvanised brightens, rubber scuffs grey. */
+        +'float edgeD=length(fwidth(nrm));'
+        +'float edge=smoothstep(0.22,0.85,edgeD)'
+        +'*(0.30+0.70*smoothstep(0.25,0.85,'
+        +'micro*0.55+scratch*0.45));'
+        +'vec3 wearCol=uPropCls<0.5?vec3(0.30,0.22,0.13)'
+        +':uPropCls<1.5?vec3(0.34,0.35,0.36)'
+        +':uPropCls<2.5?vec3(0.46,0.49,0.52)'
+        +':uPropCls<3.5?vec3(0.42,0.40,0.36)'
+        +':uPropCls<4.5?vec3(0.20,0.195,0.18)'
+        +':vec3(0.50,0.27,0.12);'
+        +'float wearAmt=uPropCls<0.5?0.55:uPropCls<1.5?0.65'
+        +':uPropCls<2.5?0.55:uPropCls<3.5?0.50'
+        +':uPropCls<4.5?0.45:0.60;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,wearCol,'
+        +'edge*wearAmt);'
+        +'gPropRough+=edge*((uPropCls>0.5&&uPropCls<2.5)'
+        +'||uPropCls>4.5?-0.18:0.10);'
+        +'gPropMetal+=edge*((uPropCls>0.5&&uPropCls<1.5)'
+        +'?0.35:uPropCls>4.5?0.30:0.0);'
         /* wet darkening + snow settling on tops (all) */
         +'diffuseColor.rgb*=1.0-0.22*uPropWet;'
         +'float snowTop=smoothstep(0.60,0.92,nrm.y)'
@@ -5521,7 +6038,19 @@ function outdoorApplyDetail(){
         .replace('#include <metalnessmap_fragment>',
         '#include <metalnessmap_fragment>\n'
         +'metalnessFactor=clamp(metalnessFactor'
-        +'+gPropMetal,0.0,1.0);');};}
+        +'+gPropMetal,0.0,1.0);')
+        .replace('#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n'
+        +'{vec3 p72sx=dFdx(-vViewPosition);'
+        +'vec3 p72sy=dFdy(-vViewPosition);'
+        +'float p72hx=dFdx(gPropH)*gPropBump;'
+        +'float p72hy=dFdy(gPropH)*gPropBump;'
+        +'vec3 p72r1=cross(p72sy,normal);'
+        +'vec3 p72r2=cross(normal,p72sx);'
+        +'float p72det=dot(p72sx,p72r1);'
+        +'vec3 p72grad=sign(p72det)'
+        +'*(p72hx*p72r1+p72hy*p72r2);'
+        +'normal=normalize(abs(p72det)*normal-p72grad);}');};}
 
   /* v0.10.68 guardrail + curb realism (loop: next fakest
      named in v0.10.67 README). Audit: the perimeter rail
@@ -5783,13 +6312,13 @@ function outdoorApplyDetail(){
       mesh.castShadow=true;mesh.receiveShadow=true;
       return mesh;}
     var galvMat=new THREE.MeshStandardMaterial({
-      vertexColors:true,roughness:0.38,metalness:0.60,
-      envMapIntensity:0.95,side:THREE.DoubleSide});
-    rail68Inject(galvMat,0);
+      vertexColors:true,roughness:0.56,metalness:0.72,
+      envMapIntensity:0.52,side:THREE.DoubleSide});
+    rail68Inject(galvMat,0);matte76(galvMat,0.18);
     var concMat=new THREE.MeshStandardMaterial({
-      vertexColors:true,roughness:0.94,metalness:0.0,
-      envMapIntensity:0.35});
-    rail68Inject(concMat,1);
+      vertexColors:true,roughness:0.96,metalness:0.0,
+      envMapIntensity:0.22});
+    rail68Inject(concMat,1);matte76(concMat,0.20);
     var lensMat=new THREE.MeshStandardMaterial({
       vertexColors:true,roughness:0.35,metalness:0.0,
       emissive:new THREE.Color(0.75,0.12,0.06),
@@ -5832,7 +6361,7 @@ function outdoorApplyDetail(){
     return tex;})();
   function leafInject(mat){
     mat.map=__leafTex;mat.alphaTest=0.42;mat.side=THREE.DoubleSide;
-    mat.roughness=0.92;mat.envMapIntensity=0.35;
+    mat.roughness=0.97;mat.envMapIntensity=0.20;
     mat.customProgramCacheKey=function(){return 'leaf47';};
     mat.onBeforeCompile=function(sh){
       Object.keys(leafUni).forEach(function(k){
@@ -5915,8 +6444,8 @@ function outdoorApplyDetail(){
     return tex;})();
   function grassInject(mat,withMap){
     if(withMap){mat.map=__grassTex;mat.alphaTest=0.38;}
-    mat.side=THREE.DoubleSide;mat.roughness=0.95;
-    mat.envMapIntensity=0.32;
+    mat.side=THREE.DoubleSide;mat.roughness=0.98;
+    mat.envMapIntensity=0.18;
     mat.customProgramCacheKey=function(){
       return withMap?'grass54':'grass54vc';};
     mat.onBeforeCompile=function(sh){
@@ -6129,6 +6658,168 @@ function outdoorApplyDetail(){
         +'roughnessFactor=clamp(roughnessFactor*1.15+0.04'
         +'+gAspRough,0.30,1.0);');};}
 
+  /* v0.10.74 concrete paving realism (loop: v0.10.73 named
+     roof equipment next, but that was already done in
+     v0.10.59; fresh audit of lot noon/dusk/night, inside,
+     front-close picks the concrete paving instead -- the
+     forecourt/sidewalk/perimeter aprons are the palest,
+     cleanest band in every outdoor shot, v0.10.50 asphalt
+     explicitly left concrete/forecourt untouched, and the
+     Blender-baked patina in apron.glb/parking.glb sits in
+     COLOR_1 (avg 0.73-0.92, min 0.25) while COLOR_0 is pure
+     white, so vertexColors never showed it: same exporter
+     trap as v0.10.47.1 lawn, never enabled for apron).
+     This round only that system: enable the baked COLOR_1
+     patina for apron45/concrete45 at load (swap into
+     'color'), plus a world-space shader (decay field quoted
+     from norio/tokyo-platform patina.ts, MIT, same recipe
+     family as v0.10.44/49/50/52/72, own scales) -- large
+     stain mottling, efflorescence pale patches, aggregate
+     speckle + derivative bump (three.js bumpmap
+     perturbNormalArb, MIT, distance-faded), gum spots,
+     hairline cracks, moss in damp stain patches, foot-
+     traffic polish/dirt on the entrance path (snow melts
+     there first), roughness variation; drain grate /
+     threshold metal gets oxidation + rust bleed, entrance
+     mat gets fibre speckle + worn centre. Wet darkening
+     with a roughness floor (never a mirror, v0.10.45.1
+     user), snow on up faces. Geometry/placements/
+     collision/layout untouched; cabinets/furniture
+     untouched; judgement/chart/multiplayer untouched;
+     indoor ~4000K and indoor lights untouched; awning
+     and procedural v0.10.42 not restored. WebGPU copy:
+     onBeforeCompile is WebGL-only (same as v0.10.50/72),
+     logic synced, no TSL mirror. */
+  function conc74Inject(mat,mode){
+    if(mat.userData.conc74!=null)return;
+    mat.userData.conc74=mode;
+    mat.customProgramCacheKey=function(){
+      return 'conc74-'+mode;};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uConDecay={value:__decayTex};
+      sh.uniforms.uConWet=asp50Uni.uWet;
+      sh.uniforms.uConSnow=asp50Uni.uSnow;
+      sh.uniforms.uConMode={value:mode};
+      sh.vertexShader=('varying vec3 vConW;'
+        +'varying vec3 vConN;\n')
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vConW=(modelMatrix*vec4(transformed,1.0)).xyz;'
+        +'vConN=normal;');
+      sh.fragmentShader=('uniform sampler2D uConDecay;\n'
+        +'uniform float uConWet;uniform float uConSnow;\n'
+        +'uniform float uConMode;\n'
+        +'varying vec3 vConW;varying vec3 vConN;\n'
+        +'float gConRough=0.0;float gConMetal=0.0;\n'
+        +'float gConH=0.5;float gConBump=0.3;\n')
+        +sh.fragmentShader
+        .replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{vec2 q=vConW.xz;'
+        +'vec3 cnrm=normalize(vConN);'
+        +'float up=smoothstep(0.45,0.85,cnrm.y);'
+        +'float stain=texture2D(uConDecay,q*0.05+0.71).r;'
+        +'float mid=texture2D(uConDecay,q*0.18+0.29).r;'
+        +'vec3 detail=texture2D(uConDecay,q*0.9+0.17).rgb;'
+        +'float crack=texture2D(uConDecay,q*0.4+0.43).g;'
+        +'if(uConMode>2.5){'
+        /* entrance mat: fibre speckle, worn centre path */
+        +'float fibre=texture2D(uConDecay,q*3.4+0.61).b;'
+        +'diffuseColor.rgb*=0.82+0.36*fibre;'
+        +'float worn=smoothstep(1.15,0.35,abs(q.x+2.2))'
+        +'*(0.5+0.5*mid);'
+        +'diffuseColor.rgb*=1.0+worn*0.55;'
+        +'diffuseColor.rgb*=1.0-0.30*uConWet;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.80,0.84,0.92),uConSnow*0.35*up);'
+        +'gConH=fibre;gConBump=0.20;'
+        +'gConRough=(fibre-0.5)*0.10-worn*0.08;'
+        +'}else if(uConMode>1.5){'
+        /* drain grate / threshold metal: oxidation, rust */
+        +'float ox74=smoothstep(0.45,0.85,stain*0.6+mid*0.4);'
+        +'diffuseColor.rgb*=0.78+0.40*mid;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.20,0.10,0.045),ox74*0.55);'
+        +'diffuseColor.rgb*=0.90+0.20*detail.b;'
+        +'diffuseColor.rgb*=1.0-0.25*uConWet;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.82,0.86,0.94),uConSnow*0.45*up);'
+        +'gConH=detail.r;gConBump=0.12;'
+        +'gConRough=(mid-0.5)*0.30+ox74*0.35-0.18*uConWet;'
+        +'gConMetal=-ox74*0.45;'
+        +'}else{'
+        /* concrete45 sidewalk / apron45 forecourt+perimeter */
+        +'float shade=stain*0.55+mid*0.35+detail.r*0.20;'
+        +'diffuseColor.rgb*=0.90+0.24*shade;'
+        /* efflorescence: pale salt bloom patches */
+        +'float eff=smoothstep(0.66,0.95,mid)'
+        +'*(0.35+0.65*stain)*up;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.58,0.59,0.56),eff*0.30);'
+        /* aggregate speckle + dark stone flecks */
+        +'diffuseColor.rgb*=0.94+0.12*detail.b;'
+        +'float fleck=smoothstep(0.84,0.97,detail.g);'
+        +'diffuseColor.rgb*=1.0-fleck*0.30*up;'
+        /* gum spots near the entrance / benches */
+        +'float gum=texture2D(uConDecay,q*2.7+0.83).b;'
+        +'float gumM=smoothstep(0.93,0.985,gum)*up'
+        +'*(0.35+0.65*smoothstep(19.5,15.0,q.y));'
+        +'diffuseColor.rgb*=1.0-gumM*0.55;'
+        /* hairline cracks */
+        +'diffuseColor.rgb*=1.0-crack*0.26*up;'
+        /* moss/algae in damp stain patches, stronger low
+           on the perimeter aprons than the raised forecourt */
+        +'float moss=smoothstep(0.60,0.92,stain)'
+        +' *smoothstep(0.42,0.78,mid)*up'
+        +'*(uConMode>0.5?0.75:0.45);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.13,0.19,0.09),moss*0.34);'
+        /* foot-traffic path to the door: compacted dirt,
+           polished smoother, snow melts there first */
+        +'float path74=smoothstep(-3.9,-3.2,q.x)'
+        +'*(1.0-smoothstep(-1.3,-0.6,q.x))'
+        +' *smoothstep(13.4,14.2,q.y)'
+        +'*(1.0-smoothstep(17.6,18.4,q.y));'
+        +'diffuseColor.rgb*=1.0-path74*0.12;'
+        /* damp band along the facade base + drain line */
+        +'float damp=(smoothstep(14.9,14.0,q.y)'
+        +' *smoothstep(12.5,13.6,q.y)'
+        +'+0.8*exp(-pow((q.y-17.52)/0.30,2.0)))'
+        +'*(0.4+0.6*stain);'
+        +'diffuseColor.rgb*=1.0-clamp(damp,0.0,1.0)*0.16;'
+        +'diffuseColor.rgb*=1.0-0.18*uConWet;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.82,0.86,0.94),uConSnow*0.60*up'
+        +'*(1.0-0.55*path74)*(0.55+0.45*mid));'
+        +'gConH=detail.r*0.6+mid*0.4;'
+        +'gConBump=uConMode>0.5?0.34:0.28;'
+        +'gConRough=(shade-0.55)*0.26+eff*0.10+moss*0.12'
+        +'-path74*0.20-gumM*0.10-0.12*uConWet'
+        +'+0.18*uConSnow;'
+        +'}}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor*1.12+0.03'
+        +'+gConRough,uConMode>2.5?0.60:uConMode>1.5?0.20:0.34'
+        +',1.0);')
+        .replace('#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n'
+        +'metalnessFactor=clamp(metalnessFactor'
+        +'+gConMetal,0.0,1.0);')
+        .replace('#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n'
+        +'{float c74fade=exp(-length(vViewPosition)*0.055);'
+        +'vec3 c74sx=dFdx(-vViewPosition);'
+        +'vec3 c74sy=dFdy(-vViewPosition);'
+        +'float c74hx=dFdx(gConH)*gConBump*c74fade;'
+        +'float c74hy=dFdy(gConH)*gConBump*c74fade;'
+        +'vec3 c74r1=cross(c74sy,normal);'
+        +'vec3 c74r2=cross(normal,c74sx);'
+        +'float c74det=dot(c74sx,c74r1);'
+        +'vec3 c74grad=sign(c74det)'
+        +'*(c74hx*c74r1+c74hy*c74r2);'
+        +'normal=normalize(abs(c74det)*normal-c74grad);}');};}
+
   /* v0.10.53 shore-rock realism (loop: next fakest after
      v0.10.52 props, as named in its README). Audit: rocks were
      776-tri auto-smooth ico-sphere sculpts in the shared 'vc'
@@ -6153,7 +6844,7 @@ function outdoorApplyDetail(){
   function rock53Inject(mat){
     if(mat.userData.rock53)return;
     mat.userData.rock53=true;
-    mat.roughness=0.94;mat.envMapIntensity=0.48;
+    mat.roughness=0.97;mat.envMapIntensity=0.28;
     mat.customProgramCacheKey=function(){return 'rock53';};
     mat.onBeforeCompile=function(sh){
       sh.uniforms.uRockDecay={value:__decayTex};
@@ -6270,6 +6961,17 @@ function outdoorApplyDetail(){
       kits[kitName].traverse(function(o){
         if(!o.isMesh)return;
         var mats=Array.isArray(o.material)?o.material:[o.material];
+        /* v0.10.74: baked patina lives in COLOR_1 for
+           apron45/concrete45 (COLOR_0 is pure white, the
+           v0.10.47.1 exporter trap); swap it into 'color'
+           so vertexColors actually shows it. soil45 is the
+           opposite (real COLOR_0) and is left alone. */
+        if(o.geometry&&o.geometry.attributes.color_1
+          &&mats.some(function(m){
+            return m.name==='apron45'||m.name==='concrete45';})){
+          o.geometry.setAttribute('color',
+            o.geometry.attributes.color_1);
+          o.geometry.deleteAttribute('color_1');}
         mats.forEach(function(mat){
           mat.vertexColors=true;
           if(mat.map){mat.map.anisotropy=4;
@@ -6278,7 +6980,9 @@ function outdoorApplyDetail(){
                     concrete45:{rough:1.0,env:0.3,nrm:0.6,tint:0.92,spec:0.22,wetRough:0.58,wetEnv:0.14},
                     apron45:{rough:0.98,env:0.35,nrm:0.6,tint:1.02,spec:0.4,wetRough:0.56,wetEnv:0.15},
                     soil45:{rough:1.0,env:0.25,nrm:0.7,tint:1.0,wetRough:0.22,wetEnv:0.03},
-                    paint45:{rough:0.92,env:0.22,nrm:1,tint:1.0,wetRough:0.55,wetEnv:0.12}}[mat.name];
+                    paint45:{rough:0.92,env:0.22,nrm:1,tint:1.0,wetRough:0.55,wetEnv:0.12},
+                    metal45:{rough:0.5,env:0.7,nrm:1,wetRough:0.32,wetEnv:0.25},
+                    mat45:{rough:0.98,env:0.25,nrm:1,wetRough:0.6,wetEnv:0.05}}[mat.name];
           if(tune){mat.roughness=tune.rough;
             mat.envMapIntensity=tune.env;
             if(tune.tint&&mat.color)mat.color.setScalar(tune.tint);
@@ -6287,6 +6991,11 @@ function outdoorApplyDetail(){
                (includes the matte roughness push below) */
             if(mat.name==='asphalt45')asp50Inject(mat,0);
             else if(mat.name==='paint45')asp50Inject(mat,1);
+            /* v0.10.74 concrete paving (see conc74Inject) */
+            else if(mat.name==='concrete45')conc74Inject(mat,0);
+            else if(mat.name==='apron45')conc74Inject(mat,1);
+            else if(mat.name==='metal45')conc74Inject(mat,2);
+            else if(mat.name==='mat45')conc74Inject(mat,3);
             /* matte ground: push roughness past the texture
                so grazing sun/env stops washing the road pale */
             else if(!mat.userData.matteGround){mat.userData.matteGround=true;
@@ -6338,8 +7047,8 @@ function outdoorApplyDetail(){
             mat.vertexColors=true;
             /* v0.10.47.1 lawn47 PBR detail: matte, wet darkens
                via WX_GROUND colour, snow lerps white */
-            if(mat.name==='lawn47'){mat.roughness=0.97;
-              mat.envMapIntensity=0.28;
+            if(mat.name==='lawn47'){mat.roughness=0.99;
+              mat.envMapIntensity=0.18;
               if(mat.map){mat.map.anisotropy=4;
                 mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;}
               if(mat.normalScale)mat.normalScale.set(0.7,0.7);}
@@ -7766,6 +8475,188 @@ function loadFixedObjects(){
   OBJECTS.forEach(applyObjectLoad);
   recountObjects();}
 loadFixedObjects();
+/* ============ VANITY MIRROR PLANAR REFLECTION (v0.10.70.1) ============
+   User 2026-12-26: 洗手台鏡子沒有反射. The GLB Mirror node
+   (PolishedMirrorGlass, metalness 1 / roughness .05) only
+   reflects the PMREM environment, never the room, so it read
+   as a flat blue-grey slab. Vendor has no Reflector, so this
+   is a small planar-reflection pass (oblique-frustum clip,
+   Lengyel; algorithm follows three.js Reflector, MIT) --
+   both vanities share one coplanar mirror wall, so one
+   render target serves both. Overlay planes sit 3mm in
+   front of the GLB mirror face and follow their object
+   group every frame (map-editor moves included); the GLB
+   mirror stays behind as edge/backing.
+   Perf gates: only when a mirror is within 9m, in front of
+   the camera and roughly on screen; touch renders at 320px
+   every other frame, desktop 640px; solo/map already skip
+   renderScene so the pass never runs there. ?mirror=0 off,
+   ?mirrorRes=512 overrides resolution. */
+var MIRROR_ON=QS.get('mirror')!=='0';
+var mirrorRT=null,mirrorMat=null,mirrorMeshes=[],mirrorFrame=0;
+var mirrorState={active:false,renders:0,res:0};
+function mirrorInit(){
+  if(!MIRROR_ON||mirrorRT)return;
+  var res=parseInt(QS.get('mirrorRes'),10);
+  if(!isFinite(res)||res<128||res>2048)
+    res=IS_TOUCH?320:640;
+  mirrorState.res=res;
+  mirrorRT=new THREE.WebGLRenderTarget(res,res,{
+    type:THREE.HalfFloatType,samples:0});
+  mirrorRT.texture.minFilter=THREE.LinearFilter;
+  mirrorRT.texture.generateMipmaps=false;
+  mirrorMat=new THREE.ShaderMaterial({
+    uniforms:{tDiffuse:{value:mirrorRT.texture},
+      textureMatrix:{value:new THREE.Matrix4()}},
+    vertexShader:
+      'uniform mat4 textureMatrix;varying vec4 vUv4;'+
+      'varying vec2 vUv;varying vec3 vWp;'+
+      'void main(){vUv=uv;vec4 wp=modelMatrix*'+
+      'vec4(position,1.0);vWp=wp.xyz;'+
+      'vUv4=textureMatrix*wp;'+
+      'gl_Position=projectionMatrix*viewMatrix*wp;}',
+    fragmentShader:
+      'uniform sampler2D tDiffuse;'+
+      'varying vec4 vUv4;varying vec2 vUv;varying vec3 vWp;'+
+      'float mh(vec2 p){return fract(sin(dot(p,'+
+      'vec2(127.1,311.7)))*43758.5453);}'+
+      'float mn(vec2 p){vec2 i=floor(p),f=fract(p);'+
+      'f=f*f*(3.0-2.0*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),'+
+      'mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}'+
+      'void main(){'+
+      /* slight waviness so the glass is not a perfect portal */
+      'vec4 uv4=vUv4;uv4.xy+=(vec2(mn(vWp.zy*14.0),'+
+      'mn(vWp.zy*14.0+7.3))-0.5)*0.0016*uv4.w;'+
+      'vec3 c=texture2DProj(tDiffuse,uv4).rgb;'+
+      /* silvering tint + gentle dimming, night stays calm */
+      'c*=vec3(0.90,0.94,0.96);'+
+      /* edge oxidation / water spots near the bottom rim */
+      'vec2 e=min(vUv,1.0-vUv);float edge='+
+      '1.0-smoothstep(0.0,0.055,min(e.x,e.y));'+
+      'float spot=mn(vUv*vec2(38.0,52.0))*'+
+      'smoothstep(0.30,0.0,vUv.y);'+
+      'float film=edge*0.35+spot*0.22+'+
+      'mn(vUv*vec2(6.0,9.0)+3.1)*0.05;'+
+      'c=mix(c,vec3(0.32,0.36,0.37),clamp(film,0.0,0.55));'+
+      'gl_FragColor=vec4(c,1.0);\n'+
+      '#include <tonemapping_fragment>\n'+
+      '#include <colorspace_fragment>\n'+
+      '}'});
+  /* template-local mirror face: GLB Mirror centre
+     (-0.05,1.5,-0.238) half (.30,.45,.009), inner offset
+     z+0.0115, wrap scale (1/(SX/0.24),1,1/(SZ/0.24)) */
+  var lx=-0.05/(SX/0.24),ly=1.5,
+      lz=(-0.238+0.0115+0.009)/(SZ/0.24)+0.003;
+  var geo=new THREE.PlaneGeometry(0.60/(SX/0.24),0.90);
+  OBJECTS.forEach(function(o){
+    if(o.model!=='bathroom-vanity-glb')return;
+    var m=new THREE.Mesh(geo,mirrorMat);
+    m.name='vanityMirror';m.frustumCulled=false;
+    m.matrixAutoUpdate=false;
+    m.userData={obj:o,local:new THREE.Vector3(lx,ly,lz)};
+    scene.add(m);mirrorMeshes.push(m);});
+}
+var _mirN=new THREE.Vector3(),_mirP=new THREE.Vector3(),
+    _mirQ=new THREE.Quaternion(),_mirS=new THREE.Vector3(),
+    _mirCam=new THREE.PerspectiveCamera(),
+    _mirPlane=new THREE.Plane(),_mirV=new THREE.Vector3(),
+    _mirV2=new THREE.Vector3(),
+    _mirClip=new THREE.Vector4(),_mirQ4=new THREE.Vector4();
+function mirrorSyncMeshes(){
+  mirrorMeshes.forEach(function(m){
+    var o=m.userData.obj;
+    o.group.updateMatrixWorld(true);
+    _mirP.copy(m.userData.local)
+      .applyMatrix4(o.group.matrixWorld);
+    o.group.getWorldQuaternion(_mirQ);
+    o.group.getWorldScale(_mirS);
+    m.position.copy(_mirP);
+    m.quaternion.copy(_mirQ);
+    m.scale.set(_mirS.x,_mirS.y,1);
+    m.updateMatrix();m.updateMatrixWorld(true);
+    m.visible=o.group.visible;});
+}
+function mirrorRender(now){
+  mirrorState.active=false;
+  if(!MIRROR_ON||!mirrorMeshes.length)return;
+  if(typeof maiSoloActive==='function'&&maiSoloActive())return;
+  mirrorSyncMeshes();
+  /* pick the nearest visible mirror in front of the camera */
+  var best=null,bestD=1e9;
+  mirrorMeshes.forEach(function(m){
+    if(!m.visible)return;
+    _mirN.set(0,0,1).applyQuaternion(m.quaternion);
+    _mirV.copy(camera.position).sub(m.position);
+    var d=_mirV.length();
+    if(d>9||_mirV.dot(_mirN)<=0.05)return;
+    camera.getWorldDirection(_mirV2);
+    _mirV.normalize().negate();
+    if(_mirV.dot(_mirV2)<0.25)return;
+    if(d<bestD){bestD=d;best=m;}});
+  if(!best)return;
+  mirrorFrame++;
+  if(IS_TOUCH&&(mirrorFrame&1))return; /* half rate touch */
+  _mirN.set(0,0,1).applyQuaternion(best.quaternion)
+    .normalize();
+  _mirPlane.setFromNormalAndCoplanarPoint(_mirN,best.position);
+  var vc=_mirCam;
+  vc.fov=camera.fov;vc.aspect=camera.aspect;
+  vc.near=camera.near;vc.far=camera.far;
+  _mirV.copy(camera.position);
+  _mirPlane.projectPoint(_mirV,_mirV2);
+  vc.position.copy(_mirV2).multiplyScalar(2).sub(_mirV);
+  camera.getWorldDirection(_mirV);
+  _mirV.add(camera.position);
+  _mirPlane.projectPoint(_mirV,_mirV2);
+  _mirV2.multiplyScalar(2).sub(_mirV);
+  var lookT=_mirV2.clone();
+  _mirV.set(0,1,0).applyQuaternion(camera.quaternion);
+  _mirV.reflect(_mirN);
+  vc.up.copy(_mirV);
+  vc.lookAt(lookT);
+  vc.updateMatrixWorld(true);
+  vc.projectionMatrix.copy(camera.projectionMatrix);
+  /* mirrored view offset (three Reflector) */
+  vc.projectionMatrix.elements[8]*=-1;
+  vc.projectionMatrix.elements[12]*=-1;
+  var tm=mirrorMat.uniforms.textureMatrix.value;
+  tm.set(0.5,0,0,0.5, 0,0.5,0,0.5,
+         0,0,0.5,0.5, 0,0,0,1);
+  tm.multiply(vc.projectionMatrix);
+  tm.multiply(vc.matrixWorldInverse);
+  /* oblique near-plane clip at the mirror plane */
+  _mirPlane.applyMatrix4(vc.matrixWorldInverse);
+  _mirClip.set(_mirPlane.normal.x,_mirPlane.normal.y,
+    _mirPlane.normal.z,_mirPlane.constant);
+  var pm=vc.projectionMatrix;
+  _mirQ4.x=(Math.sign(_mirClip.x)+pm.elements[8])/
+    pm.elements[0];
+  _mirQ4.y=(Math.sign(_mirClip.y)+pm.elements[9])/
+    pm.elements[5];
+  _mirQ4.z=-1;
+  _mirQ4.w=(1+pm.elements[10])/pm.elements[14];
+  _mirClip.multiplyScalar(2/_mirClip.dot(_mirQ4));
+  pm.elements[2]=_mirClip.x;
+  pm.elements[6]=_mirClip.y;
+  pm.elements[10]=_mirClip.z+1-0.003; /* clipBias */
+  pm.elements[14]=_mirClip.w;
+  mirrorMeshes.forEach(function(m){m.visible=false;});
+  var fpHidden=false;
+  if(typeof walkFirstPerson!=='undefined'&&walkFirstPerson&&
+     localAvatar.model&&!localAvatar.model.visible){
+    localAvatar.model.visible=true;fpHidden=true;}
+  var prevRT=renderer.getRenderTarget();
+  renderer.setRenderTarget(mirrorRT);
+  renderer.state.buffers.depth.setMask(true);
+  if(renderer.autoClear===false)renderer.clear();
+  renderer.render(scene,vc);
+  renderer.setRenderTarget(prevRT);
+  if(fpHidden)localAvatar.model.visible=false;
+  mirrorMeshes.forEach(function(m){
+    m.visible=m.userData.obj.group.visible;});
+  mirrorState.active=true;mirrorState.renders++;
+}
+mirrorInit();
 /* v0.10.38 baked contact shadow / AO decals under every
    placed object (one merged mesh, zero per-frame cost).
    Restrained opacity so it grounds cabinets without
@@ -8008,6 +8899,10 @@ function catOutfitFor(tint){
   return {shirt:new THREE.Color(o[0]),accent:new THREE.Color(o[1]),
     pants:new THREE.Color(o[2]),pattern:o[3]};}
 window.__cat69={outfits:CAT_OUTFITS.length};
+/* v0.10.74.1 user: 毛髮不需要/尾巴也不要 -- v0.10.73
+   fur/hair/face kind split fully reverted to the v0.10.72
+   cat58Inject below; clothing (v69) and rig gait (v70,
+   minus tail) kept. */
 function cat58Inject(mat,outfit){
   if(!mat||mat.userData.cat58)return mat;
   mat.userData.cat58=true;
@@ -8172,7 +9067,7 @@ function attachHero(av){
   av.group.add(av.model);
   var cb=collectBones(av.model);
   av.bones=cb.bones;av.rest=cb.rest;
-  rigAttachTail(av,av.tint); /* v0.10.70 tail chain */
+  /* v0.10.74 user: no tail (v0.10.70 chain removed) */
   av.faceMeshes=collectFace(av.model);setFace(av,'default');
   catArmDownBase(av);
   av.mixer=new THREE.AnimationMixer(av.model);
@@ -8242,74 +9137,15 @@ loadHero();
    constant height, which is what reads as skating. */
 var RIG70={thigh:0.22,shin:0.15,hipY:0.46,ankleY:0.09,
   walkA:0.205,runA:0.235,walkDuty:0.58,runDuty:0.40};
-window.__rig70={bones:23,tailBones:5,gait:'foot-target-ik'};
+window.__rig70={bones:23,gait:'foot-target-ik'};
 function rigState(av){
-  if(!av.rig70)av.rig70={ear:{x:0,v:0},tail:[0,0,0,0,0],
-    tailV:[0,0,0,0,0],look:0,lookT:0,lookNext:0,
+  if(!av.rig70)av.rig70={ear:{x:0,v:0},
+    look:0,lookT:0,lookNext:0,
     lean:0,prevRot:null,land:0,prevAir:0,
     seed:((av.tint||0x9e3779b9)%997)/997};
   return av.rig70;}
-/* tail: tapered tube skinned to a 5-bone chain rooted on
-   Hips; geometry in bind model space curving back (-Z)
-   and up at the tip, fur material + cat58 surface shader
-   (plain key, no outfit paint on the tail). */
-function rigAttachTail(av,tint){
-  if(!av.model||!av.bones||av.tailBones)return;
-  var hips=av.bones['Hips'];if(!hips)return;
-  var pts=[[0,0.55,-0.30],[0,0.48,-0.43],[0,0.40,-0.56],
-    [0,0.38,-0.69],[0,0.44,-0.80],[0,0.56,-0.86]];
-  var bones=[],parent=hips,prev=null;
-  for(var i=0;i<5;i++){
-    var b=new THREE.Bone();b.name='Tail'+i;
-    if(prev)b.position.set(pts[i][0]-pts[i-1][0],
-      pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]);
-    else b.position.set(pts[0][0],pts[0][1]-0.52,pts[0][2]);
-    parent.add(b);bones.push(b);parent=b;prev=b;}
-  var radial=8,segs=20,pos=[],norm=[],idx=[],skinI=[],skinW=[];
-  function curvePt(t){
-    var f=t*(pts.length-1),i=Math.min(pts.length-2,Math.floor(f)),
-      u=f-i;
-    return [pts[i][0]+(pts[i+1][0]-pts[i][0])*u,
-      pts[i][1]+(pts[i+1][1]-pts[i][1])*u,
-      pts[i][2]+(pts[i+1][2]-pts[i][2])*u];}
-  for(var s=0;s<=segs;s++){
-    var t=s/segs,c=curvePt(t),c2=curvePt(Math.min(1,t+0.02));
-    var tan=[c2[0]-c[0],c2[1]-c[1],c2[2]-c[2]];
-    var tl=Math.hypot(tan[0],tan[1],tan[2])||1;
-    tan=[tan[0]/tl,tan[1]/tl,tan[2]/tl];
-    var r=0.072*(1-t*0.58)+0.014*Math.sin(t*Math.PI);
-    for(var a=0;a<radial;a++){
-      var th=a/radial*Math.PI*2;
-      /* ring basis: X side, and up-ish perpendicular */
-      var up=[0,tan[2],-tan[1]];
-      var ul=Math.hypot(up[0],up[1],up[2])||1;
-      up=[up[0]/ul,up[1]/ul,up[2]/ul];
-      var nx=Math.cos(th),ny=Math.sin(th)*up[1],
-        nz=Math.sin(th)*up[2];
-      pos.push(c[0]+nx*r,c[1]+ny*r,c[2]+nz*r);
-      norm.push(nx,ny,nz);
-      var bf=t*4,bi=Math.min(3,Math.floor(bf)),bu=bf-bi;
-      skinI.push(bi,bi+1,0,0);skinW.push(1-bu,bu,0,0);}}
-  for(var s2=0;s2<segs;s2++)for(var a2=0;a2<radial;a2++){
-    var q0=s2*radial+a2,q1=s2*radial+(a2+1)%radial,
-      q2=q0+radial,q3=q1+radial;
-    idx.push(q0,q2,q1,q1,q2,q3);}
-  var geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
-  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinI,4));
-  geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(skinW,4));
-  geo.setIndex(idx);
-  var mat=new THREE.MeshStandardMaterial({
-    color:tint||0xffffff,roughness:0.92,metalness:0});
-  mat.name='CatBody';cat58Inject(mat);
-  var mesh=new THREE.SkinnedMesh(geo,mat);
-  mesh.name='Tail';mesh.castShadow=false;mesh.receiveShadow=true;
-  mesh.frustumCulled=false;
-  av.model.add(mesh);
-  av.group.updateMatrixWorld(true);
-  mesh.bind(new THREE.Skeleton(bones));
-  av.tailBones=bones;av.tailMesh=mesh;}
+/* v0.10.74: tail chain removed per user (尾巴也不要);
+   gait/spine/ear springs from v0.10.70 kept. */
 /* spring helper: critically-damped-ish follow with lag */
 function rigSpring(st,key,target,dt,stiff){
   var s=st[key];if(!s)st[key]=s={x:target,v:0};
@@ -8359,9 +9195,10 @@ function rigLeg(av,side,u,blend,runK,hipsDrop,slopePitch){
     -(thighRx+shinRx)+pitch*blend+(slopePitch||0)*blend,0);
   bonePose(av,'toe.'+side,toe*blend,0);
   return {u:u,stance:u<duty,fz:fz,fy:fy};}
-/* secondary motion: ears + tail springs, called after the
-   main pose (npcPoseApply may override ears afterwards).
-   mode: {blend,runK,air,sit,play,wag,droop,turn,bobV} */
+/* secondary motion: ear springs (tail removed v0.10.74
+   per user), called after the main pose (npcPoseApply may
+   override ears afterwards).
+   mode: {blend,runK,air,sit,play,droop,turn,bobV} */
 function rigSecondary(av,dt,t,phase,m){
   if(!av.bones)return;
   var st=rigState(av),dts=Math.min(0.05,Math.max(0.001,dt));
@@ -8380,24 +9217,7 @@ function rigSecondary(av,dt,t,phase,m){
     _q2.setFromAxisAngle(_az,(i===0?1:-1)*
       (0.05*m.blend+(m.droop?0.45:0)-(m.air?0.18:0)));
     b.quaternion.multiply(_q2);});
-  if(av.tailBones){
-    var sway=m.blend>0.05?Math.sin(phase)*0.34*m.blend
-      :Math.sin(t*1.25+st.seed*9)*0.16;
-    if(m.wag)sway=Math.sin(t*10)*0.5;
-    var lift=m.air?0.55:m.runK?0.42*m.blend:
-      m.sit?-0.30:m.droop?-0.55:0.10+Math.sin(t*1.7+st.seed*5)*0.05;
-    var curl=m.sit?0.55:0.16;
-    for(var i=0;i<5;i++){
-      var seg=st.tail[i],segV=st.tailV[i];
-      var targetZ=sway*(0.35+i*0.22)-(m.turn||0)*(0.4+i*0.3)
-        +curl*(i>2?0.5:0.12);
-      var k=70-i*9,d=2*Math.sqrt(k)*0.62;
-      segV+=((targetZ-seg)*k-segV*d)*dts;
-      seg+=segV*dts;st.tail[i]=seg;st.tailV[i]=segV;
-      var b2=av.tailBones[i];
-      b2.rotation.set(
-        -(lift*(i===0?0.7:0.22))+ (m.droop?0.16:0),
-        seg*0.55,seg*0.30);}}
+
 }
 
 /* Cat T-pose arms point sideways; record a local "arms down"
@@ -9193,12 +10013,13 @@ function loadCatClerk(){
         var ms=Array.isArray(m.material)?m.material:[m.material];
         ms.forEach(function(mm){
           if(mm.name!=='FaceDark'&&mm.name!=='BlushPink'
-            &&mm.name!=='ClerkGlassesSilver')cat58Inject(mm);});}});
+            &&mm.name!=='ClerkGlassesSilver')
+            cat58Inject(mm);});}});
     catClerk.model.scale.setScalar(YU_SCALE);
     catClerk.group.add(catClerk.model);
     var cb=collectBones(catClerk.model);
     catClerk.bones=cb.bones;catClerk.rest=cb.rest;
-    rigAttachTail(catClerk,0xf3ead8); /* v0.10.70 */
+    /* v0.10.74 user: no tail */
     catClerk.faceMeshes=collectFace(catClerk.model);
     setFace(catClerk,'default');
     catClerk.loaded=true;
@@ -9327,7 +10148,7 @@ function updateCatClerk(nowMs){
   }
   rigSecondary(catClerk,1/60,t,catClerk.walkPhase,{
     blend:walking?1:0,runK:0,air:false,sit:false,
-    wag:waveEnv>0.5,droop:false,turn:0});
+    droop:false,turn:0});
 }
 var _q1=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),
     _ax=new THREE.Vector3(1,0,0),_ay=new THREE.Vector3(0,1,0),_az=new THREE.Vector3(0,0,1);
@@ -10260,11 +11081,10 @@ function animateAvatar(av,phase,blend,airK,now,y){
       });
     }
   }
-  /* v0.10.70 secondary: ear/tail springs */
+  /* v0.10.70 secondary: ear springs */
   rigSecondary(av,dtn/1000,t,phase,{
     blend:blend,runK:(av.speedHint||0)>4.6?1:0,air:airK>0,
     sit:!!(av.sit||av.sitPose),
-    wag:!!(av.npcPose&&av.npcPose.kind==='celebrate'),
     droop:!!(av.npcPose&&av.npcPose.kind==='sad'),
     turn:rigState(av).lean});
   if(av.npcPose)npcPoseApply(av,now);
@@ -19219,6 +20039,7 @@ function ensureComposer(){
 renderer.info.autoReset=false; /* count all composer passes */
 function renderScene(now){
   renderer.info.reset();
+  mirrorRender(now);
   if((GFX.bloom||GFX.film)&&ensureComposer()){
     bloomPass.enabled=GFX.bloom;
     filmPass.enabled=GFX.film;
@@ -19433,7 +20254,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.70',weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.76',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -19815,7 +20636,7 @@ window.__store1={version:'v0.10.70',weather:WX,player:player,OBJECTS:OBJECTS,MOD
     animateAvatar(localAvatar,ph,blend==null?1:blend,air?1:0,
       performance.now(),air?0.5:0);
     localAvatar.group.updateMatrixWorld(true);
-    var out={tail:!!localAvatar.tailBones};
+    var out={};
     ['Foot_L','Toe_L','Foot_R','Toe_R','Hand_L','Hand_R','Head']
       .forEach(function(k){var v=new THREE.Vector3();
         localAvatar.bones[k].getWorldPosition(v);
