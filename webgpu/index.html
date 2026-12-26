@@ -2962,11 +2962,16 @@ function idleLoad(fn){
     if(mat.userData.veh71!=null)return;
     mat.userData.veh71=cls;
     var nm=mat.name||'';
-    if(cls===0){mat.roughness=/Cream/.test(nm)?0.48:0.44;
-      mat.metalness=0.12;mat.envMapIntensity=0.82;}
+    /* v0.10.85: car paint / tinted glass get panel-gap + frit
+       treatment; scooter cream and lamp lenses keep v71 look */
+    var kind85=/PaintTeal/.test(nm)?1:/TintedGlass/.test(nm)?2:0;
+    if(cls===0){mat.roughness=/Cream/.test(nm)?0.48:0.38;
+      mat.metalness=0.12;
+      mat.envMapIntensity=kind85?0.92:0.82;}
     else if(cls===1){if(!/Mirror/.test(nm)){
-        mat.metalness=0.05;mat.roughness=0.07;}
-      mat.envMapIntensity=0.90;}
+        mat.metalness=0.05;
+        mat.roughness=kind85?0.05:0.07;}
+      mat.envMapIntensity=kind85?1.18:0.90;}
     else if(cls===2){mat.roughness=/Tire/.test(nm)?0.93:0.85;
       mat.envMapIntensity=0.25;}
     else if(cls===3){mat.roughness=/Chrome/.test(nm)?0.16
@@ -2984,25 +2989,30 @@ function idleLoad(fn){
     else if(cls===5){mat.roughness=/TanVinyl/.test(nm)?0.62:0.90;
       mat.envMapIntensity=0.3;}
     else if(cls===6){mat.roughness=0.52;mat.envMapIntensity=0.48;}
-    mat.customProgramCacheKey=function(){return 'veh71-'+cls;};
+    mat.customProgramCacheKey=function(){return 'veh85-'+cls+'-'+kind85;};
     mat.onBeforeCompile=function(sh){
       sh.uniforms.uVehDecay={value:__veh71Tex};
       sh.uniforms.uVehWet=veh71Uni.uWet;
       sh.uniforms.uVehSnow=veh71Uni.uSnow;
       sh.uniforms.uVehCls={value:cls};
+      sh.uniforms.uVehKind={value:kind85};
       sh.vertexShader=('attribute vec3 aVehL;\n'
         +'varying vec3 vVehL;varying vec3 vVehNL;'
-        +'varying vec3 vVehNW;varying float vVehWy;\n')
+        +'varying vec3 vVehNW;varying float vVehWy;'
+        +'varying vec3 vVehWP;\n')
         +sh.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n'
         +'vVehL=aVehL;vVehNL=normal;\n'
         +'vVehNW=normalize(mat3(modelMatrix)*normal);\n'
-        +'vVehWy=(modelMatrix*vec4(transformed,1.0)).y;');
+        +'vVehWy=(modelMatrix*vec4(transformed,1.0)).y;'
+        +'vVehWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
       sh.fragmentShader=('uniform sampler2D uVehDecay;\n'
         +'uniform float uVehWet;uniform float uVehSnow;\n'
         +'uniform float uVehCls;\n'
         +'varying vec3 vVehL;varying vec3 vVehNL;'
-        +'varying vec3 vVehNW;varying float vVehWy;\n'
+        +'varying vec3 vVehNW;varying float vVehWy;'
+        +'varying vec3 vVehWP;\n'
+        +'uniform float uVehKind;\n'
         +'float gVehRough=0.0;float gVehMetal=0.0;\n')
         +sh.fragmentShader
         .replace('#include <map_fragment>',
@@ -3044,6 +3054,56 @@ function idleLoad(fn){
         +'diffuseColor.rgb*=1.0-side*runs*0.07;'
         +'gVehRough=(fine.r-0.5)*0.12+(shade-0.55)*0.10'
         +'+splash*0.30+chip*0.25-swirl*0.4;'
+        /* v0.10.85 panel shut-lines in vehicle-local metres:
+           door verticals + sill line on the flanks, hood lines
+           on top, hatch lines at the rear, fuel flap ring.
+           Dark gap with a 1px lit edge on the panel side. */
+        +'if(uVehKind>0.5){'
+        +'float gap=0.0;float lip=0.0;'
+        +'float flank=smoothstep(0.72,0.86,abs(vVehL.x))'
+        +'*smoothstep(0.55,0.80,abs(nl.x));'
+        +'float doorY=smoothstep(0.24,0.30,vVehL.y)'
+        +'*(1.0-smoothstep(0.93,0.97,vVehL.y));'
+        +'float dz=min(min(abs(vVehL.z-0.72),'
+        +'abs(vVehL.z+0.30)),abs(vVehL.z+1.18));'
+        +'gap=max(gap,flank*doorY'
+        +'*(1.0-smoothstep(0.004,0.011,dz)));'
+        +'lip=max(lip,flank*doorY'
+        +'*(smoothstep(0.011,0.016,dz)'
+        +'-smoothstep(0.016,0.030,dz)));'
+        +'float sill=flank*(1.0-smoothstep(0.004,0.011,'
+        +'abs(vVehL.y-0.30)))'
+        +'*(smoothstep(-1.24,-1.16,vVehL.z)'
+        +'*(1.0-smoothstep(0.66,0.74,vVehL.z)));'
+        +'gap=max(gap,sill);'
+        +'float top=smoothstep(0.72,0.90,nl.y);'
+        +'float hood=top*(1.0-smoothstep(0.004,0.011,'
+        +'abs(abs(vVehL.x)-0.63)))'
+        +'*(smoothstep(0.92,1.00,vVehL.z)'
+        +'*(1.0-smoothstep(1.98,2.06,vVehL.z)));'
+        +'gap=max(gap,hood);'
+        +'float hoodF=top*(1.0-smoothstep(0.004,0.011,'
+        +'abs(vVehL.z-0.96)))'
+        +'*(1.0-smoothstep(0.58,0.66,abs(vVehL.x)));'
+        +'gap=max(gap,hoodF);'
+        +'float hatch=top*(1.0-smoothstep(0.004,0.011,'
+        +'abs(abs(vVehL.x)-0.60)))'
+        +'*(smoothstep(-1.98,-1.90,vVehL.z)'
+        +'*(1.0-smoothstep(-1.30,-1.22,vVehL.z)));'
+        +'gap=max(gap,hatch);'
+        +'float flapD=length(vec2(vVehL.z+1.60,'
+        +'(vVehL.y-0.80)*1.15));'
+        +'float flap=smoothstep(0.5,0.9,nl.x)'
+        +'*(1.0-smoothstep(0.004,0.010,abs(flapD-0.085)));'
+        +'gap=max(gap,flap);'
+        +'float bumpF=smoothstep(0.55,0.85,abs(nl.z))'
+        +'*(1.0-smoothstep(0.004,0.011,abs(vVehL.y-0.55)))'
+        +'*(smoothstep(1.80,1.95,abs(vVehL.z)));'
+        +'gap=max(gap,bumpF*0.85);'
+        +'diffuseColor.rgb*=1.0-gap*0.82;'
+        +'diffuseColor.rgb*=1.0+lip*0.13;'
+        +'gVehRough+=gap*0.45;'
+        +'}'
         +'}else if(uVehCls<1.5){'
         /* glass: dust film, rain runs, no mirror metal */
         +'float dust=up*(0.30+0.70*mid);'
@@ -3051,6 +3111,39 @@ function idleLoad(fn){
         +'vec3(0.30,0.29,0.26),dust*0.16);'
         +'diffuseColor.rgb*=0.96+0.08*shade;'
         +'gVehRough=dust*0.22+side*runs*0.05;'
+        /* v0.10.85 tinted glasshouse: deep green-grey tint,
+           fresnel-driven alpha (see the cabin face-on, mirror
+           the sky at grazing angles), ceramic frit border
+           fading in at the glass edges, rear defroster grid,
+           rain droplets breaking the reflection when wet */
+        +'if(uVehKind>1.5){'
+        +'vec3 vDir=normalize(cameraPosition-vVehWP);'
+        +'float ndv=max(dot(normalize(vVehNW),vDir),0.0);'
+        +'float fres=pow(1.0-ndv,5.0);'
+        +'diffuseColor.rgb=mix(vec3(0.012,0.030,0.034),'
+        +'diffuseColor.rgb,0.35);'
+        +'diffuseColor.a=mix(0.68,0.94,fres);'
+        +'float frit=max(smoothstep(1.30,1.42,vVehL.y),'
+        +'1.0-smoothstep(0.95,1.03,vVehL.y));'
+        +'frit=max(frit,smoothstep(0.62,0.78,abs(vVehL.x))'
+        +'*smoothstep(0.35,0.65,abs(nl.z)));'
+        +'float dots=0.5+0.5*sin(vVehL.x*260.0)'
+        +'*sin(vVehL.y*260.0);'
+        +'float fritA=frit*(0.75+0.25*dots);'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.008,0.009,0.010),fritA*0.92);'
+        +'diffuseColor.a=mix(diffuseColor.a,0.97,fritA);'
+        +'float rear=smoothstep(-1.25,-1.45,vVehL.z)'
+        +'*(1.0-smoothstep(0.55,0.68,abs(vVehL.x)));'
+        +'float grid=rear*(1.0-smoothstep(0.10,0.30,'
+        +'abs(fract(vVehL.y*22.0)-0.5)));'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.16,0.07,0.03),grid*0.55);'
+        +'float drop=smoothstep(0.86,0.99,micro2)'
+        +'*(0.4+0.6*mid);'
+        +'gVehRough+=uVehWet*(0.05+drop*0.35);'
+        +'diffuseColor.rgb*=1.0+uVehWet*drop*0.25;'
+        +'}'
         +'}else if(uVehCls<2.5){'
         /* tyre / matte plastic: dust + dried mud */
         +'diffuseColor.rgb*=0.88+0.24*micro;'
@@ -3869,7 +3962,7 @@ function sign60Inject(mat){
     sh.fragmentShader=('uniform sampler2D uFacDecay;\n'
       +'uniform float uFacWet;uniform float uFacSnow;\n'
       +'varying vec3 vSgW;varying vec3 vSgN;\n'
-      +'float gSgRough=0.0;\n')
+      +'float gSgRough=0.0;float gSgH=0.5;float gSgBump=0.0;\n')
       +sh.fragmentShader
       .replace('#include <map_fragment>',
       '#include <map_fragment>\n'
@@ -3900,8 +3993,7 @@ function sign60Inject(mat){
       +'diffuseColor.rgb=mix(diffuseColor.rgb,'
       +'vec3(0.30,0.34,0.38),streak*0.20);'
       /* faint rust weep below the fastener rows */
-      +'float weep=(exp(-abs(vSgW.y-5.55)/0.16)'
-      +'+exp(-abs(vSgW.y-4.32)/0.16))*vert'
+      +'float weep=exp(-abs(vSgW.y-5.70)/0.14)*vert'
       +'*smoothstep(0.66,0.90,runs);'
       +'diffuseColor.rgb=mix(diffuseColor.rgb,'
       +'vec3(0.30,0.17,0.09),weep*0.16);'
@@ -3912,12 +4004,73 @@ function sign60Inject(mat){
       +'diffuseColor.rgb=mix(diffuseColor.rgb,'
       +'vec3(0.90,0.93,1.0),top*uFacSnow*0.85);'
       +'diffuseColor.rgb*=1.0-0.24*uFacWet;'
+      /* v0.10.84 ACM tray-panel field: 1.76m panels,
+         recessed sealant joints, folded-edge shadow,
+         oil-canning waviness, orange-peel micro texture
+         (height field + derivative bump, three.js
+         bumpmap perturbNormalArb pattern MIT, same
+         recipe as v0.10.81 charcoal pan; decay field
+         quoted from norio/tokyo-platform patina.ts MIT) */
+      +'float sgFront=step(0.7,fn.z);'
+      +'float sgSide=step(0.7,adir.x);'
+      +'float sgU=sgFront>0.5?vSgW.x:vSgW.z;'
+      +'float sgPitch=sgFront>0.5?1.7645:1.82;'
+      +'float sgOrg=sgFront>0.5?-14.236:10.79;'
+      +'float sgBand=max(sgFront,sgSide)'
+      +' *smoothstep(4.18,4.30,vSgW.y)'
+      +' *smoothstep(5.82,5.70,vSgW.y);'
+      +'if(sgBand>0.003){'
+      +'float sgCell=(sgU-sgOrg)/sgPitch;'
+      +'float sgId=floor(sgCell);'
+      +'float sgCf=fract(sgCell);'
+      +'float sgDu=min(sgCf,1.0-sgCf)*sgPitch;'
+      +'float sgDv=min(vSgW.y-4.25,5.75-vSgW.y);'
+      +'float sgJoint=smoothstep(0.050,0.014,sgDu);'
+      +'float sgEdge=smoothstep(0.070,0.018,sgDv);'
+      +'float sgHash=fract(sin(sgId*12.9898'
+      +' +sgFront*78.233)*43758.5453);'
+      +'float sgOil=sin(sgU*2.05+sgHash*6.283)'
+      +' *sin(vSgW.y*3.6+sgHash*4.1)'
+      +' *sin(sgCf*3.1416);'
+      +'float sgMic=texture2D(uFacDecay,q*34.0+0.41).b;'
+      +'diffuseColor.rgb*=1.0-sgJoint*0.32*sgBand'
+      +' -sgEdge*0.16*sgBand;'
+      +'diffuseColor.rgb*=0.965+0.07*sgMic;'
+      +'diffuseColor.rgb*=1.0+sgOil*0.028*sgBand;'
+      /* chalk runoff concentrated under the joints */
+      +'float sgRun=exp(-sgDu/0.10)'
+      +' *smoothstep(0.55,0.88,runs)*vert;'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.34,0.38,0.44),sgRun*0.13*sgBand);'
+      +'gSgH=0.5+sgOil*0.10-sgJoint*0.24-sgEdge*0.12'
+      +' +(sgMic-0.5)*0.05;'
+      +'gSgBump=0.32*sgBand;'
+      +'gSgRough+=sgJoint*0.10-sgJoint*uFacWet*0.35'
+      +' +(sgMic-0.5)*0.10+sgOil*0.04;}'
+      /* dust film on the flashing top face */
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'vec3(0.36,0.37,0.38),top*'
+      +'smoothstep(0.45,0.85,shade)*0.35'
+      +'*(1.0-uFacSnow));'
       +'gSgRough=(shade-0.55)*0.34+chalk*0.16'
       +'-uFacWet*0.30;}')
       .replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\n'
       +'roughnessFactor=clamp(roughnessFactor+gSgRough,'
-      +'0.22,1.0);');};}
+      +'0.22,1.0);')
+      .replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n'
+      +'{if(gSgBump>0.001){'
+      +'float sgFade=exp(-length(vViewPosition)*0.035);'
+      +'vec3 sgSx=dFdx(-vViewPosition);'
+      +'vec3 sgSy=dFdy(-vViewPosition);'
+      +'float sgHx=dFdx(gSgH)*gSgBump*sgFade;'
+      +'float sgHy=dFdy(gSgH)*gSgBump*sgFade;'
+      +'vec3 sgR1=cross(sgSy,normal);'
+      +'vec3 sgR2=cross(normal,sgSx);'
+      +'float sgDet=dot(sgSx,sgR1);'
+      +'vec3 sgGrad=sign(sgDet)*(sgHx*sgR1+sgHy*sgR2);'
+      +'normal=normalize(abs(sgDet)*normal-sgGrad);}}');};}
 function sign60Kit(){
   var geos=[];
   function paint(geo,r,g,b){
@@ -3945,21 +4098,38 @@ function sign60Kit(){
       RAIL=[0.05,0.07,0.12],SCREW=[0.55,0.57,0.58];
   /* recessed dark backing seen through the joints */
   box(W,1.60,0.05,CX,5.0,14.885,BACK);
-  /* 8 ACM panels: tint/depth vary a little per panel,
-     panel 5 is a later replacement, slightly off-shade */
+  /* v0.10.84: 16 ACM tray panels (1.76m module, real
+     sheet size) with recessed folded-edge frames and
+     sealant-filled joints; concealed fixings -- no
+     face screws, screws only on flashing/bottom rail.
+     Tint/depth vary a little per panel, panel 11 is a
+     later replacement, slightly off-shade. */
   var TINT=[[0.095,0.195,0.445],[0.105,0.210,0.470],
     [0.090,0.188,0.430],[0.110,0.215,0.480],
-    [0.098,0.200,0.455],[0.128,0.235,0.505],
-    [0.092,0.192,0.438],[0.102,0.205,0.465]];
-  var DEP=[0.000,0.008,-0.006,0.010,-0.004,0.012,-0.008,0.004];
-  var pw=W/8;
-  for(var i=0;i<8;i++){
-    var px=X0+pw*(i+0.5),front=14.955+DEP[i];
-    box(pw-0.028,1.50,0.055,px,5.0,front-0.0275,TINT[i]);
-    /* fastener rows near top/bottom edges */
-    [-0.42,0,0.42].forEach(function(f){
-      disc(0.019,px+f*pw,5.62,front+0.004,SCREW,0);
-      disc(0.019,px+f*pw,4.38,front+0.004,SCREW,0);});}
+    [0.098,0.200,0.455],[0.102,0.205,0.465],
+    [0.092,0.192,0.438],[0.100,0.202,0.458]];
+  var DEP=[0.000,0.006,-0.004,0.008,-0.003,0.005,-0.006,0.003];
+  var SEAL=[0.016,0.022,0.040];
+  var pw=W/16;
+  for(var i=0;i<16;i++){
+    var px=X0+pw*(i+0.5);
+    var front=14.955+DEP[i%8]*(i<8?1:-1);
+    var tint=i===11?[0.128,0.235,0.505]:TINT[i%8];
+    var fold=[tint[0]*0.64,tint[1]*0.64,tint[2]*0.68];
+    /* proud panel centre, recessed folded frame */
+    box(pw-0.10,1.40,0.055,px,5.0,front-0.0275,tint);
+    box(0.05,1.50,0.03,px-pw/2+0.037,5.0,front-0.033,fold);
+    box(0.05,1.50,0.03,px+pw/2-0.037,5.0,front-0.033,fold);
+    box(pw-0.024,0.05,0.03,px,5.725,front-0.033,fold);
+    box(pw-0.024,0.05,0.03,px,4.275,front-0.033,fold);}
+  /* sealant beads recessed in every vertical joint */
+  for(var j=0;j<=16;j++)
+    box(0.018,1.50,0.02,X0+j*pw,5.0,14.925,SEAL);
+  /* flashing-lip and bottom-rail screws (the only
+     visible fixings on a concealed-fix fascia) */
+  for(var k=0;k<16;k++){
+    disc(0.013,X0+pw*(k+0.5),5.795,15.028,SCREW,0);
+    disc(0.011,X0+pw*(k+0.5),4.215,14.965,SCREW,0);}
   /* top flashing cap: sloped galv, drip edge proud of
      the panels, end caps closing the band ends */
   box(W+0.06,0.045,0.34,CX,5.845,14.86,FLASH,-0.16);
@@ -3972,11 +4142,14 @@ function sign60Kit(){
      boxes (outer faces x=-14.45 / x=14.13 world) */
   [[-14.462,-1],[14.142,1]].forEach(function(s){
     [11.68,13.50].forEach(function(zc,zi){
-      box(0.05,1.50,1.78,s[0],5.0,zc,
-        TINT[zi?2:1]);
-      [-0.7,0,0.7].forEach(function(f){
-        disc(0.019,s[0]+s[1]*0.028,5.62,zc+f,SCREW,1);
-        disc(0.019,s[0]+s[1]*0.028,4.38,zc+f,SCREW,1);});});
+      var st=TINT[zi?2:1];
+      var sf=[st[0]*0.64,st[1]*0.64,st[2]*0.68];
+      var fx=s[0]-s[1]*0.0055;
+      box(0.055,1.40,1.68,s[0],5.0,zc,st);
+      box(0.03,1.50,0.05,fx,5.0,zc-0.865,sf);
+      box(0.03,1.50,0.05,fx,5.0,zc+0.865,sf);
+      box(0.03,0.05,1.78,fx,5.725,zc,sf);
+      box(0.03,0.05,1.78,fx,4.275,zc,sf);});
     box(0.30,0.045,3.70,s[0]-s[1]*0.10,5.845,12.59,FLASH);
     box(0.035,0.10,3.70,s[0]+s[1]*0.02,5.795,12.59,FLASH);});
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
@@ -20435,7 +20608,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.83',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.85',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
