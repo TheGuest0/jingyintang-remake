@@ -5378,10 +5378,11 @@ function wall62Kit(){
     if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*out);
     else geo.translate(wl.fixed+wl.sign*out,y,u);
     return paint(geo,c);}
-  function wdisc(wl,u,y,r,c,outOff){
+  function wdisc(wl,u,y,r,c,outOff,seg){
     /* v0.10.95 opt: 8->6 segments (1.6cm fastener discs,
        ~460 of them; segment count is not resolvable) */
-    var geo=new THREE.CylinderGeometry(r,r,0.016,6);
+    var geo=new THREE.CylinderGeometry(r,r,0.016,seg||5);
+    /* v0.10.96 opt: 6->5 seg fastener discs */
     if(wl.axis==='x')geo.rotateX(Math.PI/2);
     else geo.rotateZ(Math.PI/2);
     var oo=outOff===undefined?0.052:outOff;
@@ -5399,11 +5400,14 @@ function wall62Kit(){
     if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*outOff);
     else geo.translate(wl.fixed+wl.sign*outOff,y,u);
     return paint(geo,c);}
-  function wpipe(wl,u,y,len,r,c,horiz){
-    var geo=new THREE.CylinderGeometry(r,r,len,8);
+  function wpipe(wl,u,y,len,r,c,horiz,outOff){
+    /* v0.10.96 opt: 8->6 segments, v0.10.97 6->5
+       (2.4-2.8cm conduit and hinge barrels; segment
+       count is not resolvable at that size) */
+    var geo=new THREE.CylinderGeometry(r,r,len,5);
     if(horiz){if(wl.axis==='x')geo.rotateZ(Math.PI/2);
       else geo.rotateX(Math.PI/2);}
-    var out=0.055;
+    var out=outOff===undefined?0.055:outOff;
     if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*out);
     else geo.translate(wl.fixed+wl.sign*out,y,u);
     return paint(geo,c);}
@@ -5428,7 +5432,10 @@ function wall62Kit(){
       for(var i=0;i<=n;i++){
         var u=u0+0.45+i*0.90;if(u>u1-0.25)break;
         wbox(wl,u,2.28,0.05,3.66,0.05,i%2?BAT:BAT2);
-        [0.62,1.98,2.24,3.92].forEach(function(fy){
+        /* v0.10.99 opt: dropped the redundant 2.24
+           fastener row (1.98 row below the girt
+           carries it; ~116 discs, -1.9k tris) */
+        [0.62,1.98,3.92].forEach(function(fy){
           wdisc(wl,u,fy,0.016,SCREW);});}
     });});
   /* corner angles */
@@ -5474,8 +5481,11 @@ function wall62Kit(){
     for(var i=0;i<rows;i++)
       wboxO(wl,u,y-h/2+0.085+i*0.108,wid-0.06,0.10,0.018,
         i%2?SLAT95B:SLAT95,-0.75,0.088);
-    for(var mi=0;mi<9;mi++)
-      wboxO(wl,u-wid/2+0.12+mi*(wid-0.24)/8,y,
+    /* v0.10.97 opt: mesh bars 9->5 per vent (behind
+       slats, spacing not resolvable; -384 tris);
+       v0.10.99 opt: 5->3 (-192 tris) */
+    for(var mi=0;mi<3;mi++)
+      wboxO(wl,u-wid/2+0.12+mi*(wid-0.24)/2,y,
         0.011,h-0.06,0.011,MESH95,0,0.062);
     wboxO(wl,u,y+h/2+0.115,wid+0.24,0.035,0.27,FLASH,0.24,0.10);
     wboxO(wl,u-wid/2-0.10,y+h/2+0.085,0.03,0.09,0.23,FLASH,0,0.09);
@@ -5495,61 +5505,565 @@ function wall62Kit(){
   vent(WALLS[1],-7.0,3.05,1.30,0.85);
   vent(WALLS[1],6.0,3.05,1.30,0.85);
   /* service / access panels with frame, hinges, handle */
-  function panel(wl,u,y,wid,h,c){
-    wbox(wl,u,y,wid,h,0.045,c);
-    wbox(wl,u,y+h/2,wid+0.06,0.05,0.055,RAIL);
-    wbox(wl,u,y-h/2,wid+0.06,0.05,0.055,RAIL);
-    wbox(wl,u-wid/2,y,0.05,h,0.055,RAIL);
-    wbox(wl,u+wid/2,y,0.05,h,0.055,RAIL);
-    [-0.32,0.32].forEach(function(f){
-      wbox(wl,u-wid/2+0.02,y+f*h,0.05,0.12,0.07,GALV);});
-    wbox(wl,u+wid/2-0.10,y,0.035,0.20,0.08,GALV);
-    wdisc(wl,u+wid/2-0.10,y+0.16,0.022,SCREW);}
+  /* v0.10.96 enclosure panels + meter cabinet: was a
+     0.045 plate flat on the wall with a shallow frame,
+     two hinge blocks and a bar handle -- the standing-
+     seam battens ran straight across it and at oblique
+     angles it read as a sticker, same fault v0.10.93/
+     95 fixed on the louvres. Now a real wall enclosure:
+     back plate covering the battens, 0.16-deep returns,
+     gasket shadow line, folded-edge door leaf with
+     raised border and recessed field, drip hood +
+     cheeks, bottom drip bead, three hinge barrels,
+     escutcheon + T-handle + lock cylinder, door screws,
+     low vent slots, warning label plate, cable gland.
+     Meter cabinet gets a gasketed window with two dials
+     and a digit window behind the frame, breaker row;
+     junction boxes get lids + screws + glands, conduit
+     gets clamp straps. Same merged kit, 0 extra draws;
+     wpipe segment cut above offsets part of the tris.
+     Weathering: wall62 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-95
+     recipe family). */
+  var DOOR96=[0.205,0.215,0.230],FIELD96=[0.175,0.185,0.200],
+      RET96=[0.120,0.128,0.140],LABEL96=[0.68,0.66,0.58],
+      DIAL96=[0.72,0.71,0.66],HOOD96=[0.19,0.20,0.22],HINGE96=[0.17,0.18,0.19];
+  function panel(wl,u,y,wid,h,c,meter){
+    var dc=meter?[0.30,0.32,0.32]:DOOR96,
+        fc=meter?[0.26,0.28,0.28]:FIELD96;
+    wboxO(wl,u,y,wid+0.10,h+0.10,0.05,DARK,0,0.030);
+    wboxO(wl,u,y+h/2-0.03,wid,0.06,0.16,RET96,0,0.080);
+    wboxO(wl,u,y-h/2+0.03,wid,0.06,0.16,RET96,0,0.080);
+    wboxO(wl,u-wid/2+0.03,y,0.06,h,0.16,RET96,0,0.080);
+    wboxO(wl,u+wid/2-0.03,y,0.06,h,0.16,RET96,0,0.080);
+    wboxO(wl,u,y,wid-0.03,h-0.03,0.02,DARK,0,0.128);
+    wboxO(wl,u,y,wid-0.07,h-0.07,0.035,dc,0,0.145);
+    wboxO(wl,u,y,wid-0.24,h-0.24,0.012,fc,0,0.163);
+    wboxO(wl,u,y+h/2-0.115,wid-0.16,0.035,0.02,dc,0,0.166);
+    wboxO(wl,u,y-h/2+0.115,wid-0.16,0.035,0.02,dc,0,0.166);
+    wboxO(wl,u-wid/2+0.115,y,0.035,h-0.16,0.02,dc,0,0.166);
+    wboxO(wl,u+wid/2-0.115,y,0.035,h-0.16,0.02,dc,0,0.166);
+    wboxO(wl,u,y+h/2+0.075,wid+0.22,0.035,0.30,HOOD96,0.24,0.11);
+    wboxO(wl,u-wid/2-0.09,y+h/2+0.045,0.03,0.09,0.26,HOOD96,0,0.10);
+    wboxO(wl,u+wid/2+0.09,y+h/2+0.045,0.03,0.09,0.26,HOOD96,0,0.10);
+    wboxO(wl,u,y-h/2-0.045,wid+0.10,0.03,0.20,GALV,0.18,0.08);
+    [-0.36,0,0.36].forEach(function(f){
+      wpipe(wl,u-wid/2+0.015,y+f*h,0.15,0.022,HINGE96,false,0.168);
+      wboxO(wl,u-wid/2+0.050,y+f*h,0.055,0.09,0.018,HINGE96,0,0.166);});
+    wboxO(wl,u+wid/2-0.135,y,0.075,0.24,0.025,GALV,0,0.170);
+    wboxO(wl,u+wid/2-0.135,y+0.03,0.04,0.04,0.07,RAIL,0,0.195);
+    wpipe(wl,u+wid/2-0.135,y+0.03,0.17,0.016,RAIL,true,0.228);
+    wdisc(wl,u+wid/2-0.135,y-0.075,0.021,SCREW,0.186);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*(wid/2-0.075),y+sy*(h/2-0.075),
+        0.013,SCREW,0.176);});});
+    for(var vi=0;vi<4;vi++)
+      wboxO(wl,u-wid*0.10,y-h/2+0.17+vi*0.055,wid*0.48,
+        0.022,0.015,DARK,0,0.168);
+    if(!meter){
+      wboxO(wl,u-wid/2+0.21,y+h/2-0.22,0.20,0.13,0.012,
+        LABEL96,0,0.170);
+      wboxO(wl,u-wid/2+0.21,y+h/2-0.175,0.20,0.035,0.016,
+        RED,0,0.171);
+      [0.245,0.275].forEach(function(dy){
+        wboxO(wl,u-wid/2+0.21,y+h/2-dy,0.15,0.018,0.016,
+          RAIL,0,0.171);});}
+    wpipe(wl,u+wid*0.25,y-h/2-0.10,0.13,0.028,DARK,false,0.090);
+    wboxO(wl,u+wid*0.25,y-h/2-0.055,0.075,0.045,0.075,
+      RAIL,0,0.090);
+    if(meter){
+      var wy=y+0.34;
+      wboxO(wl,u,wy,0.60,0.44,0.02,DARK,0,0.172);
+      wboxO(wl,u,wy,0.54,0.38,0.014,[0.42,0.43,0.40],0,0.180);
+      [-0.145,0.145].forEach(function(dx){
+        wdisc(wl,u+dx,wy+0.055,0.088,DIAL96,0.190,16);
+        wdisc(wl,u+dx,wy+0.055,0.020,RAIL,0.198);
+        wboxO(wl,u+dx+0.028,wy+0.075,0.075,0.014,0.012,
+          RED,0,0.196);
+        wboxO(wl,u+dx,wy+0.125,0.014,0.035,0.012,RAIL,0,0.196);
+        wboxO(wl,u+dx-0.062,wy+0.055,0.035,0.014,0.012,
+          RAIL,0,0.196);});
+      wboxO(wl,u,wy-0.115,0.34,0.075,0.016,DARK,0,0.190);
+      for(var di=0;di<5;di++)
+        wboxO(wl,u-0.12+di*0.06,wy-0.115,0.032,0.045,0.010,
+          DIAL96,0,0.198);
+      wboxO(wl,u,wy+0.235,0.64,0.045,0.05,GALV,0,0.185);
+      wboxO(wl,u,wy-0.235,0.64,0.045,0.05,GALV,0,0.185);
+      wboxO(wl,u-0.32,wy,0.045,0.44,0.05,GALV,0,0.185);
+      wboxO(wl,u+0.32,wy,0.045,0.44,0.05,GALV,0,0.185);
+      wboxO(wl,u,y-0.28,0.56,0.11,0.02,DARK,0,0.168);
+      for(var bi=0;bi<6;bi++)
+        wboxO(wl,u-0.21+bi*0.084,y-0.28,0.038,0.07,0.035,
+          bi%2?RAIL:GALV,bi%2?0.3:-0.3,0.180);}}
   panel(WALLS[0],5.4,1.25,0.78,1.15,[0.14,0.15,0.165]);
   panel(WALLS[0],-7.6,1.15,0.62,0.95,[0.13,0.14,0.155]);
   panel(WALLS[2],10.5,1.25,0.78,1.15,[0.14,0.15,0.165]);
   panel(WALLS[1],0.5,1.25,0.90,1.30,[0.13,0.14,0.155]);
   /* meter cabinet + conduit + junction boxes (right
      side near front corner, as services usually are) */
-  panel(WALLS[2],11.9,1.55,0.85,1.25,BOXC);
-  wbox(WALLS[2],11.9,2.02,0.55,0.34,0.07,DARK);
+  panel(WALLS[2],11.9,1.55,0.85,1.25,BOXC,true);
   wpipe(WALLS[2],11.35,3.05,1.75,0.026,GALV,false);
   wpipe(WALLS[2],12.45,3.05,1.75,0.026,GALV,false);
   wpipe(WALLS[2],11.9,3.92,1.35,0.026,GALV,true);
-  wbox(WALLS[2],11.35,2.45,0.16,0.22,0.09,BOXC);
-  wbox(WALLS[2],12.45,2.45,0.16,0.22,0.09,BOXC);
-  /* conduit run + hose bib (left side) */
-  wpipe(WALLS[3],9.5,3.55,7.0,0.024,GALV,true);
-  wpipe(WALLS[3],12.6,2.6,1.9,0.024,GALV,false);
-  wbox(WALLS[3],12.6,1.62,0.18,0.26,0.10,BOXC);
-  wpipe(WALLS[3],-11.5,0.75,0.75,0.028,GALV,false);
-  wbox(WALLS[3],-11.5,0.52,0.10,0.10,0.16,GALV);
-  wdisc(WALLS[3],-11.5,1.14,0.055,RED);
-  /* notice plates by the entrance (hours / no-smoking
-     style enamel plates, geometry lines, no text) */
-  wbox(WALLS[0],1.72,1.72,0.34,0.46,0.025,WHITE);
-  wbox(WALLS[0],1.72,1.88,0.34,0.10,0.032,NAVY);
-  [1.76,1.66,1.56].forEach(function(py){
-    wbox(WALLS[0],1.72,py,0.26,0.028,0.032,RAIL);});
-  wbox(WALLS[0],-5.95,1.72,0.30,0.30,0.025,WHITE);
-  wdisc(WALLS[0],-5.95,1.72,0.105,RED);
-  wbox(WALLS[0],-5.95,1.72,0.20,0.045,0.032,WHITE);
-  /* wall-pack fixtures: housing in kit, warm lens in
-     emissive mesh (night glow, no new real lights) */
+  [2.75,3.45].forEach(function(cy){
+    [11.35,12.45].forEach(function(cu){
+      wboxO(WALLS[2],cu,cy,0.095,0.04,0.095,RAIL,0,0.045);
+      wdisc(WALLS[2],cu,cy,0.014,SCREW,0.096);});});
+  [11.55,12.25].forEach(function(cu){
+    wboxO(WALLS[2],cu,3.92,0.04,0.095,0.095,RAIL,0,0.045);});
+  function jbox(wl,u,y){
+    wboxO(wl,u,y,0.18,0.24,0.11,BOXC,0,0.055);
+    wboxO(wl,u,y,0.20,0.26,0.025,[0.30,0.32,0.32],0,0.118);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*0.07,y+sy*0.095,0.012,SCREW,0.134);});});
+    wpipe(wl,u,y+0.16,0.09,0.030,DARK,false,0.055);
+    wpipe(wl,u,y-0.16,0.09,0.030,DARK,false,0.055);}
+  jbox(WALLS[2],11.35,2.45);
+  jbox(WALLS[2],12.45,2.45);
+  /* v0.10.100 left-wall conduit + hose bib: was a bare
+     7m conduit with no straps/couplings/elbow, a plain
+     junction box, and a hose bib that was a vertical
+     pipe, a grey block and a flat red disc stuck on
+     the wall -- no valve body, outlet or handwheel.
+     Now, same merged kit: conduit gets clamp straps
+     with screws, couplings, a corner elbow body and a
+     deep-lid junction box (gasket, lid screws, glands,
+     label); the hose bib becomes a real standpipe --
+     escutcheon plate over the battens, insulated riser
+     with straps, tee valve body, bonnet + stem, red
+     spoked handwheel proud of the wall, angled outlet
+     with hose-thread rings and a chained cap, vacuum
+     breaker cap, blue water plate, splash pad with
+     drain grate and wet stain below. Weathering:
+     wall62 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-99
+     recipe family). Optimisation offset above (up63
+     disc segments); 0 extra draw calls, proud
+     <=0.30m, layout/collision untouched (pad is a
+     0.035 visual slab on the existing apron), no new
+     real lights (interior 4000K untouched). */
+  (function(){
+    var wl=WALLS[3];
+    var BRASS100=[0.52,0.38,0.18],BRASSD100=[0.36,0.26,0.13],
+        RED100=[0.55,0.09,0.07],BLUE100=[0.10,0.26,0.52],
+        FOAM100=[0.10,0.105,0.11],CONC100=[0.34,0.345,0.33],
+        WET100=[0.075,0.08,0.085],CHAIN100=[0.38,0.39,0.40];
+    /* cylinder along the outward normal */
+    function wout(u,y,len,r,c,outOff,seg){
+      var geo=new THREE.CylinderGeometry(r,r,len,seg||10);
+      geo.rotateZ(Math.PI/2);
+      geo.translate(wl.fixed+wl.sign*outOff,y,u);
+      return paint(geo,c);}
+    /* ---- conduit run ---- */
+    wpipe(wl,9.5,3.55,7.0,0.024,GALV,true);
+    wpipe(wl,12.6,2.6,1.9,0.024,GALV,false);
+    /* couplings on the horizontal run */
+    [7.6,10.2].forEach(function(cu){
+      wpipe(wl,cu,3.55,0.10,0.033,GALV,true);});
+    wpipe(wl,12.6,2.35,0.10,0.033,GALV,false);
+    /* clamp straps: band over pipe + foot + screw */
+    [6.4,8.2,9.9,11.6].forEach(function(cu){
+      wboxO(wl,cu,3.55,0.045,0.085,0.085,RAIL,0,0.055);
+      wboxO(wl,cu,3.47,0.045,0.05,0.03,RAIL,0,0.03);
+      wdisc(wl,cu,3.47,0.011,SCREW,0.05);});
+    [1.95,3.05].forEach(function(cy){
+      wboxO(wl,12.6,cy,0.085,0.045,0.085,RAIL,0,0.055);
+      wboxO(wl,12.52,cy,0.05,0.045,0.03,RAIL,0,0.03);
+      wdisc(wl,12.52,cy,0.011,SCREW,0.05);});
+    /* corner elbow body where the run turns down */
+    wboxO(wl,12.6,3.55,0.11,0.11,0.11,GALV,0,0.055);
+    wdisc(wl,12.6,3.55,0.032,RAIL,0.115,10);
+    /* junction box: backer, deep body, gasketed lid */
+    wboxO(wl,12.6,1.62,0.24,0.32,0.025,DARK,0,0.028);
+    wboxO(wl,12.6,1.62,0.19,0.27,0.10,BOXC,0,0.075);
+    wboxO(wl,12.6,1.62,0.205,0.285,0.018,DARK,0,0.128);
+    wboxO(wl,12.6,1.62,0.19,0.27,0.02,[0.30,0.32,0.32],0,0.14);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,12.6+sx*0.07,1.62+sy*0.105,0.011,SCREW,0.155);});});
+    wboxO(wl,12.6,1.70,0.11,0.05,0.008,[0.68,0.66,0.58],0,0.152);
+    wboxO(wl,12.6,1.715,0.11,0.016,0.009,RED,0,0.153);
+    wpipe(wl,12.6,1.82,0.09,0.030,DARK,false,0.055);
+    wpipe(wl,12.6,1.42,0.09,0.030,DARK,false,0.055);
+    /* ---- hose bib standpipe ---- */
+    var u=-11.5;
+    /* escutcheon plate over the battens + screws */
+    wboxO(wl,u,0.82,0.26,0.40,0.025,DARK,0,0.028);
+    wboxO(wl,u,0.82,0.22,0.36,0.025,[0.40,0.42,0.43],0,0.045);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*0.085,0.82+sy*0.15,0.011,SCREW,0.062);});});
+    /* blue water plate above the valve */
+    wboxO(wl,u,1.28,0.20,0.11,0.02,BLUE100,0,0.04);
+    wboxO(wl,u,1.295,0.13,0.022,0.008,WHITE,0,0.053);
+    wboxO(wl,u,1.262,0.09,0.016,0.008,WHITE,0,0.053);
+    /* insulated riser from the ground to the tee */
+    wpipe(wl,u,0.42,0.84,0.030,GALV,false,0.10);
+    wpipe(wl,u,0.30,0.52,0.046,FOAM100,false,0.10);
+    [0.14,0.48].forEach(function(cy){
+      wpipe(wl,u,cy,0.035,0.050,RAIL,false,0.10);});
+    /* riser clamp straps back to the wall */
+    [0.62].forEach(function(cy){
+      wboxO(wl,u,cy,0.09,0.04,0.10,RAIL,0,0.055);
+      wdisc(wl,u-0.065,cy,0.011,SCREW,0.04);});
+    /* tee + valve body */
+    wboxO(wl,u,0.86,0.11,0.13,0.13,BRASS100,0,0.10);
+    wout(u,0.86,0.16,0.042,BRASS100,0.16,12);
+    wout(u,0.86,0.035,0.052,BRASSD100,0.115,12);
+    /* vacuum breaker cap on top of the body */
+    wpipe(wl,u,0.965,0.07,0.030,BRASSD100,false,0.13);
+    wpipe(wl,u,1.005,0.025,0.040,BRASS100,false,0.13);
+    /* bonnet + stem up to the handwheel */
+    wpipe(wl,u,0.97,0.10,0.034,BRASSD100,false,0.20);
+    wpipe(wl,u,1.05,0.08,0.016,CHAIN100,false,0.20);
+    /* red spoked handwheel, plane parallel to the wall */
+    (function(){
+      var rim=new THREE.TorusGeometry(0.098,0.017,6,18);
+      rim.rotateY(Math.PI/2);
+      rim.translate(wl.fixed+wl.sign*0.20,1.12,u);
+      paint(rim,RED100);
+      for(var si=0;si<3;si++){
+        var sp=new THREE.BoxGeometry(0.018,0.185,0.026);
+        sp.rotateX(si*Math.PI/3);
+        sp.translate(wl.fixed+wl.sign*0.20,1.12,u);
+        paint(sp,RED100);}
+      wout(u,1.12,0.05,0.028,BRASSD100,0.20,10);})();
+    /* angled outlet: elbow out, nozzle down, thread rings */
+    wboxO(wl,u,0.78,0.09,0.10,0.16,BRASS100,0,0.17);
+    wpipe(wl,u,0.70,0.10,0.034,BRASS100,false,0.24);
+    [0.665,0.64,0.615].forEach(function(cy){
+      wpipe(wl,u,cy,0.016,0.040,BRASSD100,false,0.24);});
+    wpipe(wl,u,0.605,0.012,0.030,DARK,false,0.24);
+    /* chained cap hanging beside the outlet */
+    wout(u+0.18,0.63,0.045,0.042,BRASSD100,0.22,12);
+    for(var ci=0;ci<5;ci++)
+      wdisc(wl,u+0.045+ci*0.02,0.80-ci*0.032,0.009,
+        CHAIN100,0.225,6);
+    /* splash pad + drain grate + wet stain */
+    (function(){
+      var pad=new THREE.BoxGeometry(0.78,0.035,0.95);
+      pad.translate(wl.fixed+wl.sign*0.42,0.018,u);
+      paint(pad,CONC100);
+      var wet=new THREE.CylinderGeometry(0.26,0.26,0.006,14);
+      wet.translate(wl.fixed+wl.sign*0.30,0.038,u);
+      paint(wet,WET100);
+      for(var gi=0;gi<4;gi++){
+        var slot=new THREE.BoxGeometry(0.30,0.008,0.035);
+        slot.translate(wl.fixed+wl.sign*0.55,0.038,
+          u-0.12+gi*0.08);
+        paint(slot,DARK);}})();
+  })();
+  /* notice plates by the entrance */
+  /* v0.10.97 entrance notice case + no-smoking plate:
+     was two 0.025 flat slabs stuck on the cladding --
+     hours plate was a white rectangle, navy band and
+     three identical bars; no-smoking was a red disc
+     with a white bar (read as a no-entry sign). At the
+     door, where every player stands close, both read
+     as stickers. Now a real wall notice case: dark
+     backer over the battens, 0.07-deep aluminium
+     retainer frame with mitred corners + drip cap,
+     gasket shadow line, recessed paper sheet (header
+     band with title bars, hours table grid with
+     alternating rows, footer strip, corner pins) and
+      no-smoking plate
+     gets the same frame treatment with a red ring,
+     cigarette glyph (body, filter, ember, smoke
+     wisps) and diagonal slash. Same merged kit, 0
+     extra draw calls; wpipe segment cut above offsets
+     part of the tris. Weathering: wall62 shader
+     (decay quoted from norio/tokyo-platform
+     patina.ts MIT, v0.10.49-96 recipe family). */
+  var ALU97=[0.30,0.315,0.33],PAPER97=[0.80,0.79,0.74],
+      INK97=[0.10,0.11,0.13],GREY97=[0.45,0.46,0.47],
+      ROW97=[0.68,0.69,0.66],SHEEN97=[0.62,0.66,0.70],
+      EMBER97=[0.85,0.32,0.06],FILT97=[0.72,0.52,0.28];
+  function wbar97(wl,u,y,len,wid,dep,c,ang,outOff){
+    var geo=wl.axis==='x'?new THREE.BoxGeometry(len,wid,dep)
+      :new THREE.BoxGeometry(dep,wid,len);
+    if(wl.axis==='x')geo.rotateZ(ang);else geo.rotateX(ang);
+    if(wl.axis==='x')geo.translate(u,y,wl.fixed+wl.sign*outOff);
+    else geo.translate(wl.fixed+wl.sign*outOff,y,u);
+    return paint(geo,c);}
+  function noticeCase(wl,u,y,wid,h){
+    wboxO(wl,u,y,wid+0.06,h+0.06,0.03,DARK,0,0.028);
+    /* retainer frame rails, proud of the paper */
+    wboxO(wl,u,y+h/2-0.018,wid,0.036,0.075,ALU97,0,0.045);
+    wboxO(wl,u,y-h/2+0.018,wid,0.036,0.075,ALU97,0,0.045);
+    wboxO(wl,u-wid/2+0.018,y,0.036,h-0.072,0.075,ALU97,0,0.045);
+    wboxO(wl,u+wid/2-0.018,y,0.036,h-0.072,0.075,ALU97,0,0.045);
+    /* drip cap + bottom bead */
+    wboxO(wl,u,y+h/2+0.022,wid+0.08,0.028,0.11,ALU97,0.20,0.05);
+    wboxO(wl,u,y-h/2-0.016,wid+0.04,0.02,0.07,GALV,0.15,0.04);
+    /* gasket shadow + recessed paper */
+    wboxO(wl,u,y,wid-0.05,h-0.05,0.015,DARK,0,0.048);
+    wboxO(wl,u,y,wid-0.075,h-0.075,0.012,PAPER97,0,0.056);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*(wid/2-0.018),y+sy*(h/2-0.018),
+        0.010,SCREW,0.086);});});}
+  /* hours / information case, right of the door */
+  (function(){
+    var wl=WALLS[0],u=1.72,y=1.72,wid=0.42,h=0.56;
+    noticeCase(wl,u,y,wid,h);
+    var pw=wid-0.11;
+    /* header band + title bars */
+    wboxO(wl,u,y+h/2-0.115,pw,0.085,0.008,NAVY,0,0.064);
+    wboxO(wl,u-0.055,y+h/2-0.098,0.17,0.026,0.006,WHITE,0,0.069);
+    wboxO(wl,u-0.085,y+h/2-0.138,0.11,0.016,0.006,
+      [0.55,0.62,0.78],0,0.069);
+    wdisc(wl,u+0.115,y+h/2-0.115,0.026,WHITE,0.068,12);
+    wdisc(wl,u+0.115,y+h/2-0.115,0.016,NAVY,0.072,12);
+    /* hours table: alternating rows, day + time bars */
+    for(var ri=0;ri<5;ri++){
+      var ry=y+0.115-ri*0.062;
+      if(ri%2===0)wboxO(wl,u,ry,pw,0.052,0.006,ROW97,0,0.063);
+      wboxO(wl,u-0.105,ry,0.085,0.020,0.006,INK97,0,0.067);
+      wboxO(wl,u+0.045,ry,0.13-(ri%3)*0.022,0.020,0.006,
+        GREY97,0,0.067);
+      wboxO(wl,u+0.128,ry,0.028,0.020,0.006,
+        ri===4?RED:GREY97,0,0.067);}
+    /* footer strip + small print lines */
+    wboxO(wl,u,y-h/2+0.105,pw,0.014,0.006,GREY97,0,0.066);
+    wboxO(wl,u-0.03,y-h/2+0.072,pw-0.06,0.015,0.006,INK97,0,0.066);
+    wboxO(wl,u-0.055,y-h/2+0.045,pw-0.11,0.015,0.006,GREY97,0,0.066);
+    /* (r1 acrylic sheen strip read as an opaque slash
+       across the paper -- removed in r2) */
+    /* paper corner pins */
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*(pw/2-0.012),y+sy*(h/2-0.055),
+        0.007,RED,0.068);});});
+  })();
+  /* no-smoking plate, left of the glazing */
+  (function(){
+    var wl=WALLS[0],u=-5.95,y=1.72,wid=0.34,h=0.40;
+    noticeCase(wl,u,y,wid,h);
+    var cy=y+0.055;
+    wdisc(wl,u,cy,0.130,RED,0.064,20);
+    wdisc(wl,u,cy,0.104,PAPER97,0.068,20);
+    /* cigarette: body, filter, ember, smoke wisps */
+    wboxO(wl,u-0.010,cy-0.020,0.160,0.036,0.010,INK97,0,0.073);
+    wboxO(wl,u-0.016,cy-0.020,0.128,0.024,0.011,WHITE,0,0.075);
+    wboxO(wl,u-0.068,cy-0.020,0.038,0.024,0.012,FILT97,0,0.076);
+    wboxO(wl,u+0.064,cy-0.020,0.018,0.024,0.012,EMBER97,0,0.076);
+    wbar97(wl,u+0.062,cy+0.028,0.055,0.011,0.008,GREY97,1.15,0.074);
+    wbar97(wl,u+0.045,cy+0.062,0.045,0.010,0.008,GREY97,0.75,0.074);
+    /* diagonal slash over the glyph */
+    wbar97(wl,u,cy,0.255,0.026,0.012,RED,-0.785,0.080);
+    /* caption bars */
+    wboxO(wl,u,y-h/2+0.085,0.17,0.024,0.006,INK97,0,0.066);
+    wboxO(wl,u,y-h/2+0.048,0.12,0.016,0.006,GREY97,0,0.066);
+  })();
+  /* v0.10.99 wall-pack fixtures: was a plain dark box
+     + light cap strip + glowing bottom bar at seven
+     spots -- no mount, no heatsink, no photocell, no
+     conduit, lens lit at noon. Now a real LED wall
+     pack in the same merged kit: gasketed mount plate
+     over the battens with corner screws, stepped
+     driver housing, deeper head with top heatsink
+     fins and side cheeks, recessed three-segment
+     front lens + bottom lens in the emissive mesh
+     (mullions/rails in kit), bottom visor lip,
+     photocell dome on top, EMT conduit stub dropping
+     to the housing with strap + gland, rating label,
+     front screws. Lens sfBase lowered below so the
+     photocell reads off by day. Weathering: wall62
+     shader (decay quoted from norio/tokyo-platform
+     patina.ts MIT, v0.10.49-98 recipe family).
+     Optimisation offsets above (fastener row + mesh
+     bars); 0 extra draw calls, proud <=0.25m at
+     y3.72, layout/collision untouched, no new real
+     lights (interior 4000K untouched). */
+  var HOUS99=[0.185,0.190,0.200],FIN99=[0.105,0.110,0.118],
+      PLATE99=[0.230,0.235,0.245],COND99=[0.42,0.44,0.45];
   function wallpack(wl,u){
-    wbox(wl,u,3.72,0.34,0.16,0.17,[0.09,0.095,0.105]);
-    wbox(wl,u,3.83,0.38,0.04,0.21,FLASH,0.25);
-    var lg=wl.axis==='x'?new THREE.BoxGeometry(0.28,0.05,0.13)
-      :new THREE.BoxGeometry(0.13,0.05,0.28);
-    if(wl.axis==='x')lg.translate(u,3.635,
-      wl.fixed+wl.sign*0.075);
-    else lg.translate(wl.fixed+wl.sign*0.075,3.635,u);
-    if(lg.attributes.uv)lg.deleteAttribute('uv');
-    lens.push(lg);}
+    var y=3.72;
+    /* gasket + mount plate over the battens */
+    wboxO(wl,u,y,0.46,0.34,0.03,DARK,0,0.028);
+    wboxO(wl,u,y,0.42,0.30,0.025,PLATE99,0,0.048);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*0.175,y+sy*0.115,0.011,SCREW,0.064);});});
+    /* stepped driver housing + deeper head */
+    wboxO(wl,u,y+0.015,0.36,0.23,0.10,HOUS99,0,0.105);
+    wboxO(wl,u,y-0.005,0.34,0.20,0.13,HOUS99,0,0.175);
+    /* heatsink fins across the head top */
+    for(var fi=-2;fi<=2;fi++)
+      wboxO(wl,u+fi*0.064,y+0.125,0.015,0.065,0.21,
+        FIN99,0,0.160);
+    /* side cheeks + rear top flashing strip */
+    [-1,1].forEach(function(sx){
+      wboxO(wl,u+sx*0.178,y-0.005,0.020,0.17,0.22,
+        FIN99,0,0.155);});
+    wboxO(wl,u,y+0.140,0.44,0.025,0.16,HOOD96,0.22,0.075);
+    /* recessed lens face: dark bed, frame rails,
+       mullions; emissive segments pushed below */
+    wboxO(wl,u,y-0.020,0.305,0.135,0.015,DARK,0,0.240);
+    wboxO(wl,u,y+0.055,0.325,0.022,0.030,FIN99,0,0.240);
+    wboxO(wl,u,y-0.095,0.325,0.022,0.030,FIN99,0,0.240);
+    [-1,1].forEach(function(sx){
+      wboxO(wl,u+sx*0.158,y-0.020,0.022,0.135,0.030,
+        FIN99,0,0.240);
+      wboxO(wl,u+sx*0.052,y-0.020,0.014,0.125,0.026,
+        FIN99,0,0.242);});
+    /* bottom visor lip + rating label + front screws */
+    wboxO(wl,u,y-0.122,0.39,0.024,0.26,FIN99,-0.16,0.140);
+    wboxO(wl,u-0.095,y-0.122,0.105,0.034,0.010,
+      LABEL96,0,0.255);
+    [-1,1].forEach(function(sx){
+      wdisc(wl,u+sx*0.145,y+0.082,0.010,SCREW,0.246);});
+    /* photocell dome on a base, top right */
+    wboxO(wl,u+0.128,y+0.150,0.055,0.020,0.055,
+      FIN99,0,0.200);
+    wpipe(wl,u+0.128,y+0.178,0.040,0.022,
+      [0.25,0.32,0.38],false,0.200);
+    /* EMT conduit dropping down the wall into the
+       housing top, with strap and gland */
+    wpipe(wl,u-0.150,y+0.300,0.26,0.016,COND99,false,0.048);
+    wboxO(wl,u-0.150,y+0.205,0.055,0.030,0.055,
+      GALV,0,0.048);
+    wboxO(wl,u-0.150,y+0.155,0.045,0.045,0.10,
+      GALV,0,0.085);
+    wboxO(wl,u-0.150,y+0.340,0.060,0.022,0.030,
+      HINGE96,0,0.048);
+    /* emissive lens: three front segments + the
+       downward strip (same merged lens mesh) */
+    [-1,0,1].forEach(function(sx){
+      var lg=wl.axis==='x'
+        ?new THREE.BoxGeometry(0.092,0.118,0.014)
+        :new THREE.BoxGeometry(0.014,0.118,0.092);
+      var uu=u+sx*0.104;
+      if(wl.axis==='x')lg.translate(uu,y-0.020,
+        wl.fixed+wl.sign*0.246);
+      else lg.translate(wl.fixed+wl.sign*0.246,
+        y-0.020,uu);
+      if(lg.attributes.uv)lg.deleteAttribute('uv');
+      lens.push(lg);});
+    var bg=wl.axis==='x'?new THREE.BoxGeometry(0.28,0.018,0.16)
+      :new THREE.BoxGeometry(0.16,0.018,0.28);
+    if(wl.axis==='x')bg.translate(u,y-0.108,
+      wl.fixed+wl.sign*0.160);
+    else bg.translate(wl.fixed+wl.sign*0.160,y-0.108,u);
+    if(bg.attributes.uv)bg.deleteAttribute('uv');
+    lens.push(bg);}
   wallpack(WALLS[0],-10.6);wallpack(WALLS[0],9.6);
   wallpack(WALLS[0],3.4);wallpack(WALLS[0],-12.6);
   wallpack(WALLS[2],0.0);wallpack(WALLS[3],1.0);
   wallpack(WALLS[1],-1.0);
+  /* v0.10.98 back-wall service door + back vents: the
+     storefront GLB carried three BackVent slabs
+     (1.43x0.71 flat black plates at y3.40, one hidden
+     behind the wall62 louvre at x6.0, two reading as
+     plain dark rectangles) and a BackServiceDoor
+     (1.12x2.20 flat slab, no frame/handle/hinges).
+     Now rebuilt in this merged kit at the same centres:
+     door gets backer over the battens, deep frame
+     jambs, gasket shadow line, folded-edge leaf with
+     recessed fields, wired-glass window with cross
+     mullion, low louvre, kick plate, three hinge
+     barrels, lever handle + lock, surface door closer,
+     drip hood, sloped threshold; vents get the
+     v0.10.95 deep-frame treatment sized to the GLB
+     opening (5 slats, mesh bars, hood/sill). GLB slabs
+     hidden in loadStorefront: -4 meshes/draw calls,
+     which is this round's optimisation offset.
+     Weathering: wall62 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-97
+     recipe family). Layout/collision untouched (door
+     was and stays non-opening scenery, proud <=0.24m). */
+  var DOOR98=[0.215,0.225,0.240],FIELD98=[0.180,0.190,0.205],
+      FRAME98=[0.120,0.128,0.140],GLASS98=[0.105,0.145,0.175],
+      KICK98=[0.40,0.415,0.42];
+  (function(){
+    var wl=WALLS[1],u=-8.32,wid=1.12,h=2.20,y=h/2;
+    wboxO(wl,u,y,wid+0.18,h+0.12,0.05,DARK,0,0.030);
+    /* frame jambs + header, proud of the leaf */
+    wboxO(wl,u-wid/2-0.045,y,0.09,h+0.06,0.18,FRAME98,0,0.090);
+    wboxO(wl,u+wid/2+0.045,y,0.09,h+0.06,0.18,FRAME98,0,0.090);
+    wboxO(wl,u,y+h/2+0.045,wid+0.18,0.09,0.18,FRAME98,0,0.090);
+    /* gasket shadow + leaf */
+    wboxO(wl,u,y,wid-0.02,h-0.02,0.02,DARK,0,0.105);
+    wboxO(wl,u,y,wid-0.08,h-0.06,0.05,DOOR98,0,0.125);
+    /* folded border + recessed fields */
+    wboxO(wl,u,y+0.62,wid-0.30,0.92,0.012,FIELD98,0,0.152);
+    wboxO(wl,u,y-0.62,wid-0.30,0.80,0.012,FIELD98,0,0.152);
+    [1.055,-0.155,-1.055].forEach(function(dy){
+      wboxO(wl,u,y+dy,wid-0.16,0.035,0.018,DOOR98,0,0.155);});
+    [-1,1].forEach(function(sx){
+      wboxO(wl,u+sx*(wid/2-0.115),y,0.035,h-0.16,0.018,
+        DOOR98,0,0.155);});
+    /* wired-glass window + cross mullion */
+    wboxO(wl,u,y+0.66,0.40,0.56,0.02,DARK,0,0.152);
+    wboxO(wl,u,y+0.66,0.34,0.50,0.014,GLASS98,0,0.160);
+    wboxO(wl,u,y+0.66,0.028,0.50,0.016,FRAME98,0,0.166);
+    wboxO(wl,u,y+0.66,0.34,0.028,0.016,FRAME98,0,0.166);
+    wboxO(wl,u,y+0.955,0.44,0.035,0.03,FRAME98,0,0.160);
+    wboxO(wl,u,y+0.365,0.44,0.035,0.03,FRAME98,0,0.160);
+    /* low louvre in the leaf */
+    wboxO(wl,u,y-0.72,0.62,0.34,0.02,DARK,0,0.152);
+    for(var li=0;li<4;li++)
+      wboxO(wl,u,y-0.845+li*0.082,0.58,0.075,0.014,
+        li%2?SLAT95B:SLAT95,-0.75,0.162);
+    /* kick plate + brush seal */
+    wboxO(wl,u,0.20,wid-0.14,0.34,0.014,KICK98,0,0.156);
+    wboxO(wl,u,0.035,wid-0.08,0.07,0.03,DARK,0,0.150);
+    [-1,1].forEach(function(sx){[0.06,0.34].forEach(function(ky){
+      wdisc(wl,u+sx*(wid/2-0.13),ky,0.011,SCREW,0.166);});});
+    /* hinges (west) + lever handle/lock (east) */
+    [0.35,1.10,1.85].forEach(function(hy){
+      wpipe(wl,u-wid/2-0.005,hy,0.16,0.024,HINGE96,false,0.168);
+      wboxO(wl,u-wid/2+0.045,hy,0.07,0.10,0.016,HINGE96,0,0.160);});
+    wboxO(wl,u+wid/2-0.14,1.02,0.075,0.26,0.022,GALV,0,0.160);
+    wdisc(wl,u+wid/2-0.14,1.06,0.032,RAIL,0.176,12);
+    wpipe(wl,u+wid/2-0.20,1.06,0.13,0.015,RAIL,true,0.205);
+    wpipe(wl,u+wid/2-0.262,1.03,0.07,0.014,RAIL,false,0.205);
+    wdisc(wl,u+wid/2-0.14,1.20,0.020,SCREW,0.174);
+    wboxO(wl,u+wid/2-0.14,0.90,0.045,0.045,0.03,RAIL,0,0.168);
+    /* surface door closer + arm to frame */
+    wboxO(wl,u-0.28,2.02,0.30,0.075,0.07,GALV,0,0.175);
+    wbar97(wl,u-0.05,2.10,0.34,0.022,0.014,[0.44,0.46,0.47],0.42,0.185);
+    /* staff plate beside window */
+    wboxO(wl,u+0.36,1.62,0.20,0.13,0.012,LABEL96,0,0.158);
+    wboxO(wl,u+0.36,1.665,0.20,0.032,0.014,RED,0,0.159);
+    [1.615,1.585].forEach(function(py){
+      wboxO(wl,u+0.36,py,0.15,0.016,0.014,RAIL,0,0.159);});
+    /* drip hood + cheeks, sloped threshold + step */
+    wboxO(wl,u,h+0.16,wid+0.34,0.035,0.34,HOOD96,0.24,0.13);
+    wboxO(wl,u-wid/2-0.15,h+0.12,0.03,0.10,0.30,HOOD96,0,0.12);
+    wboxO(wl,u+wid/2+0.15,h+0.12,0.03,0.10,0.30,HOOD96,0,0.12);
+    wboxO(wl,u,0.025,wid+0.20,0.05,0.34,GALV,0.16,0.14);
+    wboxO(wl,u,0.012,wid+0.30,0.025,0.46,FRAME98,0,0.20);
+    [-1,1].forEach(function(sx){[0.25,1.10,1.95].forEach(
+      function(fy){wdisc(wl,u+sx*(wid/2+0.045),fy,0.013,
+        SCREW,0.184);});});
+  })();
+  function backVent98(wl,u){
+    var y=3.40,wid=1.43,h=0.71;
+    wboxO(wl,u,y,wid+0.06,h+0.06,0.03,DARK,0,0.030);
+    wboxO(wl,u,y,wid-0.02,h-0.02,0.02,DARK,0,0.048);
+    wboxO(wl,u,y+h/2-0.022,wid,0.045,0.15,REVEAL95,0,0.063);
+    wboxO(wl,u,y-h/2+0.022,wid,0.045,0.15,REVEAL95,0,0.063);
+    wboxO(wl,u-wid/2+0.022,y,0.045,h,0.15,REVEAL95,0,0.063);
+    wboxO(wl,u+wid/2-0.022,y,0.045,h,0.15,REVEAL95,0,0.063);
+    wbox(wl,u,y+h/2+0.035,wid+0.14,0.07,0.17,FRAME95);
+    wbox(wl,u,y-h/2-0.035,wid+0.14,0.07,0.17,FRAME95);
+    wbox(wl,u-wid/2-0.035,y,0.07,h,0.17,FRAME95);
+    wbox(wl,u+wid/2+0.035,y,0.07,h,0.17,FRAME95);
+    wboxO(wl,u,y,0.045,h-0.04,0.12,FRAME95,0,0.05);
+    for(var i=0;i<5;i++)
+      wboxO(wl,u,y-h/2+0.095+i*0.118,wid-0.06,0.105,0.018,
+        i%2?SLAT95B:SLAT95,-0.75,0.088);
+    for(var mi=0;mi<3;mi++) /* v0.10.98 opt: mesh bars 3 (behind slats) */
+      wboxO(wl,u-wid/2+0.20+mi*(wid-0.40)/2,y,
+        0.011,h-0.06,0.011,MESH95,0,0.062);
+    wboxO(wl,u,y+h/2+0.115,wid+0.24,0.035,0.27,FLASH,0.24,0.10);
+    wboxO(wl,u-wid/2-0.10,y+h/2+0.085,0.03,0.09,0.23,FLASH,0,0.09);
+    wboxO(wl,u+wid/2+0.10,y+h/2+0.085,0.03,0.09,0.23,FLASH,0,0.09);
+    wboxO(wl,u,y-h/2-0.105,wid+0.24,0.04,0.25,FLASH,0.22,0.10);
+    wboxO(wl,u-wid/2-0.10,y-h/2-0.08,0.03,0.085,0.21,FLASH,0,0.09);
+    wboxO(wl,u+wid/2+0.10,y-h/2-0.08,0.03,0.085,0.21,FLASH,0,0.09);
+    wboxO(wl,u,y-h/2-0.15,wid+0.18,0.025,0.05,GALV,0,0.15);
+    [-1,1].forEach(function(sx){[-1,1].forEach(function(sy){
+      wdisc(wl,u+sx*(wid/2+0.035),y+sy*(h/2+0.035),0.015,
+        SCREW,0.16);});});}
+  backVent98(WALLS[1],8.20);
+  backVent98(WALLS[1],10.45);
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
     roughness:0.82,metalness:0.04,envMapIntensity:0.32});
@@ -5559,7 +6073,9 @@ function wall62Kit(){
   mesh.matrixAutoUpdate=false;
   var lensMat=new THREE.MeshStandardMaterial({color:0x2a2118,
     emissive:0xffc98a,emissiveIntensity:0.3,roughness:0.4});
-  lensMat.userData.sfBase=0.85;storefrontMats.push(lensMat);
+  lensMat.userData.sfBase=0.30; /* v0.10.99 photocell:
+    off by day (was 0.85, lens lit at noon) */
+  storefrontMats.push(lensMat);
   var lensMesh=new THREE.Mesh(
     THREE.BufferGeometryUtils.mergeGeometries(lens,false),
     lensMat);
@@ -5856,7 +6372,10 @@ function up63Kit(){
     else geo.translate(wl.fixed+wl.sign*out,y,u);
     return paint(geo,c);}
   function wdisc(wl,u,y,r,c,out){
-    var geo=new THREE.CylinderGeometry(r,r,0.016,7); /* v0.10.93 opt */
+    /* v0.10.100 opt: 7->5 seg fastener discs, as
+       wall62 in v0.10.96 (segment count not resolvable
+       at 1.5-3cm; offsets the hose-bib detail below) */
+    var geo=new THREE.CylinderGeometry(r,r,0.016,5);
     if(wl.axis==='x')geo.rotateX(Math.PI/2);
     else geo.rotateZ(Math.PI/2);
     var o=out==null?0.02:out;
@@ -6728,6 +7247,11 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
       /* v0.10.92 flat emissive plaque border bars
          replaced by plaque92Kit frames, old bars hidden */
       if(/^Plaque_Border/.test(m.name))m.visible=false;
+      /* v0.10.98 flat GLB BackVent slabs + BackServiceDoor
+         replaced by wall62 kit door/louvres, old slabs
+         hidden (-4 meshes/draw calls) */
+      if(/^(BackVent_|BackServiceDoor)/.test(m.name))
+        m.visible=false;
       if(/^(IconSpeaker|IconArc|IconSlash)/.test(m.name))
         iconMeshes92.push(m);
       if(/^BladeIcon/.test(m.name))bladeIcons91.push(m);
@@ -22295,7 +22819,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.95',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.100',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
