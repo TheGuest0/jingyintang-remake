@@ -387,6 +387,11 @@
     <select id="gfxRes"><option value="auto">自動</option><option value="high">高</option><option value="eco">省電</option></select></div>
     <div class="gfxRow"><label for="gfxAA">抗鋸齒</label>
     <select id="gfxAA"><option value="0">關</option><option value="2">2x MSAA</option><option value="4">4x MSAA</option></select></div>
+    <div class="gfxRow"><label for="gfxGrade">調色</label>
+    <select id="gfxGrade"><option value="off">關</option><option value="natural">自然</option><option value="cinema">電影</option><option value="rich">濃郁</option></select>
+    <input type="range" id="gfxGradeAmt" min="0" max="1.5" step="0.05" aria-label="調色強度"></div>
+    <div class="gfxRow"><label for="gfxMBlur">動態模糊</label>
+    <select id="gfxMBlur"><option value="0">關</option><option value="0.35">低</option><option value="0.7">中</option><option value="1.2">高</option></select></div>
     <div class="gfxRow"><label><input id="gfxMaiFpDisc" type="checkbox"> miamia 全程圓屏第一人稱（電腦版）</label></div>
     <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
@@ -578,7 +583,7 @@ var COLLIDERS=WALLS.concat(GLASS).concat([
      door opening, inside the wider gameplay gap */
   [35,96.8,DOOR_G1,98],[DOOR_G2,96.8,49,98],
   [-14,-5,-11.5,161],[111.5,-5,114,161],
-  [-14,-5,114,-2.8],[-14,157.5,114,161]]); /* v0.10.40 island edge: sea beyond, nobody drives in */
+  [-14,-5,114,-2.8],[-14,157.5,8.9,161],[91.1,157.5,114,161]]); /* v0.10.40 island edge, v0.10.134 gap at south station deck (deck-edge collider guards it) */ /*: sea beyond, nobody drives in */
 
 
 /* ============ RENDERER / SCENE ============ */
@@ -640,7 +645,29 @@ var GFX={
   footvol:(function(){var q=parseFloat(QS.get('footvol'));
     if(!isNaN(q))return Math.max(0,Math.min(1,q));
     return typeof gfxSaved.footvol==='number'?
-      gfxSaved.footvol:0.8;})()};
+      gfxSaved.footvol:0.8;})(),
+  /* v0.10.135 color grading presets + camera motion blur
+     (user: 「可以對遊戲試試color grading和motion blur」).
+     ?grade=off|natural|cinema|rich &gradeamt=0..1.5
+     ?mblur=0|0.35|0.7|1.2 (strength; 0 = off).
+     Defaults: cinema grade 0.75; motion blur medium on
+     desktop, off on touch (fill rate). Both ride the
+     existing film pass -- no extra composer pass. */
+  grade:(function(){var q=QS.get('grade');
+    if(q==='0')return 'off';if(q==='1')return 'natural';
+    if(q==='2')return 'cinema';if(q==='3')return 'rich';
+    if(['off','natural','cinema','rich'].indexOf(q)>=0)return q;
+    if(['off','natural','cinema','rich'].indexOf(
+      gfxSaved.grade)>=0)return gfxSaved.grade;
+    return 'cinema';})(),
+  gradeamt:(function(){var q=parseFloat(QS.get('gradeamt'));
+    if(!isNaN(q))return Math.max(0,Math.min(1.5,q));
+    return typeof gfxSaved.gradeamt==='number'?
+      gfxSaved.gradeamt:0.75;})(),
+  mblur:(function(){var q=parseFloat(QS.get('mblur'));
+    if(!isNaN(q))return Math.max(0,Math.min(1.5,q));
+    if(typeof gfxSaved.mblur==='number')return gfxSaved.mblur;
+    return IS_TOUCH?0:0.7;})()};
 /* v0.10.38 adaptive resolution default ON (was ?adaptive=1
    opt-in); ?adaptive=0 or res=high turns it off, res=eco
    starts lower. Touch DPR cap 1.5 (was 2). */
@@ -2804,6 +2831,7 @@ var SUN_PATH=[ /* hour, azimuth, elevation */
  [8.5,132,30],[12,180,56],[16.5,228,24],[17.4,242,12],
  [18,252,8.5],[19.2,270,-2],[20.5,282,-12],[24,270,-18]];
 var _dusk01=0; /* low-sun factor: drives split-tone/fog/hemi */
+var _night01=0; /* v0.10.135 grade: night factor */
 function sunAngles(h){
   for(var i=0;i<SUN_PATH.length-1;i++){
     var a=SUN_PATH[i],b=SUN_PATH[i+1];
@@ -2812,6 +2840,7 @@ function sunAngles(h){
   return [270,-18];}
 function applyDayNight(){
   var h=gameMinutes/60,k=dnLerp(h);
+  _night01=k.night;
   scene.background.copy(k.sky);
   var sa=sunAngles(h),az=sa[0]*Math.PI/180,el=sa[1]*Math.PI/180;
   var sdX=Math.sin(az)*Math.cos(el),sdY=Math.sin(el),
@@ -10204,7 +10233,8 @@ function outdoorApplyDetail(){
         boxAt(galv,F,s,0.03,0.51,0.03,0.14,0.60,GALVD);
         boxAt(lens,F,s+(s===0?0.02:-0.02),0.075,0.62,
           0.012,0.05,0.09,AMBER);});}
-    railRun([-15,30.55],[1,0],[0,-1],30);
+    railRun([-15,30.55],[1,0],[0,-1],3.6); /* v0.10.134 station deck replaces the middle run */
+  railRun([11.4,30.55],[1,0],[0,-1],3.6);
     railRun([-16.75,16],[0,1],[1,0],15);
     railRun([16.75,31],[0,-1],[-1,0],15);
     var FC=frame([-16,15.78],[1,0],[0,1]);
@@ -10727,7 +10757,7 @@ function outdoorApplyDetail(){
       geo.setAttribute('color',
         new THREE.BufferAttribute(col,3));
       return geo;}
-    function rock(x,z,s,large){
+    function rock(x,z,s,large){if(z>32.4&&Math.abs(x)<12.9)return; /* v0.10.134 station footprint */
       var src=large?VAR_L[Math.floor(rng()*3)]
         :VAR_M[Math.floor(rng()*3)];
       var g=src.clone();
@@ -12219,7 +12249,7 @@ function vend89Build(root){
        blender/grass472.py). Scatter now uses distance to the
        actual paved rects (apron451/parking45 extents) with a
        0.70m margin, bands re-aimed at the valid soil strips. */
-    var PAVED=[[-17.6,-14.0,-11.4,18.0], /* v0.10.132 station */
+    var PAVED=[[-11.6,11.6,27.7,33.9], /* v0.10.134 south station */
       [-15.15,-13.5,-14.7,13.85],[13.3,14.95,-14.7,13.85],
       [-15.15,14.95,-15.55,-13.85],[-14.2,13.9,13.7,17.85],
       [-17,17,13.55,30.95]];
@@ -16553,11 +16583,11 @@ function platformHeightAt(px,py){
     if(wz<=17.03)return 0.12;
     return 0.12*Math.max(0,(17.74-wz)/0.71);
   }
-  /* v0.10.132 station platform deck + south ramp */
-  if(wx>=-17.4&&wx<=-14.25&&wz>=-11.1&&wz<=14.05)
+  /* v0.10.134 south station deck + centre-north ramp */
+  if(wx>=-11.05&&wx<=11.05&&wz>=30.15&&wz<=33.45)
     return 0.62;
-  if(wx>=-16.95&&wx<=-14.55&&wz>14.05&&wz<=17.85)
-    return 0.62*(17.85-wz)/3.8+0.02;
+  if(wx>=-1.62&&wx<=1.62&&wz>=28.35&&wz<30.15)
+    return 0.02+0.60*(wz-28.35)/1.8;
   if(typeof OBJECTS==='undefined'||!OBJECTS)return 0;
   for(var j=0;j<OBJECTS.length;j++){
     var o=OBJECTS[j],def=MODELS[o.model];
@@ -17331,6 +17361,9 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       fs=document.getElementById('gfxFootsteps'),
       fv=document.getElementById('gfxFootVol'),
       mf=document.getElementById('gfxMaiFpDisc'),
+      gr=document.getElementById('gfxGrade'),
+      ga=document.getElementById('gfxGradeAmt'),
+      mb=document.getElementById('gfxMBlur'),
       aa=document.getElementById('gfxAA');
   if(!sh)return;
   sh.checked=GFX.shadow;bl.checked=GFX.bloom;
@@ -17342,13 +17375,17 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
   if(fv)fv.value=GFX.footvol;
   if(aa)aa.value=String(GFX.aa);
   if(mf)mf.checked=GFX.maifpdisc;
+  if(gr)gr.value=GFX.grade;
+  if(ga)ga.value=GFX.gradeamt;
+  if(mb)mb.value=String(GFX.mblur);
   function save(){
     try{localStorage.setItem('jingyintang-gfx',
       JSON.stringify({shadow:GFX.shadow,bloom:GFX.bloom,
         film:GFX.film,res:GFX.res,weather:WX.mode,
         outdoor:GFX.outdoor,indoorcull:GFX.indoorcull,
         footsteps:GFX.footsteps,footvol:GFX.footvol,
-        maifpdisc:GFX.maifpdisc,
+        maifpdisc:GFX.maifpdisc,grade:GFX.grade,
+        gradeamt:GFX.gradeamt,mblur:GFX.mblur,
         aa:GFX.aa}));}catch(e){}}
   sh.addEventListener('change',function(){
     GFX.shadow=sh.checked;
@@ -17385,6 +17422,12 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     GFX.outdoor=od.value;
     if(window.outdoorApplyDetail)outdoorApplyDetail();
     save();});
+  if(gr)gr.addEventListener('change',function(){
+    GFX.grade=gr.value;save();});
+  if(ga)ga.addEventListener('input',function(){
+    GFX.gradeamt=parseFloat(ga.value);save();});
+  if(mb)mb.addEventListener('change',function(){
+    GFX.mblur=parseFloat(mb.value);save();});
   if(aa)aa.addEventListener('change',function(){
     var n=parseInt(aa.value,10);
     if(window.__setAA)window.__setAA(n);else GFX.aa=n;
@@ -25389,7 +25432,7 @@ function bench127Nearest(){
   return {i:best,d:bd};}
 function bench127Front(i){
   /* benches face +z (south); sit from the front side */
-  return Z(player.py)>BENCH127.benches[i].cz-0.15;}
+  var _z=Z(player.py);return _z>BENCH127.benches[i].cz-0.15&&_z<30.4;} /* v0.10.134 not from the station deck */
 function bench127Label(){
   var b=BENCH127.benches[bench127Nearest().i];
   return '🪑 坐'+b.name+(b.sea?'看海':'')+'（E）'
@@ -25489,7 +25532,7 @@ window.__bench127={invite:bench127Invite,
       py:+BENCH127.cat.py.toFixed(1)}:null};}};
 
 /* ---- v0.10.128 lighthouse signal ---- */
-var LH128={x:0.75,z:30.6,state:'idle',t:0,count:0,
+var LH128={x:0.9,z:33.0, /* v0.10.134 on the station deck */state:'idle',t:0,count:0,
   aim:null,boost:0,from:0,to:0,horns:0,catCd:0,
   sprite:null};
 LH128.px=50+LH128.x/SX;LH128.py=50+LH128.z/SZ;
@@ -26008,42 +26051,44 @@ function flower130Done(){
   updateRidePrompt();}
 
 
-/* ---- v0.10.132 seaside station + sea train ----
-   User: 「改變路人貓的出現/消失方式 岸邊建一個像
-   月台的月台 讓海上列車載他們過來靜音堂 再載
-   他們回去」. Passerby cats no longer pop in/out
-   beside the car: a small west-shore platform
-   (deck, yellow line, tactile strip, canopy, benches,
-   靜音堂站 sign, timetable) faces a trestle track
-   over the sea; a 2-car DMU runs in from the south
-   fog, brakes to a stop, doors open, arriving cats
-   alight and walk the ramp/forecourt into the shop,
-   leaving cats wait on the platform, board, and are
-   carried away north. Platform deck/ramp walkable
-   (platformHeightAt + fence colliders); player cannot
-   board (island-edge collider keeps the edge strip).
-   Style quoted from norio/tokyo-platform (MIT): the
-   dusk platform recipe family already used since
-   v0.10.38 -- warm low sun rake, patina weathering
-   (fac49 mode-4, decay quoted from patina.ts MIT),
-   matte desaturated paint, emissive signage/lamps
-   driven by the existing day/night curve. Judgement/
-   chart/multiplayer protocol/cabinets/furniture,
-   indoor ~4000K + lights, NPC pool/tejun untouched;
-   shop awning/procedural v0.10.42/fur/tail not
-   restored (station canopy is new platform furniture,
-   not the removed shop awning). Optimisation:
-   platform+track merged to 2 draws, train ~7 draws
-   and scene-gated invisible while away in the fog,
-   no new real lights. */
-var TRAIN132={state:'away',t:0,z:120,speed:0,doors:0,
-  doorTarget:0,nextIn:26,cool:0,clackT:0,bellT:0,
+/* ---- v0.10.134 sea-levitation station (model rebuild) ----
+   User 2026-12-28: 「把你剛做的月台刪掉用模型重造」with a
+   concept sheet (sea levitation train station), then
+   「希望月台蓋在看得到燈塔那側」. The v0.10.132 west-shore
+   JS-merged platform + trestle + DMU are deleted; the station
+   is rebuilt in Blender (blender/station134.py ->
+   assets/outdoor/station134.glb + levtrain134.glb) on the
+   SOUTH shore facing the offshore lighthouse: stone arch
+   base open to the sea, weathered-wood deck, brass columns
+   + sea-glass barrel-vault canopy, hanging brass bell
+   (swings + tolls on arrival/departure), bioluminescent
+   cyan lanterns, ticket booth, benches, planters, mooring
+   bollards, centre-north ramp to the promenade. The train
+   is a 2-car streamlined levitation train (lofted shell,
+   big window band, cyan hover glow + wake foam on the
+   water, gentle bob) arriving from the east (lighthouse
+   side). Cat boarding/alighting logic, schedule and shop
+   pathfinding from v0.10.132 are kept, re-routed south:
+   shop door -> forecourt -> parking -> promenade -> ramp
+   -> deck. South guardrail runs now stop at the platform;
+   the island-edge collider opens at the deck (south deck
+   edge collider keeps players from boarding/falling);
+   lighthouse signal point moved onto the deck, two shell
+   spots nudged north off the deck footprint. Judgement/
+   chart/multiplayer protocol/cabinets/furniture, indoor
+   ~4000K + lights, NPC pool/tejun untouched; shop awning/
+   procedural v0.10.42/fur/tail not restored. Optimisation:
+   station merged to ~14 draws, train ~21, whole train +
+   wake hidden while away, no new real lights. */
+var TRAIN132={state:'away',t:0,x:120,speed:0,doors:0,
+  doorTarget:0,nextIn:26,cool:0,humT:0,bellSwing:0,
   group:null,doorPanels:[],winMat:null,headMat:null,
-  tailMat:null,arriving:[],trips:0,boarded:0,alighted:0};
+  tailMat:null,lanternMat:null,levMat:null,hoverMat:null,
+  wake:null,wakeMat:null,bell:null,arriving:[],trips:0,
+  boarded:0,alighted:0,stationTris:0,trainTris:0};
 window.__train132=TRAIN132;
-var TRK132={x:-18.9,deckX0:-17.35,deckX1:-14.3,
-  deckZ0:-11,deckZ1:14,deckY:0.62,stopZ:1.5,
-  doorZ:[-7.5,-1.1,4.1,10.5]};
+var TRK132={z:35.6,deckX0:-11,deckX1:11,deckZ0:30.2,
+  deckZ1:33.4,deckY:0.62,stopX:0,doorX:[-9,-2.6,2.6,9]};
 function tr132Px(x){return 50+x/SX;}
 function tr132Py(z){return 50+z/SZ;}
 function tr132Canvas(w,h,draw){
@@ -26051,157 +26096,45 @@ function tr132Canvas(w,h,draw){
   draw(c.getContext('2d'),w,h);
   var t=new THREE.CanvasTexture(c);
   t.anisotropy=4;return t;}
-(function buildStation132(){
-  var geos=[],lampGeos=[];
-  function paint(geo,r,g,b){
-    var n=geo.attributes.position.count;
-    var col=new Float32Array(n*3);
-    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=g;col[i*3+2]=b;}
-    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
-    if(geo.attributes.uv)geo.deleteAttribute('uv');
-    geos.push(geo);return geo;}
-  function box(w,h,d,x,y,z,r,g,b,rz,rx){
-    var geo=new THREE.BoxGeometry(w,h,d);
-    if(rz)geo.rotateZ(rz);if(rx)geo.rotateX(rx);
-    geo.translate(x,y,z);return paint(geo,r,g,b);}
-  function cyl(rt,rb,h,seg,x,y,z,r,g,b,rx,rz){
-    var geo=new THREE.CylinderGeometry(rt,rb,h,seg);
-    if(rx)geo.rotateX(rx);if(rz)geo.rotateZ(rz);
-    geo.translate(x,y,z);return paint(geo,r,g,b);}
-  var CONC=[0.52,0.50,0.46],CONCD=[0.38,0.37,0.34],
-      ASPH=[0.30,0.30,0.31],YEL=[0.72,0.58,0.16],
-      TACT=[0.66,0.52,0.18],WHITE=[0.78,0.78,0.74],
-      TEAL=[0.10,0.34,0.36],TEALD=[0.07,0.24,0.26],
-      STEEL=[0.42,0.45,0.48],STEELD=[0.26,0.28,0.30],
-      WOOD=[0.45,0.32,0.20],WOODD=[0.34,0.24,0.15],
-      RUST=[0.40,0.26,0.17],BALLAST=[0.34,0.33,0.31];
-  /* --- trestle track over the sea (z -78..78) --- */
-  box(3.5,0.22,156,TRK132.x,0.02,0,
-    BALLAST[0],BALLAST[1],BALLAST[2]);
-  box(3.7,0.10,156,TRK132.x,-0.13,0,
-    CONCD[0],CONCD[1],CONCD[2]);
-  for(var pz=-72;pz<=72;pz+=6){
-    cyl(0.30,0.36,2.6,8,TRK132.x-1.25,-1.45,pz,
-      CONC[0]*0.9,CONC[1]*0.9,CONC[2]*0.9);
-    cyl(0.30,0.36,2.6,8,TRK132.x+1.25,-1.45,pz,
-      CONC[0]*0.9,CONC[1]*0.9,CONC[2]*0.9);
-    box(3.4,0.28,0.5,TRK132.x,-0.32,pz,
-      CONCD[0],CONCD[1],CONCD[2]);}
-  for(var sz=-77;sz<=77;sz+=0.78)
-    box(2.25,0.09,0.26,TRK132.x,0.17,sz,
-      0.23,0.18,0.13);
-  [-0.52,0.52].forEach(function(dx){
-    box(0.075,0.14,156,TRK132.x+dx,0.28,0,
-      0.55,0.57,0.60);
-    box(0.16,0.035,156,TRK132.x+dx,0.20,0,
-      STEELD[0],STEELD[1],STEELD[2]);});
-  /* --- platform deck --- */
-  var deckCx=(TRK132.deckX0+TRK132.deckX1)/2,
-      deckW=TRK132.deckX1-TRK132.deckX0,
-      deckCz=(TRK132.deckZ0+TRK132.deckZ1)/2,
-      deckL=TRK132.deckZ1-TRK132.deckZ0;
-  box(deckW,1.15,deckL,deckCx,TRK132.deckY-0.58,deckCz,
-    CONC[0],CONC[1],CONC[2]);
-  box(deckW+0.06,0.07,deckL+0.06,deckCx,TRK132.deckY-0.02,deckCz,
-    ASPH[0],ASPH[1],ASPH[2]);
-  /* edge stones + yellow warning line + white line */
-  box(0.34,0.05,deckL,TRK132.deckX0+0.17,TRK132.deckY+0.02,deckCz,
-    CONCD[0],CONCD[1],CONCD[2]);
-  box(0.16,0.02,deckL,TRK132.deckX0+0.48,TRK132.deckY+0.03,deckCz,
-    YEL[0],YEL[1],YEL[2]);
-  box(0.09,0.02,deckL,TRK132.deckX0+1.05,TRK132.deckY+0.03,deckCz,
-    WHITE[0],WHITE[1],WHITE[2]);
-  /* tactile paving dots, two rows */
-  for(var tz=TRK132.deckZ0+0.4;tz<TRK132.deckZ1-0.2;tz+=0.42)
-    [-0.11,0.11].forEach(function(dx){
-      cyl(0.038,0.046,0.018,6,TRK132.deckX0+0.78+dx,
-        TRK132.deckY+0.035,tz,0.78,0.62,0.20);});
-  /* south ramp down to the forecourt */
-  var rampLen=3.8,rampAng=Math.atan2(TRK132.deckY-0.02,rampLen);
-  box(2.3,0.14,Math.hypot(rampLen,TRK132.deckY),
-    -15.75,(TRK132.deckY+0.02)/2-0.05,TRK132.deckZ1+rampLen/2,
-    ASPH[0],ASPH[1],ASPH[2],0,rampAng);
-  box(0.14,0.5,Math.hypot(rampLen,TRK132.deckY),
-    -16.95,(TRK132.deckY)/2,TRK132.deckZ1+rampLen/2,
-    CONC[0],CONC[1],CONC[2],0,rampAng);
-  box(0.14,0.5,Math.hypot(rampLen,TRK132.deckY),
-    -14.55,(TRK132.deckY)/2,TRK132.deckZ1+rampLen/2,
-    CONC[0],CONC[1],CONC[2],0,rampAng);
-  /* east fence + north end fence (posts + 2 rails) */
-  for(var fz=TRK132.deckZ0;fz<=11;fz+=1.8)
-    box(0.07,1.05,0.07,-14.38,TRK132.deckY+0.52,fz,
-      STEELD[0],STEELD[1],STEELD[2]);
-  [0.55,1.0].forEach(function(h){
-    box(0.045,0.06,22.2,-14.38,TRK132.deckY+h,0,
-      STEEL[0],STEEL[1],STEEL[2]);});
-  for(var fx=-17.2;fx<=-14.4;fx+=1.4)
-    box(0.07,1.05,0.07,fx,TRK132.deckY+0.52,TRK132.deckZ0+0.1,
-      STEELD[0],STEELD[1],STEELD[2]);
-  [0.55,1.0].forEach(function(h){
-    box(3.0,0.06,0.045,-15.85,TRK132.deckY+h,TRK132.deckZ0+0.1,
-      STEEL[0],STEEL[1],STEEL[2]);});
-  /* --- canopy (station furniture, not shop awning) --- */
-  [-8,-2,4,10].forEach(function(cz){
-    cyl(0.07,0.09,2.55,8,-14.75,TRK132.deckY+1.27,cz,
-      TEALD[0],TEALD[1],TEALD[2]);
-    box(0.5,0.08,0.5,-14.75,TRK132.deckY+0.04,cz,
-      CONCD[0],CONCD[1],CONCD[2]);
-    /* cantilever arm toward the track */
-    box(2.3,0.09,0.09,-15.85,TRK132.deckY+2.42,cz,
-      TEALD[0],TEALD[1],TEALD[2],0.10);});
-  var roofY=TRK132.deckY+2.62;
-  box(3.1,0.09,21.5,-15.75,roofY,1,
-    0.44,0.46,0.44,0.07);
-  box(3.1,0.05,21.5,-15.75,roofY-0.08,1,
-    0.55,0.48,0.38,0.07);
-  box(0.08,0.34,21.5,-17.28,roofY-0.10,1,
-    TEAL[0],TEAL[1],TEAL[2]);
-  box(0.08,0.30,21.5,-14.22,roofY+0.02,1,
-    TEAL[0],TEAL[1],TEAL[2]);
-  for(var rz=-9.4;rz<=11.4;rz+=1.05)
-    box(3.05,0.045,0.09,-15.75,roofY+0.06,rz,
-      0.30,0.34,0.36,0.07);
-  /* canopy lamps (emissive, day/night driven) */
-  [-6,1,8].forEach(function(lz){
-    var lg=new THREE.CylinderGeometry(0.16,0.22,0.10,10);
-    lg.translate(-15.9,roofY-0.22,lz);lampGeos.push(lg);
-    cyl(0.025,0.025,0.22,6,-15.9,roofY-0.08,lz,
-      STEELD[0],STEELD[1],STEELD[2]);});
-  /* platform benches (new station furniture) */
-  [-5,1.2,7.4].forEach(function(bz){
-    [-0.75,0.75].forEach(function(dz){
-      box(0.55,0.42,0.08,-15.05,TRK132.deckY+0.21,bz+dz,
-        STEELD[0],STEELD[1],STEELD[2]);});
-    for(var s=0;s<3;s++)
-      box(0.16,0.05,1.9,-15.24+s*0.19,TRK132.deckY+0.45,bz,
-        WOOD[0],WOOD[1],WOOD[2]);
-    for(var s2=0;s2<2;s2++)
-      box(0.05,0.15,1.9,-14.82,TRK132.deckY+0.72+s2*0.24,bz,
-        WOOD[0]*0.92,WOOD[1]*0.92,WOOD[2]*0.92,0.16);});
-  /* station sign posts at both ends */
-  [-10.2,12.8].forEach(function(sz2){
-    cyl(0.05,0.06,2.5,8,-14.65,TRK132.deckY+1.25,sz2,
-      STEELD[0],STEELD[1],STEELD[2]);});
-  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
-  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.88,metalness:0.04,envMapIntensity:0.30});
-  if(typeof fac49Inject==='function')fac49Inject(mat,4);
-  if(typeof matte76==='function')matte76(mat,0.20);
-  var mesh=new THREE.Mesh(merged,mat);
-  mesh.castShadow=true;mesh.receiveShadow=true;
-  mesh.matrixAutoUpdate=false;scene.add(mesh);
-  TRAIN132.stationMesh=mesh;
-  TRAIN132.stationTris=Math.round(
-    (merged.index?merged.index.count:
-     merged.attributes.position.count)/3);
-  var lampMat=new THREE.MeshStandardMaterial({color:0xcabfa8,
-    emissive:0xffd9a0,emissiveIntensity:0.06,roughness:0.4});
-  (window.__lampLensMats=window.__lampLensMats||[]).push(lampMat);
-  var lamps=new THREE.Mesh(
-    THREE.BufferGeometryUtils.mergeGeometries(lampGeos,false),
-    lampMat);
-  lamps.matrixAutoUpdate=false;scene.add(lamps);
-  /* hanging station sign + timetable (canvas textures) */
+function tr134TuneMat(m){
+  if(!m||!m.name)return;
+  if(/Brass/.test(m.name)){m.metalness=0.85;
+    m.roughness=Math.max(m.roughness,0.34);
+    m.envMapIntensity=0.9;}
+  else if(/Stone|Wood|RoofRed|Terracotta|Foliage/.test(m.name)){
+    m.roughness=Math.max(m.roughness,0.82);
+    m.envMapIntensity=0.30;}
+  else if(/Paint/.test(m.name)){m.envMapIntensity=0.75;
+    m.side=THREE.DoubleSide;}
+  else m.envMapIntensity=0.45;
+  if(typeof matte76==='function'&&
+     /Stone|Wood/.test(m.name))matte76(m,0.16);}
+(function loadStation134(){
+  fetchGlb(OUTDOOR_BASE+'station134.glb').then(function(gltf){
+    var g=gltf.scene,tris=0;
+    g.traverse(function(o){
+      if(o.name==='bell134')TRAIN132.bell=o;
+      if(!o.isMesh)return;
+      var geo=o.geometry;
+      tris+=Math.round((geo.index?geo.index.count:
+        geo.attributes.position.count)/3);
+      var mats=Array.isArray(o.material)?o.material:[o.material];
+      mats.forEach(function(m){
+        tr134TuneMat(m);
+        if(m.name==='LanternGlow134')TRAIN132.lanternMat=m;
+        if(m.name==='SeaGlass134'){m.transparent=true;
+          m.opacity=0.52;m.depthWrite=false;
+          m.side=THREE.DoubleSide;m.envMapIntensity=1.0;}});
+      o.castShadow=!/SeaGlass|LanternGlow/.test(
+        mats[0]&&mats[0].name||'');
+      o.receiveShadow=true;});
+    TRAIN132.stationTris=tris;
+    g.position.set(0,0,31.8);
+    scene.add(g);TRAIN132.stationGroup=g;
+  }).catch(function(e){
+    console.warn('station134 failed',e&&e.message||e);});
+  /* hanging station sign under the vault + timetable board
+     by the ramp (canvas textures, as v0.10.132) */
   var signTex=tr132Canvas(1024,256,function(g,w,h){
     g.fillStyle='#f4f1e6';g.fillRect(0,0,w,h);
     g.fillStyle='#17565a';g.fillRect(0,0,w,44);
@@ -26215,24 +26148,22 @@ function tr132Canvas(w,h,draw){
     roughness:0.6,emissive:0xffffff,emissiveMap:signTex,
     emissiveIntensity:0.18});
   TRAIN132.signMat=signMat;
-  var signTexFlip=signTex.clone();
-  signTexFlip.wrapS=THREE.RepeatWrapping;
-  signTexFlip.repeat.x=-1;signTexFlip.needsUpdate=true;
-  var signMatFlip=signMat.clone();
-  signMatFlip.map=signTexFlip;
-  signMatFlip.emissiveMap=signTexFlip;
-  TRAIN132.signMatFlip=signMatFlip;
   var sign=new THREE.Group();
   [1,-1].forEach(function(sgn){
     var sp=new THREE.Mesh(new THREE.PlaneGeometry(3.4,0.85),
-      sgn>0?signMatFlip:signMat);
-    sp.rotation.y=sgn>0?Math.PI/2:-Math.PI/2;
-    sp.position.x=sgn*0.035;sign.add(sp);});
-  var signEdge=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.9,3.45),
+      signMat);
+    if(sgn<0)sp.rotation.y=Math.PI;
+    sp.position.z=sgn*0.035;sign.add(sp);});
+  sign.add(new THREE.Mesh(new THREE.BoxGeometry(3.45,0.9,0.05),
     new THREE.MeshStandardMaterial({color:0x17565a,
-      roughness:0.6}));
-  sign.add(signEdge);
-  sign.position.set(-15.9,roofY-0.62,1);
+      roughness:0.6})));
+  [-1.4,1.4].forEach(function(dx){
+    var rod=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02,0.02,0.55,6),
+      new THREE.MeshStandardMaterial({color:0x6a5228,
+        roughness:0.45,metalness:0.8}));
+    rod.position.set(dx,0.72,0);sign.add(rod);});
+  sign.position.set(-4.25,4.02,31.8);
   scene.add(sign);
   var ttTex=tr132Canvas(512,640,function(g,w,h){
     g.fillStyle='#f7f4ea';g.fillRect(0,0,w,h);
@@ -26242,193 +26173,118 @@ function tr132Canvas(w,h,draw){
     g.fillText('時刻表',w/2,58);
     g.fillStyle='#24343a';g.font='34px sans-serif';
     g.textAlign='left';
-    var rows=['海上列車  往 靜音堂','—  隨到隨開  —','',
-      '路人貓專用','下車請走南側斜坡','往店面入口','',
-      '末班車  店打烊前','誤點時請看海'];
+    var rows=['海上懸浮列車','往 靜音堂','—  隨到隨開  —','',
+      '路人貓專用','下車請走北側斜坡','往店面入口','',
+      '末班車  店打烊前','誤點時請看燈塔'];
     rows.forEach(function(r,i){
-      g.fillText(r,42,160+i*56);});
-    g.strokeStyle='#b9c4c2';g.lineWidth=3;
-    for(var i=0;i<7;i++){g.beginPath();
-      g.moveTo(30,182+i*56);g.lineTo(w-30,182+i*56);
-      g.stroke();}});
+      g.fillText(r,42,152+i*52);});});
   var tt=new THREE.Group();
-  ttTex.wrapS=THREE.RepeatWrapping;ttTex.repeat.x=-1;
   var ttFace=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.25),
     new THREE.MeshStandardMaterial({map:ttTex,roughness:0.65,
       emissive:0xffffff,emissiveMap:ttTex,
       emissiveIntensity:0.10}));
-  ttFace.rotation.y=Math.PI/2;ttFace.position.x=0.035;
+  ttFace.rotation.y=Math.PI;ttFace.position.z=-0.035;
   tt.add(ttFace);
-  var ttBack=new THREE.Mesh(new THREE.BoxGeometry(0.06,1.32,1.07),
-    new THREE.MeshStandardMaterial({color:0x2c3a3e,
-      roughness:0.7}));
-  tt.add(ttBack);
-  tt.position.set(-14.55,TRK132.deckY+1.25,12.8);
+  tt.add(new THREE.Mesh(new THREE.BoxGeometry(1.07,1.32,0.06),
+    new THREE.MeshStandardMaterial({color:0x3a2e20,
+      roughness:0.75})));
+  [-0.42,0.42].forEach(function(dx){
+    var leg=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.85,0.08),
+      new THREE.MeshStandardMaterial({color:0x3a2e20,
+        roughness:0.75}));
+    leg.position.set(dx,-1.05,0);tt.add(leg);});
+  tt.position.set(2.75,TRK132.deckY+1.48,30.85);
   scene.add(tt);
-  /* fence colliders: east fence + north end (plan rects).
-     Island-edge collider already keeps players off the
-     platform edge strip, so nobody can board/fall. */
+  /* colliders: north railing (ramp gap), both ends, south
+     boarding edge, ramp side rails (plan rects) */
   if(typeof COLLIDERS!=='undefined'){
-    COLLIDERS.push([tr132Px(-14.55),tr132Py(-11),
-      tr132Px(-14.2),tr132Py(11.2)]);
-    COLLIDERS.push([tr132Px(-17.4),tr132Py(-11.35),
-      tr132Px(-14.3),tr132Py(-10.85)]);}
+    COLLIDERS.push([tr132Px(-11.1),tr132Py(30.02),
+      tr132Px(-1.62),tr132Py(30.38)]);
+    COLLIDERS.push([tr132Px(1.62),tr132Py(30.02),
+      tr132Px(11.1),tr132Py(30.38)]);
+    COLLIDERS.push([tr132Px(-11.25),tr132Py(30.1),
+      tr132Px(-10.75),tr132Py(33.5)]);
+    COLLIDERS.push([tr132Px(10.75),tr132Py(30.1),
+      tr132Px(11.25),tr132Py(33.5)]);
+    COLLIDERS.push([tr132Px(-11.1),tr132Py(33.12),
+      tr132Px(11.1),tr132Py(33.55)]);
+    COLLIDERS.push([tr132Px(-1.95),tr132Py(28.3),
+      tr132Px(-1.58),tr132Py(30.25)]);
+    COLLIDERS.push([tr132Px(1.58),tr132Py(28.3),
+      tr132Px(1.95),tr132Py(30.25)]);}
 })();
-/* --- the sea train: 2-car DMU, merged buckets --- */
-(function buildTrain132(){
-  var T=TRAIN132,g=new THREE.Group();
-  var geos=[],winGeos=[];
-  function paint(geo,r,gg,b){
-    var n=geo.attributes.position.count;
-    var col=new Float32Array(n*3);
-    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=gg;col[i*3+2]=b;}
-    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
-    if(geo.attributes.uv)geo.deleteAttribute('uv');
-    geos.push(geo);return geo;}
-  function box(w,h,d,x,y,z,r,gg,b,rz){
-    var geo=new THREE.BoxGeometry(w,h,d);
-    if(rz)geo.rotateZ(rz);
-    geo.translate(x,y,z);return paint(geo,r,gg,b);}
-  var CREAM=[0.82,0.78,0.68],TEAL=[0.09,0.42,0.44],
-      TEALD=[0.06,0.30,0.32],ROOF=[0.42,0.44,0.46],
-      DARK=[0.13,0.14,0.15],STEEL=[0.45,0.47,0.50],
-      RED=[0.62,0.16,0.12],SEAT=[0.16,0.36,0.42],
-      FLOOR=[0.30,0.28,0.26];
-  /* local frame: origin at train centre, +z = south
-     (rear), front cab faces -z (north). Track centre
-     x=0 local; group placed at TRK132.x. */
-  [-5.8,5.8].forEach(function(cz,ci){
-    var L=11;
-    /* body shell: sides with door/window band built from
-       panels so door openings are real gaps */
-    box(2.9,0.55,L,0,0.98,cz,TEALD[0],TEALD[1],TEALD[2]);
-    box(2.9,0.62,L,0,2.98,cz,CREAM[0],CREAM[1],CREAM[2]);
-    box(2.94,0.30,L,0,1.42,cz,TEAL[0],TEAL[1],TEAL[2]);
-    /* window pillars between windows, both sides */
-    [-1.43,1.43].forEach(function(sx){
-      for(var pz=-5.1;pz<=5.15;pz+=1.28)
-        box(0.07,1.05,0.30,sx,2.14,cz+pz,
-          CREAM[0],CREAM[1],CREAM[2]);
-      box(0.07,0.16,L,sx,1.62,cz,CREAM[0],CREAM[1],CREAM[2]);
-      box(0.07,0.14,L,sx,2.62,cz,CREAM[0],CREAM[1],CREAM[2]);});
-    /* window glass band (emissive at night); platform
-       side segmented around the door openings below */
-    var wg=new THREE.BoxGeometry(0.04,0.92,L-0.5);
-    wg.translate(-1.44,2.14,cz);winGeos.push(wg);
-    /* roof + AC pods + exhaust */
-    box(2.55,0.22,L-0.4,0,3.40,cz,ROOF[0],ROOF[1],ROOF[2]);
-    box(1.5,0.28,3.2,0,3.62,cz-1.8,STEEL[0],STEEL[1],STEEL[2]);
-    box(1.5,0.28,3.2,0,3.62,cz+2.2,STEEL[0],STEEL[1],STEEL[2]);
-    /* interior: floor, seat benches, ceiling strip */
-    box(2.7,0.08,L-0.3,0,0.76,cz,FLOOR[0],FLOOR[1],FLOOR[2]);
-    [-1.05,1.05].forEach(function(sx){
-      box(0.55,0.12,L-1.6,sx,1.18,cz,SEAT[0],SEAT[1],SEAT[2]);
-      box(0.14,0.55,L-1.6,sx+(sx<0?-0.24:0.24),1.5,cz,
-        SEAT[0]*0.85,SEAT[1]*0.85,SEAT[2]*0.85);});
-    /* gangway bellows between cars */
-    if(ci===0)box(2.3,2.2,0.7,0,2.0,cz+L/2+0.3,
-      DARK[0],DARK[1],DARK[2]);
-    /* bogies + wheels */
-    [-3.9,3.9].forEach(function(dz){
-      box(2.1,0.42,2.6,0,0.42,cz+dz,DARK[0],DARK[1],DARK[2]);
-      [-0.85,0.85].forEach(function(wx){
-        [-0.85,0.85].forEach(function(wz){
-          var wg2=new THREE.CylinderGeometry(0.36,0.36,0.12,12);
-          wg2.rotateZ(Math.PI/2);
-          wg2.translate(wx,0.36,cz+dz+wz);
-          paint(wg2,0.10,0.10,0.11);});});});
-    /* skirt + underframe boxes */
-    box(2.5,0.4,L-1,0,0.55,cz,DARK[0],DARK[1],DARK[2]);
-  });
-  [[-11.3,-9.65],[-8.35,-3.25],[-1.95,1.95],
-   [3.25,8.35],[9.65,11.3]].forEach(function(seg){
-    var wg3=new THREE.BoxGeometry(0.04,0.92,seg[1]-seg[0]);
-    wg3.translate(1.44,2.14,(seg[0]+seg[1])/2);
-    winGeos.push(wg3);});
-  /* front cab (north end, z=-11.3) */
-  box(2.9,2.62,0.5,0,2.02,-11.05,CREAM[0],CREAM[1],CREAM[2]);
-  box(2.94,0.30,0.54,0,1.42,-11.05,TEAL[0],TEAL[1],TEAL[2]);
-  var shield=new THREE.BoxGeometry(2.3,0.95,0.06);
-  shield.translate(0,2.55,-11.32);winGeos.push(shield);
-  box(1.5,0.34,0.08,0,3.22,-11.32,DARK[0],DARK[1],DARK[2]);
-  /* rear cab (south end) */
-  box(2.9,2.62,0.5,0,2.02,11.05,CREAM[0],CREAM[1],CREAM[2]);
-  box(2.94,0.30,0.54,0,1.42,11.05,TEAL[0],TEAL[1],TEAL[2]);
-  var shield2=new THREE.BoxGeometry(2.3,0.95,0.06);
-  shield2.translate(0,2.55,11.32);winGeos.push(shield2);
-  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
-  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
-    roughness:0.55,metalness:0.08,envMapIntensity:0.45});
-  if(typeof fac49Inject==='function')fac49Inject(mat,4);
-  if(typeof matte76==='function')matte76(mat,0.14);
-  var body=new THREE.Mesh(merged,mat);
-  body.castShadow=true;body.receiveShadow=true;g.add(body);
-  T.trainTris=Math.round((merged.index?merged.index.count:
-    merged.attributes.position.count)/3);
-  T.winMat=new THREE.MeshStandardMaterial({color:0x2a3d44,
-    emissive:0xffd9a0,emissiveIntensity:0.05,
-    roughness:0.25,metalness:0.1,transparent:true,
-    opacity:0.88});
-  var wins=new THREE.Mesh(
-    THREE.BufferGeometryUtils.mergeGeometries(winGeos,false),
-    T.winMat);
-  g.add(wins);
-  /* sliding doors, platform side (+x local = east) */
-  var doorMat=new THREE.MeshStandardMaterial({color:0x2b7a7e,
-    roughness:0.5,metalness:0.08,envMapIntensity:0.4});
-  var doorWinMat=new THREE.MeshStandardMaterial({color:0x2a3d44,
-    emissive:0xffd9a0,emissiveIntensity:0.05,roughness:0.25});
-  T.doorWinMat=doorWinMat;
-  TRK132.doorZ.forEach(function(dz){
-    [-1,1].forEach(function(sgn){
-      var dg=new THREE.Group();
-      var panel=new THREE.Mesh(
-        new THREE.BoxGeometry(0.07,1.95,0.62),doorMat);
-      panel.position.y=1.72;dg.add(panel);
-      var dw=new THREE.Mesh(
-        new THREE.BoxGeometry(0.09,0.8,0.44),doorWinMat);
-      dw.position.y=2.2;dg.add(dw);
-      var stripe=new THREE.Mesh(
-        new THREE.BoxGeometry(0.09,0.28,0.62),
-        new THREE.MeshStandardMaterial({color:0xd8d2c0,
-          roughness:0.55}));
-      stripe.position.y=1.42;dg.add(stripe);
-      dg.position.set(1.46,0,dz-TRK132.stopZ+sgn*0.32);
-      dg.userData={baseZ:dg.position.z,sgn:sgn};
-      g.add(dg);T.doorPanels.push(dg);});});
-  /* headlights / tail lights */
-  T.headMat=new THREE.MeshStandardMaterial({color:0xfff3d0,
-    emissive:0xffe9b0,emissiveIntensity:1.6,roughness:0.3});
-  T.tailMat=new THREE.MeshStandardMaterial({color:0x551111,
-    emissive:0xff2a1a,emissiveIntensity:0.9,roughness:0.3});
-  [-0.95,0.95].forEach(function(hx){
-    var hl=new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14,0.14,0.08,12),T.headMat);
-    hl.rotation.x=Math.PI/2;hl.position.set(hx,1.85,-11.34);
-    g.add(hl);
-    var tl=new THREE.Mesh(
-      new THREE.CylinderGeometry(0.10,0.10,0.08,10),T.tailMat);
-    tl.rotation.x=Math.PI/2;tl.position.set(hx,1.85,11.34);
-    g.add(tl);});
-  g.position.set(TRK132.x,0,120);
+(function loadTrain134(){
+  var T=TRAIN132,g=new THREE.Group(),inner=new THREE.Group();
+  inner.rotation.y=Math.PI/2; /* local +z rear -> east,
+    doors +x local -> north (platform side), nose west */
+  g.add(inner);g.position.set(120,0,TRK132.z);
   g.visible=false;scene.add(g);T.group=g;
+  /* wake foam on the water under the train */
+  var wakeTex=tr132Canvas(256,64,function(c,w,h){
+    var gr=c.createRadialGradient(w/2,h/2,4,w/2,h/2,w/2);
+    gr.addColorStop(0,'rgba(190,240,245,0.85)');
+    gr.addColorStop(0.55,'rgba(150,220,235,0.35)');
+    gr.addColorStop(1,'rgba(150,220,235,0)');
+    c.fillStyle=gr;c.save();c.translate(w/2,h/2);
+    c.scale(1,h/w);c.translate(-w/2,-w/2);
+    c.fillRect(0,0,w,w);c.restore();});
+  T.wakeMat=new THREE.MeshBasicMaterial({map:wakeTex,
+    transparent:true,opacity:0,depthWrite:false,
+    blending:THREE.AdditiveBlending});
+  T.wake=new THREE.Mesh(new THREE.PlaneGeometry(27,5.2),
+    T.wakeMat);
+  T.wake.rotation.x=-Math.PI/2;
+  T.wake.position.set(120,-0.22,TRK132.z);
+  T.wake.visible=false;scene.add(T.wake);
+  fetchGlb(OUTDOOR_BASE+'levtrain134.glb').then(function(gltf){
+    var tris=0;
+    gltf.scene.traverse(function(o){
+      if(/^door_\d+$/.test(o.name)){
+        var idx=+o.name.slice(5);
+        o.userData={baseZ:o.position.z,
+          sgn:(idx%2===0?-1:1)};
+        T.doorPanels[idx]=o;}
+      if(!o.isMesh)return;
+      var geo=o.geometry;
+      tris+=Math.round((geo.index?geo.index.count:
+        geo.attributes.position.count)/3);
+      var mats=Array.isArray(o.material)?o.material:[o.material];
+      mats.forEach(function(m){
+        tr134TuneMat(m);
+        if(m.name==='TrainWin134')T.winMat=m;
+        if(m.name==='Head134')T.headMat=m;
+        if(m.name==='Tail134')T.tailMat=m;
+        if(m.name==='LevGlow134')T.levMat=m;});
+      if(mats[0]&&mats[0].name==='HoverGlow134'){
+        if(!T.hoverMat)T.hoverMat=
+          new THREE.MeshBasicMaterial({color:0x54e0e8,
+            transparent:true,opacity:0.30,depthWrite:false,
+            blending:THREE.AdditiveBlending,
+            side:THREE.DoubleSide});
+        o.material=T.hoverMat;o.castShadow=false;
+        o.receiveShadow=false;return;}
+      o.castShadow=true;o.receiveShadow=true;});
+    T.trainTris=tris;
+    inner.add(gltf.scene);
+  }).catch(function(e){
+    console.warn('levtrain134 failed',e&&e.message||e);});
 })();
 /* --- cat station legs (custom waypoint walker) --- */
 function tr132WalkTo(n,pts,act){
   n.trainPath=pts;n.trainPathI=0;n.act=act;
   n.state='trainWalk';n.claim=null;n.path=null;}
 function tr132StationExitPath(n){
-  /* platform wait spot near a door, by cat index */
+  /* forecourt -> parking -> promenade -> ramp -> deck wait
+     spot near a door, by cat index (v0.10.134 south) */
   var i=catNpcs.indexOf(n);
-  var dz=TRK132.doorZ[i%4];
-  return [[-12.6,17.7,0.02],[-14.9,17.6,0.02],
-    [-15.75,16.2,0.34],[-15.75,13.2,TRK132.deckY],
-    [-15.7,dz+1.6,TRK132.deckY],
-    [-15.85,dz+0.9,TRK132.deckY]];}
+  var dx=TRK132.doorX[i%4];
+  return [[-2.2,20.5,0.02],[-1.2,24.5,0.02],[0,27.6,0.02],
+    [0,29.3,0.32],[0,30.9,TRK132.deckY],
+    [dx*0.55,31.9,TRK132.deckY],[dx,32.35,TRK132.deckY]];}
 function tr132StationEnterPath(n){
-  return [[-15.75,13.2,TRK132.deckY],
-    [-15.75,16.2,0.34],[-14.9,17.6,0.02],
-    [-12.6,17.7,0.02],[-6,17.4,0.02]];}
+  return [[0,31.5,TRK132.deckY],[0,30.9,TRK132.deckY],
+    [0,29.3,0.32],[0,27.6,0.02],[-1.2,24.5,0.02],
+    [-2.2,20.5,0.02],[-2.2,17.7,0.02]];}
 function tr132Leave(n){
   /* from wherever the cat is (shop) walk out the door to
      the forecourt, then the custom station leg */
@@ -26457,14 +26313,21 @@ function tr132CatStep(n,dt){
   n.baseY=(n.baseY||0)+(ty-(n.baseY||0))*Math.min(1,dt*4);
   return false;}
 function tr132SoundVol(){
-  var d=Math.hypot(X(player.px)-TRK132.x,
-    Z(player.py)-TRAIN132.z);
+  var d=Math.hypot(X(player.px)-TRAIN132.x,
+    Z(player.py)-TRK132.z);
   return Math.max(0,1-d/70);}
+function tr132Bell(vol){
+  TRAIN132.bellSwing=1;
+  if(vol<=0.01)return;
+  [[587,0.030],[880,0.020],[1175,0.012],[1568,0.006]]
+    .forEach(function(p){
+      vend123Tone('sine',p[0],p[0]*0.999,2.4,p[1]*vol,0);});}
 function tr132Horn(vol){
   if(vol<=0.01)return;
-  [311,370].forEach(function(f){
-    vend123Tone('sawtooth',f,f*0.99,0.85,0.028*vol,0);
-    vend123Tone('sawtooth',f,f*0.99,0.7,0.024*vol,1.05);});}
+  [392,494].forEach(function(f){
+    vend123Tone('sine',f,f*0.995,0.9,0.030*vol,0);
+    vend123Tone('sine',f*2,f*1.99,0.6,0.010*vol,0);
+    vend123Tone('sine',f,f*0.995,0.8,0.026*vol,1.05);});}
 function train132Update(dt){
   var T=TRAIN132;
   if(typeof catNpcs==='undefined')return;
@@ -26474,8 +26337,12 @@ function train132Update(dt){
   if(T.doorWinMat)
     T.doorWinMat.emissiveIntensity=0.05+1.15*night;
   if(T.signMat)T.signMat.emissiveIntensity=0.18+0.55*night;
-  if(T.signMatFlip)
-    T.signMatFlip.emissiveIntensity=0.18+0.55*night;
+  if(T.lanternMat)
+    T.lanternMat.emissiveIntensity=0.55+2.3*night;
+  if(T.levMat)T.levMat.emissiveIntensity=1.1+1.6*night;
+  if(T.bell){T.bellSwing*=Math.exp(-dt*0.45);
+    T.bell.rotation.x=Math.sin(performance.now()*0.0042)*
+      0.34*T.bellSwing;}
   if(T.headMat)T.headMat.emissiveIntensity=0.7+1.8*night;
   /* cats on custom station legs */
   catNpcs.forEach(function(n){
@@ -26485,7 +26352,7 @@ function train132Update(dt){
         n.act=null;n.trainPath=null;
         if(kind==='toStation'){
           n.state='waitTrain';n.baseY=TRK132.deckY;
-          n.heading=-Math.PI/2; /* face the track */
+          n.heading=Math.PI; /* face the sea/train/lighthouse */
           npcSay(n,'等海上列車喵～',3200);
         }else if(kind==='fromStation'){
           n.baseY=0;
@@ -26517,18 +26384,20 @@ function train132Update(dt){
     T.cool-=dt;T.nextIn-=dt;
     var want=waiting.length>0||returning.length>0;
     if(T.cool<=0&&(want||T.nextIn<=0)){
-      T.state='approach';T.t=0;T.z=96;T.trips++;
+      T.state='approach';T.t=0;T.x=96;T.trips++;
       T.arriving=returning.slice(0,3);
       T.arriving.forEach(function(n,i){
-        var dz=TRK132.doorZ[(catNpcs.indexOf(n))%4];
+        var dx=TRK132.doorX[(catNpcs.indexOf(n))%4];
         n.state='train';n.wantReturn=false;n.hidden=false;
         n.av.group.visible=true;
-        n.trainDoorZ=dz;n.baseY=0.80;
-        n.px=tr132Px(TRK132.x+0.85);
-        n.py=tr132Py(T.z+(dz-TRK132.stopZ));
-        n.heading=Math.PI/2;});
+        n.trainDoorX=dx;n.baseY=0.80;
+        n.px=tr132Px(T.x+dx);
+        n.py=tr132Py(34.75);
+        n.heading=0;});
       if(T.group)T.group.visible=true;
+      if(T.wake)T.wake.visible=true;
       tr132Horn(tr132SoundVol()*0.8);
+      tr132Bell(tr132SoundVol());
     }
     return;
   }
@@ -26538,19 +26407,19 @@ function train132Update(dt){
     T.t+=dt;
     var dur=15,k=Math.min(1,T.t/dur);
     var ease=1-Math.pow(1-k,2.6);
-    var z0=96;
-    T.z=z0+(TRK132.stopZ-z0)*ease;
-    T.speed=Math.abs(TRK132.stopZ-z0)*2.6*
+    var x0=96;
+    T.x=x0+(TRK132.stopX-x0)*ease;
+    T.speed=Math.abs(TRK132.stopX-x0)*2.6*
       Math.pow(1-k,1.6)/dur;
-    T.clackT-=dt;
-    if(T.clackT<=0&&T.speed>1){
-      T.clackT=Math.max(0.16,2.6/T.speed);
-      vend123Noise(0.07,'bandpass',420,300,1.4,
-        0.05*vol*Math.min(1,T.speed/9),0);
-      vend123Noise(0.07,'bandpass',420,300,1.4,
-        0.04*vol*Math.min(1,T.speed/9),0.13);}
+    T.humT-=dt;
+    if(T.humT<=0&&T.speed>0.6){
+      T.humT=0.45;
+      vend123Noise(0.5,'bandpass',190,120,0.8,
+        0.035*vol*Math.min(1,T.speed/10),0);
+      vend123Tone('sine',92,88,0.5,
+        0.016*vol*Math.min(1,T.speed/10),0);}
     if(k>0.86&&!T.braked){T.braked=true;
-      vend123Tone('sine',2400,1750,1.6,0.012*vol,0);}
+      vend123Tone('sine',1560,1180,1.6,0.010*vol,0);}
     if(k>=1){
       T.state='dwell';T.t=0;T.speed=0;T.braked=false;
       T.doorTarget=1;
@@ -26558,18 +26427,18 @@ function train132Update(dt){
       vend123Tone('sine',660,660,0.22,0.03*vol,0.72);
       /* alighting cats step out to the platform */
       T.arriving.forEach(function(n){
-        var dz=n.trainDoorZ||TRK132.doorZ[0];
+        var dx=n.trainDoorX!=null?n.trainDoorX:TRK132.doorX[0];
         n.state='alighting';
-        tr132WalkTo(n,[[-16.95,dz,TRK132.deckY],
-          [-15.85,dz+0.7,TRK132.deckY]],{kind:'alight'});
+        tr132WalkTo(n,[[dx,32.6,TRK132.deckY],
+          [dx*0.4,31.7,TRK132.deckY]],{kind:'alight'});
         n.state='alighting';});
       T.arriving=[];
       /* waiting cats board */
       waiting.forEach(function(n){
-        var dz=TRK132.doorZ[catNpcs.indexOf(n)%4];
-        n.trainDoorZ=dz;n.state='boarding';
-        tr132WalkTo(n,[[-16.6,dz,TRK132.deckY],
-          [TRK132.x+0.85,dz,0.80]],{kind:'board'});
+        var dx=TRK132.doorX[catNpcs.indexOf(n)%4];
+        n.trainDoorX=dx;n.state='boarding';
+        tr132WalkTo(n,[[dx,33.25,TRK132.deckY],
+          [dx,34.75,0.80]],{kind:'board'});
         n.state='boarding';});
     }
   }else if(T.state==='dwell'){
@@ -26580,7 +26449,7 @@ function train132Update(dt){
       T.doorTarget=0;
       vend123Tone('sine',660,660,0.16,0.03*vol,0);
       vend123Tone('sine',880,880,0.2,0.03*vol,0.22);
-      T.bellT=0;}
+      tr132Bell(vol);}
     if(T.doorTarget===0&&T.doors<0.05&&T.t>10.5){
       T.state='depart';T.t=0;
       tr132Horn(vol);}
@@ -26588,18 +26457,19 @@ function train132Update(dt){
     T.t+=dt;
     var dur2=13,k2=Math.min(1,T.t/dur2);
     var ease2=k2*k2*(0.6+0.4*k2);
-    T.z=TRK132.stopZ+(-98-TRK132.stopZ)*ease2;
-    T.speed=Math.abs(-98-TRK132.stopZ)*2*k2/dur2;
-    T.clackT-=dt;
-    if(T.clackT<=0&&T.speed>1){
-      T.clackT=Math.max(0.16,2.6/T.speed);
-      vend123Noise(0.07,'bandpass',420,300,1.4,
-        0.05*vol*Math.min(1,T.speed/9),0);
-      vend123Noise(0.07,'bandpass',420,300,1.4,
-        0.04*vol*Math.min(1,T.speed/9),0.13);}
+    T.x=TRK132.stopX+(-98-TRK132.stopX)*ease2;
+    T.speed=Math.abs(-98-TRK132.stopX)*2*k2/dur2;
+    T.humT-=dt;
+    if(T.humT<=0&&T.speed>0.6){
+      T.humT=0.45;
+      vend123Noise(0.5,'bandpass',190,120,0.8,
+        0.035*vol*Math.min(1,T.speed/10),0);
+      vend123Tone('sine',92,88,0.5,
+        0.016*vol*Math.min(1,T.speed/10),0);}
     if(k2>=1){
       T.state='away';T.cool=20;T.nextIn=85;
       if(T.group)T.group.visible=false;
+      if(T.wake)T.wake.visible=false;
       catNpcs.forEach(function(n){
         if(n.state==='train'){
           n.state='outside';n.hidden=true;
@@ -26613,19 +26483,25 @@ function train132Update(dt){
     dg.position.z=dg.userData.baseZ+
       dg.userData.sgn*0.58*T.doors;});
   if(T.group){
-    T.group.position.z=T.z;
-    /* gentle sway while moving */
-    T.group.rotation.z=Math.sin(performance.now()*0.0016)*
-      0.004*Math.min(1,T.speed/8);
-    T.group.position.y=Math.sin(performance.now()*0.011)*
-      0.008*Math.min(1,T.speed/8);}
+    T.group.position.x=T.x;
+    /* levitation bob + gentle roll while moving */
+    T.group.position.y=0.05+
+      Math.sin(performance.now()*0.0017)*0.035;
+    T.group.rotation.x=Math.sin(performance.now()*0.0013)*
+      0.006*Math.min(1,T.speed/8+0.25);}
+  if(T.wake){
+    T.wake.position.x=T.x;
+    if(T.wakeMat)T.wakeMat.opacity=
+      0.16+0.5*Math.min(1,T.speed/11);}
+  if(T.hoverMat)T.hoverMat.opacity=
+    0.24+0.22*Math.min(1,T.speed/11)+0.18*night;
   /* cats riding inside move with the train */
   catNpcs.forEach(function(n){
     if(n.state==='train'){
-      var dz=n.trainDoorZ!=null?n.trainDoorZ:TRK132.doorZ[0];
-      n.px=tr132Px(TRK132.x+0.85);
-      n.py=tr132Py(T.z+(dz-TRK132.stopZ));
-      n.baseY=0.80;n.heading=Math.PI/2;
+      var dx=n.trainDoorX!=null?n.trainDoorX:TRK132.doorX[0];
+      n.px=tr132Px(T.x+dx);
+      n.py=tr132Py(34.75);
+      n.baseY=0.80;n.heading=0;
     }});
 }
 /* first passerby now arrives by train, not beside the car */
@@ -26645,16 +26521,16 @@ window.__train132Debug={cats:function(){
     n.hidden=false;n.av.group.visible=true;
     return tr132Leave(n);},
   wait:function(i){var n=catNpcs[i];if(!n)return false;
-    var dz=TRK132.doorZ[i%4];
+    var dx=TRK132.doorX[i%4];
     n.act=null;n.claim=null;n.hidden=false;
     n.av.group.visible=true;n.av.play=null;
     n.av.npcPose=null;n.av.sitPose=false;
-    n.px=(-15.85)/0.275232+50;n.py=(dz+0.9)/0.285714+50;
+    n.px=dx/0.275232+50;n.py=32.35/0.285714+50;
     n.baseY=TRK132.deckY;n.state='waitTrain';
-    n.heading=-Math.PI/2;return true;}};
+    n.heading=Math.PI;return true;}};
 window.__train132state=function(){
   var T=TRAIN132;
-  return {state:T.state,z:+T.z.toFixed(1),
+  return {state:T.state,x:+T.x.toFixed(1),
     speed:+T.speed.toFixed(1),doors:+T.doors.toFixed(2),
     trips:T.trips,boarded:T.boarded,alighted:T.alighted,
     stationTris:T.stationTris,trainTris:T.trainTris,
@@ -26760,8 +26636,8 @@ var SHELL131={state:'idle',t:0,total:0,
   icons:['🐚','🐚','⭐','🦪'],
   spots:[{x:-13.5,z:29.2,seed:14,n:0,readyAt:0},
          {x:-9.8,z:30.2,seed:7,n:0,readyAt:0},
-         {x:-6.2,z:30.35,seed:12,n:0,readyAt:0},
-         {x:7.8,z:30.2,seed:13,n:0,readyAt:0},
+         {x:-6.2,z:29.0,seed:12,n:0,readyAt:0},
+         {x:7.8,z:29.0,seed:13,n:0,readyAt:0},
          {x:11.4,z:29.8,seed:5,n:0,readyAt:0},
          {x:14.6,z:28.6,seed:18,n:0,readyAt:0}]};
 SHELL131.spots.forEach(function(s){
@@ -27052,6 +26928,431 @@ window.__shell131state=function(){
     shellInScene:!!(S.mesh&&S.mesh.parent),
     glintInScene:!!(S.glint&&S.glint.parent)};};
 
+/* ---- v0.10.133 gacha machine ---- */
+var GACHA133={state:'idle',t:0,total:0,
+  kinds:[0,0,0,0,0,0],kind:0,catCd:0,
+  x:4.6,z:14.95,px:50+4.6/SX,py:50+14.95/SZ,
+  group:null,knob:null,flap:null,pile:null,
+  glow:null,capTop:null,capBot:null,charm:null,
+  charmGeos:null,spark:null,sparkPos:null,
+  names:['橘貓吊飾','黑貓吊飾','白貓吊飾',
+    '三花貓吊飾','粉紅肉球吊飾','金色招財貓'],
+  capCols:[0xf08a3c,0x3a3f4a,0xf2f0ea,
+    0xe8b48a,0xf2a7bb,0xf2c14e],
+  seq:[0,2,1,3,4,0,2,3,1,0,2,5]};
+try{var _g133=JSON.parse(
+  localStorage.getItem('gacha133')||'{}');
+  GACHA133.total=_g133.total||0;
+  (_g133.kinds||[]).forEach(function(n,i){
+    if(i<6)GACHA133.kinds[i]=n||0;});
+}catch(e){}
+window.__gacha133=GACHA133;
+function gacha133Save(){
+  try{localStorage.setItem('gacha133',JSON.stringify(
+    {total:GACHA133.total,kinds:GACHA133.kinds}));
+  }catch(e){}}
+function gacha133Label(){
+  var G=GACHA133;
+  if(G.state==='crank')return '🔮 轉轉轉…';
+  if(G.state==='drop')return '🔮 掉出來了！';
+  if(G.state==='show')
+    return '🎉 扭到'+G.names[G.kind]+'！'
+      +'・收藏 '+G.total+' 顆';
+  return '🔮 扭蛋（E）'
+    +(G.total?'・收藏 '+G.total+' 顆':'');}
+function gacha133Paint(geo,hex){
+  var c=new THREE.Color(hex);
+  if(geo.attributes.uv)geo.deleteAttribute('uv');
+  var n=geo.attributes.position.count;
+  var col=new Float32Array(n*3);
+  for(var i=0;i<n;i++){
+    col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;}
+  geo.setAttribute('color',
+    new THREE.BufferAttribute(col,3));
+  return geo;}
+function gacha133Box(w,h,d,x,y,z,hex){
+  var g=new THREE.BoxGeometry(w,h,d);
+  g.translate(x,y,z);
+  return gacha133Paint(g,hex);}
+function gacha133CatGeo(body,ear,patch){
+  var parts=[];
+  var head=new THREE.SphereGeometry(0.16,18,14);
+  head.scale(1,0.92,0.78);
+  parts.push(gacha133Paint(head,body));
+  [-1,1].forEach(function(s){
+    var e=new THREE.ConeGeometry(0.062,0.13,8);
+    e.translate(s*0.105,0.155,0);
+    e.rotateZ(-s*0.18);
+    parts.push(gacha133Paint(e,ear));
+    var eye=new THREE.SphereGeometry(0.020,8,8);
+    eye.translate(s*0.062,0.020,0.118);
+    parts.push(gacha133Paint(eye,0x22242a));});
+  if(patch){
+    var p=new THREE.SphereGeometry(0.085,12,10);
+    p.scale(1,0.8,0.55);
+    p.translate(0.085,0.075,0.055);
+    parts.push(gacha133Paint(p,patch));}
+  var muz=new THREE.SphereGeometry(0.062,12,10);
+  muz.scale(1.15,0.75,0.6);
+  muz.translate(0,-0.055,0.105);
+  parts.push(gacha133Paint(muz,0xf7ead8));
+  var nose=new THREE.SphereGeometry(0.016,8,8);
+  nose.translate(0,-0.038,0.148);
+  parts.push(gacha133Paint(nose,0xe87a9a));
+  var ring=new THREE.TorusGeometry(0.045,0.011,8,18);
+  ring.translate(0,0.235,0);
+  parts.push(gacha133Paint(ring,0xd8b25a));
+  return THREE.BufferGeometryUtils
+    .mergeGeometries(parts);}
+function gacha133Build(){
+  var G=GACHA133;
+  if(G.group)return;
+  var parts=[];
+  /* plinth + cabinet + dome collar + sign */
+  parts.push(gacha133Box(0.68,0.07,0.56,0,0.035,0,
+    0x8a2f35));
+  parts.push(gacha133Box(0.62,1.02,0.50,0,0.58,0,
+    0xf0e6d4));
+  parts.push(gacha133Box(0.62,0.10,0.50,0,1.04,0,
+    0xc23b42));
+  parts.push(gacha133Box(0.54,0.44,0.03,0,0.74,0.255,
+    0xe2d4ba));
+  var collar=new THREE.CylinderGeometry(
+    0.36,0.38,0.09,24);
+  collar.translate(0,1.145,0);
+  parts.push(gacha133Paint(collar,0xc23b42));
+  parts.push(gacha133Box(0.58,0.17,0.07,0,1.80,0,
+    0xc23b42));
+  [-1,1].forEach(function(s){
+    parts.push(gacha133Box(0.05,0.16,0.05,
+      s*0.24,1.66,0,0x8a2f35));});
+  /* coin plate + slot + prize-door dark opening */
+  parts.push(gacha133Box(0.13,0.20,0.025,
+    0.185,0.92,0.26,0xb9bec6));
+  parts.push(gacha133Box(0.016,0.07,0.012,
+    0.185,0.96,0.275,0x2c2f36));
+  parts.push(gacha133Box(0.34,0.30,0.03,
+    0,0.34,0.245,0x35302c));
+  parts.push(gacha133Box(0.38,0.035,0.04,
+    0,0.505,0.25,0xc23b42));
+  var body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.46,metalness:0.08,
+      emissive:0x1c1410}));
+  body.castShadow=true;body.receiveShadow=true;
+  /* capsule pile inside the dome: one merged mesh */
+  var pileParts=[],cols=[0xf08a3c,0x4a90d9,0xe85a7a,
+    0x53b06a,0xf2c14e,0x9a6ad9,0xf2f0ea,0x3a3f4a];
+  for(var i=0;i<17;i++){
+    var a=i*2.399,rr=0.20*Math.sqrt((i%7)/7);
+    var cy=1.25+0.055*Math.floor(i/6)
+      +0.02*Math.sin(i*3.7);
+    var cap=new THREE.SphereGeometry(0.078,12,10);
+    cap.scale(1,0.88,1);
+    cap.translate(Math.cos(a)*rr,cy,Math.sin(a)*rr);
+    pileParts.push(gacha133Paint(cap,cols[i%8]));}
+  G.pile=new THREE.Mesh(
+    THREE.BufferGeometryUtils
+      .mergeGeometries(pileParts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.32,metalness:0.02,
+      emissive:0x181008}));
+  /* glass dome */
+  var dome=new THREE.Mesh(
+    new THREE.SphereGeometry(0.345,26,18,
+      0,Math.PI*2,0,Math.PI*0.66),
+    new THREE.MeshStandardMaterial({color:0xdff2ff,
+      transparent:true,opacity:0.16,roughness:0.08,
+      metalness:0,depthWrite:false,
+      side:THREE.DoubleSide}));
+  dome.position.y=1.21;dome.renderOrder=6;
+  /* crank knob: hub + grip bar, turns on press */
+  var knobParts=[];
+  var hub=new THREE.CylinderGeometry(0.115,0.115,
+    0.055,22);
+  hub.rotateX(Math.PI/2);
+  knobParts.push(gacha133Paint(hub,0xc23b42));
+  knobParts.push(gacha133Box(0.17,0.045,0.04,
+    0,0,0.045,0xf0e6d4));
+  var grip=new THREE.SphereGeometry(0.032,10,8);
+  grip.translate(0.085,0,0.075);
+  knobParts.push(gacha133Paint(grip,0x8a2f35));
+  G.knob=new THREE.Mesh(
+    THREE.BufferGeometryUtils
+      .mergeGeometries(knobParts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.4,metalness:0.15,
+      emissive:0x1c0f0c}));
+  G.knob.position.set(-0.10,0.80,0.285);
+  G.knob.castShadow=true;
+  /* prize door flap on a top hinge */
+  G.flap=new THREE.Group();
+  var flapMesh=new THREE.Mesh(
+    gacha133Box(0.32,0.27,0.018,0,-0.135,0,0xd8c9a8),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.35,metalness:0.05,transparent:true,
+      opacity:0.82,emissive:0x141008}));
+  G.flap.add(flapMesh);
+  G.flap.position.set(0,0.49,0.265);
+  /* sign glow, dusk/night only */
+  G.glow=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:glowTexture('rgba(255,214,150,1)',
+      'rgba(255,150,90,0)'),transparent:true,
+    opacity:0,depthWrite:false,
+    blending:THREE.AdditiveBlending}));
+  G.glow.scale.set(1.15,0.55,1);
+  G.glow.position.set(0,1.80,0.16);
+  G.glow.visible=false;
+  /* sign face: canvas text so it reads as a
+     gacha machine from across the forecourt */
+  var scv=document.createElement('canvas');
+  scv.width=256;scv.height=64;
+  var sg2=scv.getContext('2d');
+  sg2.fillStyle='#fff3d6';sg2.fillRect(0,0,256,64);
+  sg2.fillStyle='#c23b42';
+  sg2.font='bold 40px sans-serif';
+  sg2.textAlign='center';sg2.textBaseline='middle';
+  sg2.fillText('扭 蛋',88,34);
+  sg2.font='bold 19px sans-serif';
+  sg2.fillStyle='#8a2f35';
+  sg2.fillText('GACHA',196,36);
+  var signFace=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.50,0.125),
+    new THREE.MeshBasicMaterial({
+      map:new THREE.CanvasTexture(scv)}));
+  signFace.position.set(0,1.80,0.041);
+  G.group=new THREE.Group();
+  G.group.add(body);G.group.add(G.pile);
+  G.group.add(dome);G.group.add(G.knob);
+  G.group.add(G.flap);G.group.add(G.glow);
+  G.group.add(signFace);
+  G.group.position.set(G.x,0.12,G.z);
+  /* prize capsule halves + charms + sparkles */
+  var topGeo=new THREE.SphereGeometry(0.105,18,12,
+    0,Math.PI*2,0,Math.PI/2);
+  G.capTop=new THREE.Mesh(topGeo,
+    new THREE.MeshStandardMaterial({color:0xf08a3c,
+      roughness:0.3,metalness:0.02,
+      emissive:0x201008,side:THREE.DoubleSide}));
+  var botGeo=new THREE.SphereGeometry(0.105,18,12,
+    0,Math.PI*2,Math.PI/2,Math.PI/2);
+  G.capBot=new THREE.Mesh(botGeo,
+    new THREE.MeshStandardMaterial({color:0xf6f2e8,
+      roughness:0.3,metalness:0.02,
+      emissive:0x181410,side:THREE.DoubleSide}));
+  G.capTop.castShadow=true;G.capBot.castShadow=true;
+  G.charmGeos=[
+    gacha133CatGeo(0xf08a3c,0xe07a30,0),
+    gacha133CatGeo(0x3a3f4a,0x2c3038,0),
+    gacha133CatGeo(0xf2f0ea,0xe8e2d4,0),
+    gacha133CatGeo(0xf2f0ea,0x3a3f4a,0xf08a3c),
+    null,
+    gacha133CatGeo(0xf2c14e,0xe0aa30,0)];
+  var pawParts=[];
+  var pad=new THREE.SphereGeometry(0.13,16,12);
+  pad.scale(1,1.08,0.62);
+  pawParts.push(gacha133Paint(pad,0xf7ead8));
+  var main=new THREE.SphereGeometry(0.072,12,10);
+  main.scale(1.15,0.9,0.5);
+  main.translate(0,-0.045,0.062);
+  pawParts.push(gacha133Paint(main,0xf28bab));
+  [-0.085,-0.03,0.03,0.085].forEach(function(tx,i){
+    var toe=new THREE.SphereGeometry(0.032,10,8);
+    toe.scale(1,1.25,0.55);
+    toe.translate(tx,0.075+(i===1||i===2?0.022:0),
+      0.068);
+    pawParts.push(gacha133Paint(toe,0xf28bab));});
+  var pring=new THREE.TorusGeometry(0.045,0.011,8,18);
+  pring.translate(0,0.20,0);
+  pawParts.push(gacha133Paint(pring,0xd8b25a));
+  G.charmGeos[4]=THREE.BufferGeometryUtils
+    .mergeGeometries(pawParts);
+  G.charm=new THREE.Mesh(G.charmGeos[0],
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.42,metalness:0.05,
+      emissive:0x1c1410}));
+  G.charm.castShadow=true;
+  var N=26;G.sparkPos=new Float32Array(N*3);
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(G.sparkPos,3));
+  G.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xffe9a8,
+      size:0.065,transparent:true,opacity:0,
+      depthWrite:false,
+      blending:THREE.AdditiveBlending}));
+  G.spark.frustumCulled=false;}
+function gacha133CatReact(){
+  var now=performance.now();
+  if(now<GACHA133.catCd||Math.random()<0.35)return;
+  if(typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'))
+      return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>9)return;
+  GACHA133.catCd=now+20000;
+  best.hopT=0;best.interactUntil=now+1800;
+  npcSay(best,['扭到什麼了喵！','金色招財貓超稀有',
+    '我上次扭到黑貓','Yu 說集齊有驚喜喔']
+    [Math.floor(Math.random()*4)],3200);}
+function gacha133Press(){
+  var G=GACHA133;
+  if(G.state!=='idle')return true;
+  gacha133Build();
+  if(!G.group.parent)scene.add(G.group);
+  G.kind=G.seq[G.total%G.seq.length];
+  G.capTop.material.color.setHex(G.capCols[G.kind]);
+  G.state='crank';G.t=0;
+  /* coin in, then ratchet clicks as the knob turns */
+  vend123Tone('square',1568,1560,0.09,0.035,0);
+  vend123Tone('square',2093,2080,0.14,0.035,0.09);
+  for(var i=0;i<7;i++)
+    vend123Noise(0.035,'bandpass',2600,1800,6,
+      0.05,0.34+i*0.105);
+  if(typeof playEmote==='function')
+    playEmote(localAvatar,1,performance.now());
+  updateRidePrompt();
+  return true;}
+function gacha133Finish(){
+  var G=GACHA133;
+  G.state='idle';G.t=0;
+  [G.capTop,G.capBot,G.charm,G.spark].forEach(
+    function(m){if(m&&m.parent)scene.remove(m);});
+  if(G.knob)G.knob.rotation.z=0;
+  if(G.flap)G.flap.rotation.x=0;
+  updateRidePrompt();}
+function gacha133Update(dt){
+  var G=GACHA133;
+  if(G.state==='idle'){
+    /* distance gate: the machine only exists near
+       the forecourt; deep indoors / far shore it is
+       scene-removed and this returns early */
+    var pz=Z(player.py);
+    if(pz<6||pz>42){
+      if(G.group&&G.group.parent)
+        scene.remove(G.group);
+      return;}
+    var d=distM(player.px,player.py,G.px,G.py);
+    if(d<22){
+      gacha133Build();
+      if(!G.group.parent)scene.add(G.group);
+      var night=(typeof _dusk01!=='undefined')
+        ?_dusk01:0;
+      G.glow.material.opacity=0.42*night;
+      G.glow.visible=G.glow.material.opacity>0.004;
+    }else if(d>24&&G.group&&G.group.parent)
+      scene.remove(G.group);
+    return;}
+  G.t+=dt;
+  if(sitting||riding||playing){gacha133Finish();return;}
+  if(G.state==='crank'){
+    var k=Math.max(0,Math.min(1,(G.t-0.30)/0.78));
+    var e=k*k*(3-2*k);
+    G.knob.rotation.z=-e*Math.PI*2;
+    G.pile.rotation.y=Math.sin(G.t*22)*0.05*k;
+    G.pile.position.y=Math.abs(Math.sin(G.t*17))
+      *0.012*k;
+    if(G.t>=1.18){
+      G.state='drop';G.t=0;
+      G.pile.rotation.y=0;G.pile.position.y=0;
+      [G.capTop,G.capBot].forEach(function(m){
+        m.rotation.set(0,0,0);m.scale.setScalar(1);
+        if(!m.parent)scene.add(m);});
+      vend123Noise(0.16,'lowpass',900,300,1,0.09,0.30);
+      vend123Tone('sine',190,120,0.18,0.05,0.30);}
+    return;}
+  if(G.state==='drop'){
+    var dk=Math.min(1,G.t/0.42);
+    var dy=1.10-(1.10-0.46)*dk*dk;
+    var bounce=G.t>0.42
+      ?Math.abs(Math.sin((G.t-0.42)*16))*0.035
+        *Math.max(0,1-(G.t-0.42)/0.3):0;
+    var cz=G.z+0.10+0.17*Math.min(1,G.t/0.5);
+    [G.capTop,G.capBot].forEach(function(m){
+      m.position.set(G.x,0.12+dy+bounce,cz);});
+    G.flap.rotation.x=-0.95*Math.sin(
+      Math.min(1,Math.max(0,(G.t-0.34)/0.5))*Math.PI);
+    if(G.t>=0.85){
+      G.state='show';G.t=0;
+      G.total++;G.kinds[G.kind]++;
+      gacha133Save();
+      G.charm.geometry=G.charmGeos[G.kind];
+      if(!G.charm.parent)scene.add(G.charm);
+      if(!G.spark.parent)scene.add(G.spark);
+      vend123Noise(0.08,'bandpass',1400,2400,2,
+        0.06,0);
+      var base=G.kind>=4?1047:784;
+      [1,1.25,1.5,2].forEach(function(m,i){
+        vend123Tone('sine',base*m,base*m*0.999,
+          0.5,0.028,i*0.09);});
+      if(G.kind===5)
+        [2.5,3,4].forEach(function(m,i){
+          vend123Tone('sine',784*m,784*m*0.999,
+            0.7,0.02,0.4+i*0.11);});
+      if(typeof setFace==='function')
+        setFace(localAvatar,'happy',4000);
+      gacha133CatReact();
+      updateRidePrompt();}
+    return;}
+  /* show: capsule opens beside you, charm pops out */
+  if(G.t>=2.7){gacha133Finish();return;}
+  var fx=Math.sin(player.heading),
+      fz=-Math.cos(player.heading);
+  var hx=X(player.px)+fx*0.30-fz*1.15;
+  var hz=Z(player.py)+fz*0.30+fx*1.15;
+  var hy=player.y+1.52+Math.sin(G.t*2.6)*0.03;
+  var sk=Math.min(1,G.t/0.5);
+  sk=sk*sk*(3-2*sk);
+  var fromY=0.58;
+  var cx=G.x+(hx-G.x)*sk;
+  var cy=fromY+(hy-fromY)*sk
+    +Math.sin(sk*Math.PI)*0.22;
+  var cz2=(G.z+0.27)+(hz-(G.z+0.27))*sk;
+  var open=Math.max(0,Math.min(1,(G.t-0.45)/0.4));
+  var shrink=G.t>2.35
+    ?Math.max(0.01,1-(G.t-2.35)/0.35):1;
+  G.capTop.position.set(cx-open*0.30,cy+open*0.16,cz2);
+  G.capTop.rotation.z=open*1.9;
+  G.capBot.position.set(cx+open*0.30,cy-open*0.10,cz2);
+  G.capBot.rotation.z=-open*1.9;
+  var capS=(1.5+0.9*sk)*shrink;
+  G.capTop.scale.setScalar(capS);
+  G.capBot.scale.setScalar(capS);
+  var pop=open*open*(3-2*open);
+  G.charm.position.set(cx,cy+pop*0.10,cz2);
+  G.charm.scale.setScalar(
+    Math.max(0.01,1.55*pop)*shrink);
+  G.charm.rotation.set(0,Math.sin(G.t*1.9)*0.55,0);
+  var N=G.sparkPos.length/3;
+  for(var i=0;i<N;i++){
+    var a=G.t*3.1+i*2.399;
+    var rr=0.46+0.12*Math.sin(G.t*4+i);
+    G.sparkPos[i*3]=cx+Math.cos(a)*rr;
+    G.sparkPos[i*3+1]=cy+Math.sin(G.t*2.2+i*1.7)*0.24;
+    G.sparkPos[i*3+2]=cz2+Math.sin(a)*rr;}
+  G.spark.geometry.attributes.position.needsUpdate=true;
+  G.spark.material.opacity=
+    0.9*Math.min(1,G.t/0.3)*shrink;
+  var lbl=gacha133Label();
+  if(rideBtn.textContent!==lbl){
+    rideBtn.style.display='block';
+    rideBtn.textContent=lbl;}}
+window.__gacha133state=function(){
+  var G=GACHA133;
+  return {state:G.state,t:+G.t.toFixed(2),
+    total:G.total,kinds:G.kinds.slice(),
+    kind:G.kind,
+    knobRot:G.knob?+G.knob.rotation.z.toFixed(2):0,
+    flapRot:G.flap?+G.flap.rotation.x.toFixed(2):0,
+    machineInScene:!!(G.group&&G.group.parent),
+    charmInScene:!!(G.charm&&G.charm.parent),
+    capInScene:!!(G.capTop&&G.capTop.parent),
+    charmScale:G.charm?+G.charm.scale.x.toFixed(2):0};};
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -27114,6 +27415,18 @@ function nearInteract(){
           -Math.cos(player.heading)*sdz)/sdl>-0.2)
         consider('shell',null,sh.d+0.4,
           shell131Label());}}
+  if(Z(player.py)>11&&Z(player.py)<20
+      &&X(player.px)>0.5&&X(player.px)<8.5){
+    var gd=distM(player.px,player.py,
+      GACHA133.px,GACHA133.py);
+    if(gd<1.9){
+      var gfx=GACHA133.x-X(player.px),
+          gfz=GACHA133.z-Z(player.py);
+      var gfl=Math.hypot(gfx,gfz)||1;
+      if((Math.sin(player.heading)*gfx
+          -Math.cos(player.heading)*gfz)/gfl>-0.2)
+        consider('gacha',null,gd+0.3,
+          gacha133Label());}}
   var cn=can129Nearest();
   if(cn.d>0.5&&cn.d<3.3){
     var cb=CAN129.bins[cn.i];
@@ -27181,6 +27494,7 @@ function doInteract(it){
   if(it.kind==='can')return can129Press();
   if(it.kind==='flower')return flower130Press();
   if(it.kind==='shell')return shell131Press();
+  if(it.kind==='gacha')return gacha133Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -27760,6 +28074,7 @@ function interactE(){
   if(CAN129.state==='aim'){can129Press();return;}
   if(FLOWER130.state==='water')return;
   if(SHELL131.state==='show')return;
+  if(GACHA133.state!=='idle')return;
   var wd=nearWCDoor();
   if(wd){toggleWCDoor(wd);return;}
   /* v0.10.123: machine front strip beats the parked car */
@@ -27777,6 +28092,8 @@ function interactE(){
   if(itV&&itV.kind==='flower'&&itV.dist<2.0){
     doInteract(itV);return;}
   if(itV&&itV.kind==='shell'&&itV.dist<1.9){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='gacha'&&itV.dist<1.75){
     doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
@@ -27922,6 +28239,9 @@ function updateRidePrompt(){
   if(SHELL131.state==='show'){
     rideBtn.style.display='block';
     rideBtn.textContent=shell131Label();return;}
+  if(GACHA133.state!=='idle'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=gacha133Label();return;}
   if(sitting){
     rideBtn.style.display='block';
     rideBtn.textContent=(sitting.bench!=null
@@ -27969,6 +28289,9 @@ function updateRidePrompt(){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='shell'&&itVp.dist<1.9){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='gacha'&&itVp.dist<1.75){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(v&&freeSeat(v)){
@@ -28092,32 +28415,72 @@ function ensureComposer(){
     new THREE.Vector2(window.innerWidth,window.innerHeight),
     0.16,0.45,1.05); /* optics.ts bloomGain .105, mapped to UnrealBloom strength */
   composer.addPass(bloomPass);
+  /* v0.10.135: the film pass now also carries color
+     grading (lift/gamma/gain-ish contrast + saturation +
+     temperature + shadow/highlight tints, driven per
+     frame by preset x time-of-day x weather x indoor)
+     and camera motion blur (directional + radial taps
+     along the measured camera image velocity). One pass,
+     no extra composer draw; blur taps are skipped by a
+     uniform branch when the camera is still / blur off /
+     miamia FP (judgement readability). */
   filmPass=new THREE.ShaderPass({
     uniforms:{tDiffuse:{value:null},time:{value:0},
       vig:{value:0.204},grain:{value:IS_TOUCH?0:0.025},
-      split:{value:0}},
+      split:{value:0},
+      uSat:{value:1},uContrast:{value:1},uTemp:{value:0},
+      uLift:{value:new THREE.Vector3(0,0,0)},
+      uShadowTint:{value:new THREE.Vector3(1,1,1)},
+      uHighTint:{value:new THREE.Vector3(1,1,1)},
+      uBlur:{value:new THREE.Vector2(0,0)},
+      uRadial:{value:0},uTaps:{value:IS_TOUCH?4:8}},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;'+
       'gl_Position=projectionMatrix*modelViewMatrix*'+
       'vec4(position,1.0);}',
     fragmentShader:'uniform sampler2D tDiffuse;'+
-      'uniform float time;uniform float vig;uniform float grain;'+'uniform float split;'+
+      'uniform float time;uniform float vig;uniform float grain;'+
+      'uniform float split;uniform float uSat;'+
+      'uniform float uContrast;uniform float uTemp;'+
+      'uniform vec3 uLift;uniform vec3 uShadowTint;'+
+      'uniform vec3 uHighTint;uniform vec2 uBlur;'+
+      'uniform float uRadial;uniform float uTaps;'+
       'varying vec2 vUv;'+
       'float hash(vec2 p){return fract(sin(dot(p,'+
       'vec2(127.1,311.7)))*43758.5453);}'+
+      'vec3 tap(vec2 uv,vec2 ca){return vec3('+
+      'texture2D(tDiffuse,uv+ca).r,'+
+      'texture2D(tDiffuse,uv).g,'+
+      'texture2D(tDiffuse,uv-ca).b);}'+
       'void main(){vec2 lens0=vUv*2.0-1.0;'+
-      'vec2 ca=lens0*dot(lens0,lens0)*0.00037;'+
-      'vec4 c=vec4(texture2D(tDiffuse,vUv+ca).r,'+
-      'texture2D(tDiffuse,vUv).g,'+
-      'texture2D(tDiffuse,vUv-ca).b,1.0);'+
-      'c.rgb*=vec3(1.02,1.0,0.985);'+ /* v0.10.38.1 warm lift halved */
-      /* v0.10.38.2 split-toning: blue-violet shadows, warm
-         highlights, strength follows the low-sun factor
-         (platform cold/warm separation); ?film=0 off */
-      /* optics.ts film: saturation .868, luma (.23,.69,.08),
-         vignette 1-.204*r2, grain .025-.012*luma,
-         CA .00037*r2 (sampled below via split pass) */
+      'float r20=dot(lens0,lens0);'+
+      'vec2 ca=lens0*r20*0.00037;'+
+      'vec3 col;'+
+      'float bl=length(uBlur)+abs(uRadial)*0.7;'+
+      'if(bl<0.00035){col=tap(vUv,ca);}else{'+
+      /* symmetric directional taps + radial (forward
+         motion) component; tap count graded by device */
+      'vec3 acc=vec3(0.0);float wsum=0.0;'+
+      'for(int i=0;i<8;i++){'+
+      'float fi=float(i);if(fi>=uTaps)break;'+
+      'float t=uTaps>1.0?fi/(uTaps-1.0)-0.5:0.0;'+
+      'float w=1.0-abs(t)*1.1;'+
+      'vec2 off=uBlur*t+lens0*(uRadial*t);'+
+      'acc+=tap(vUv+off,ca)*w;wsum+=w;}'+
+      'col=acc/wsum;}'+
+      'vec4 c=vec4(col,1.0);'+
+      'c.rgb*=vec3(1.02,1.0,0.985);'+
+      /* ---- color grading (linear, pre-OutputPass) ---- */
+      'float lum0=dot(c.rgb,vec3(0.23,0.69,0.08));'+
+      'c.rgb=(c.rgb-0.18)*uContrast+0.18;'+
+      'c.rgb=max(c.rgb,vec3(0.0));'+
+      'c.rgb+=uLift*(1.0-smoothstep(0.0,0.45,lum0));'+
+      'c.rgb*=vec3(1.0+uTemp,1.0+uTemp*0.35,1.0-uTemp);'+
+      'c.rgb*=mix(vec3(1.0),uShadowTint,'+
+      '(1.0-smoothstep(0.0,0.5,lum0)));'+
+      'c.rgb*=mix(vec3(1.0),uHighTint,'+
+      'smoothstep(0.4,1.1,lum0));'+
       'float lum=dot(c.rgb,vec3(0.23,0.69,0.08));'+
-      'c.rgb=mix(vec3(lum),c.rgb,0.868+split*0.30);'+
+      'c.rgb=mix(vec3(lum),c.rgb,(0.868+split*0.30)*uSat);'+
       'c.rgb*=mix(vec3(1.0),vec3(0.88,0.95,1.18),'+
       '(1.0-smoothstep(0.0,0.55,lum))*split);'+
       'c.rgb*=mix(vec3(1.0),vec3(1.12,1.0,0.86),'+
@@ -28133,14 +28496,129 @@ function ensureComposer(){
   applyRenderScale();
   return composer;}
 renderer.info.autoReset=false; /* count all composer passes */
+/* v0.10.135 grade presets: [sat, contrast, temp,
+   shadowTint, highTint, lift] at strength 1; per-frame
+   time/weather/indoor modulation in gradeDrive(). */
+var GRADE_PRESETS={
+  off:null,
+  natural:[1.03,1.03,0.004,[0.99,1.0,1.02],[1.01,1.0,0.99],0.002],
+  cinema:[1.10,1.10,0.012,[0.92,0.97,1.10],[1.07,1.0,0.92],0.004],
+  rich:[1.22,1.16,0.020,[0.86,0.94,1.16],[1.13,1.0,0.85],0.006]};
+var _gradeState={preset:'cinema',amt:0.75,sat:1,contrast:1,
+  temp:0,blur:[0,0],radial:0,indoor:0,active:false};
+function gradeDrive(now){
+  var u=filmPass.uniforms;
+  var p=GRADE_PRESETS[GFX.grade];
+  var amt=p?GFX.gradeamt:0;
+  /* indoor factor: player.py<97 inside, >104 outside;
+     dusk/night temperature is mostly kept outdoors so
+     the ~4000K indoor warm-white is not dyed orange/blue */
+  var indoor=0;
+  if(typeof player!=='undefined'&&player)
+    indoor=Math.max(0,Math.min(1,(104-player.py)/7));
+  var out=1-indoor*0.85;
+  var wet=(typeof WX!=='undefined')?
+    Math.max(WX.cloud,WX.rain*0.9,WX.snow*0.7):0;
+  var sat=1,con=1,temp=0;
+  var st=[1,1,1],ht=[1,1,1],lift=0;
+  if(p&&amt>0){
+    sat=1+(p[0]-1)*amt*(1-wet*0.45);
+    con=1+(p[1]-1)*amt*(1-wet*0.35);
+    temp=p[2]*amt*out
+      +0.045*_dusk01*amt*out        /* dusk: richer gold */
+      -0.038*_night01*amt*out       /* night: cool blue */
+      -0.010*wet*amt*out;           /* overcast: cooler */
+    for(var i=0;i<3;i++){
+      st[i]=1+(p[3][i]-1)*amt*(0.35+0.65*out)
+        +(i===2?0.05*_night01*amt*out:0)
+        -(i===0?0.03*_night01*amt*out:0);
+      ht[i]=1+(p[4][i]-1)*amt*(0.35+0.65*out)
+        +(i===0?0.05*_dusk01*amt*out:0)
+        -(i===2?0.05*_dusk01*amt*out:0);}
+    lift=p[5]*amt;}
+  u.uSat.value=sat;u.uContrast.value=con;u.uTemp.value=temp;
+  u.uShadowTint.value.set(st[0],st[1],st[2]);
+  u.uHighTint.value.set(ht[0],ht[1],ht[2]);
+  u.uLift.value.set(lift,lift,lift*1.15);
+  u.split.value=_dusk01*0.82*(p?Math.min(1.25,0.55+amt*0.6):1)
+    *(1-indoor*0.6);
+  u.vig.value=GFX.film?0.204:0;
+  u.grain.value=GFX.film?(IS_TOUCH?0:0.025):0;
+  _gradeState.preset=GFX.grade;_gradeState.amt=amt;
+  _gradeState.sat=+sat.toFixed(3);
+  _gradeState.contrast=+con.toFixed(3);
+  _gradeState.temp=+temp.toFixed(4);
+  _gradeState.indoor=+indoor.toFixed(2);
+  /* ---- camera motion blur ---- */
+  var blurOn=GFX.mblur>0
+    &&!(typeof maiFP!=='undefined'&&maiFP.active)
+    &&!(typeof maiSongFullActive==='function'&&maiSongFullActive());
+  var bx=0,by=0,rad=0;
+  camera.updateMatrixWorld();
+  var fwd=new THREE.Vector3(0,0,-1)
+    .applyQuaternion(camera.quaternion);
+  var right=new THREE.Vector3(1,0,0)
+    .applyQuaternion(camera.quaternion);
+  var up=new THREE.Vector3(0,1,0)
+    .applyQuaternion(camera.quaternion);
+  var prev=gradeDrive._p;
+  if(prev&&blurOn){
+    var dt=(now-prev.t)/1000;
+    if(dt>0.004&&dt<10){
+      /* image velocity (rad/s ~ NDC/s) from rotation +
+         translation parallax at ~9m depth; velocity is
+         capped so teleports / tab-switch jumps cannot
+         smear, and blur = velocity x ~1/120s shutter
+         (0.55 frame at 60fps, frame-rate independent) */
+      var df=fwd.clone().sub(prev.f);
+      var dp=camera.position.clone().sub(prev.pos);
+      bx=(-(df.dot(right))+dp.dot(right)/9)/dt;
+      by=(-(df.dot(up))+dp.dot(up)/9)/dt;
+      var vl=Math.hypot(bx,by);
+      if(vl>6){bx*=6/vl;by*=6/vl;}
+      var asp=camera.aspect||1.6;
+      bx*=0.0092*GFX.mblur/asp;by*=0.0092*GFX.mblur;
+      var len=Math.hypot(bx,by),max=0.030;
+      if(len>max){bx*=max/len;by*=max/len;}
+      if(Math.hypot(bx,by)<0.0006){bx=0;by=0;}
+      var fwdSpeed=dp.dot(fwd)/dt;
+      rad=Math.max(-0.012,Math.min(0.016,
+        fwdSpeed*0.0016*GFX.mblur));
+      if(Math.abs(rad)<0.0008)rad=0;
+    }
+  }
+  /* smooth attack/release so blur does not pop */
+  var sm=gradeDrive._s||(gradeDrive._s={x:0,y:0,r:0});
+  var k=(bx||by||rad)?0.65:0.45;
+  sm.x+=(bx-sm.x)*k;sm.y+=(by-sm.y)*k;sm.r+=(rad-sm.r)*k;
+  if(Math.abs(sm.x)<0.0002)sm.x=0;
+  if(Math.abs(sm.y)<0.0002)sm.y=0;
+  if(Math.abs(sm.r)<0.0003)sm.r=0;
+  u.uBlur.value.set(sm.x,sm.y);
+  u.uRadial.value=sm.r;
+  _gradeState.blur=[+sm.x.toFixed(4),+sm.y.toFixed(4)];
+  _gradeState.radial=+sm.r.toFixed(4);
+  _gradeState.active=!!(sm.x||sm.y||sm.r);
+  _gradeState.dbg={blurOn:blurOn,mblur:GFX.mblur,
+    dt:prev?+((now-prev.t)/1000).toFixed(3):null,
+    raw:[+bx.toFixed(4),+by.toFixed(4)]};
+  gradeDrive._p={t:now,f:fwd,pos:camera.position.clone()};
+}
+window.__grade135state=function(){return _gradeState;};
+window.__setGrade=function(preset,amt,mblur){
+  if(preset)GFX.grade=preset;
+  if(amt!=null)GFX.gradeamt=amt;
+  if(mblur!=null)GFX.mblur=mblur;
+  return _gradeState;};
 function renderScene(now){
   renderer.info.reset();
   mirrorRender(now);
-  if((GFX.bloom||GFX.film)&&ensureComposer()){
+  var post=GFX.bloom||GFX.film||GFX.grade!=='off'||GFX.mblur>0;
+  if(post&&ensureComposer()){
     bloomPass.enabled=GFX.bloom;
-    filmPass.enabled=GFX.film;
+    filmPass.enabled=GFX.film||GFX.grade!=='off'||GFX.mblur>0;
     filmPass.uniforms.time.value=now/1000;
-    filmPass.uniforms.split.value=_dusk01*0.82;
+    if(filmPass.enabled)gradeDrive(now);
     composer.render();
   }else renderer.render(scene,camera);}
 /* v0.10.38 ?perf=1 platform-style perf panel (default off) */
@@ -28274,6 +28752,7 @@ function frame(now){
   flower130Update(dt); /* v0.10.130 */
   train132Update(dt); /* v0.10.132 */
   shell131Update(dt); /* v0.10.131 */
+  gacha133Update(dt); /* v0.10.133 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -28359,7 +28838,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.132',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.135',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
