@@ -2015,9 +2015,9 @@ scene.add(seaMesh);
     var pa=pi/18*Math.PI*2;
     lhAdd('dark',new THREE.CylinderGeometry(0.022,0.022,
       0.58,6),Math.cos(pa)*1.42,9.71,Math.sin(pa)*1.42);}
-  lhAdd('dark',new THREE.TorusGeometry(1.42,0.028,8,28),
+  lhAdd('dark',new THREE.TorusGeometry(1.42,0.028,8,20),
     0,10.0,0,0,Math.PI/2);
-  lhAdd('dark',new THREE.TorusGeometry(1.42,0.02,8,28),
+  lhAdd('dark',new THREE.TorusGeometry(1.42,0.02,8,20),
     0,9.72,0,0,Math.PI/2);
   /* lamp room */
   lhAdd('dark',new THREE.CylinderGeometry(0.95,0.98,0.22,18),
@@ -3762,6 +3762,198 @@ function fac49Trim(){
     [-0.135,-0.045,0.045,0.135].forEach(function(dz){
       box(0.36,0.012,0.042,x+sg*0.56,0.058,z+dz,
         0.06,0.065,0.07);});});
+  /* v0.10.103 street-lamp bases + access doors (loop:
+     v0.10.101 README candidate; v0.10.102 was taken by
+     the song additions, so this stacks as v0.10.103).
+     Audit: the Sculta pole already has a tapered skirt
+     (r0.30->0.11, h0.70), flange disc, four anchor blocks
+     and a flat cast-iron door slab -- but the skirt sits
+     straight on asphalt/concrete with no foundation pad,
+     grout, washer/nut detail, seam, rust or scuffs, and
+     the door is a featureless plate: no frame, hinges,
+     lock, label, number plate or reflective band, no
+     conduit/grounding. Now, same merged trim kit
+     (1 draw, 0 extra draws): concrete foundation pad
+     with formwork edge + expansion grooves + soil ring,
+     grout ring, anchor washers + hex nuts, skirt seam
+     ring, rust bands following the skirt profile, lot-
+     side scuff strips, framed access door (seam shadow,
+     folded panel, hinges, lock disc + slot, corner
+     screws, warning label, vent slots), pole number
+     plate with digit bars, silver/red reflective band,
+     conduit stub + gland into the pad, ground rod cap
+     + earth wire, gravel stones at the pad edge.
+     Weathering: fac49 mode-4 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-101
+     recipe family). Optimisation offsets above (ceil66
+     speaker grille torus/disc + blade91 ring segments);
+     lamp positions/light behaviour (v0.10.77 SpotLight,
+     pools, lens) untouched, pad proud <=0.57m at the
+     existing pole spots, layout/collision untouched,
+     cabinets/furniture untouched, indoor ~4000K and
+     lights untouched, awning/procedural v0.10.42/fur/
+     tail not restored. */
+  function cyl103(rt,rb,h,seg,x,y,z,c,open,rz,rx){
+    var geo=new THREE.CylinderGeometry(rt,rb,h,seg,1,!!open);
+    if(rx)geo.rotateX(rx);
+    if(rz)geo.rotateZ(rz);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  function disc103(r,seg,x,y,z,c,rz){
+    var geo=new THREE.CircleGeometry(r,seg);
+    if(rz)geo.rotateZ(rz);else geo.rotateX(-Math.PI/2);
+    geo.translate(x,y,z);return paint(geo,c[0],c[1],c[2]);}
+  [[-9.37,16.0,1],[8.82,16.0,1],[-0.28,28.57,-1]]
+  .forEach(function(lp,li){
+    var x=lp[0],z=lp[1],sg=lp[2];
+    var CONC=[0.52,0.51,0.48],CONCD=[0.36,0.355,0.335],
+        SOIL=[0.14,0.125,0.10],GROUT=[0.34,0.335,0.32],
+        STEEL=[0.44,0.46,0.48],DARK=[0.10,0.105,0.115],
+        PANEL=[0.20,0.21,0.225],RUST=[0.34,0.21,0.12],
+        SCUFF=[0.42,0.43,0.44],YELL=[0.72,0.54,0.10],
+        ALU=[0.56,0.58,0.60],REFL=[0.76,0.78,0.80],
+        RED=[0.52,0.09,0.07],BRASS=[0.46,0.37,0.19],
+        GREEN=[0.10,0.34,0.13],BLACK=[0.03,0.03,0.035];
+    /* soil ring + concrete foundation pad + grooves */
+    disc103(0.85,12,x,0.006,z,SOIL);
+    box(1.14,0.02,1.14,x,0.01,z,CONCD[0],CONCD[1],CONCD[2]);
+    box(1.02,0.025,1.02,x,0.0325,z,CONC[0],CONC[1],CONC[2]);
+    [-0.34,0.34].forEach(function(d){
+      box(1.02,0.004,0.018,x,0.047,z+d,CONCD[0],CONCD[1],CONCD[2]);
+      box(0.018,0.004,1.02,x+d,0.047,z,CONCD[0],CONCD[1],CONCD[2]);});
+    disc103(0.44,10,x,0.049,z,[0.21,0.20,0.185]);
+    /* grout ring + anchor washers / hex nuts */
+    cyl103(0.335,0.35,0.022,12,x,0.052,z,GROUT,true);
+    [[-0.19,-0.19],[0.19,-0.19],[-0.19,0.19],[0.19,0.19]]
+    .forEach(function(a){
+      disc103(0.052,8,x+a[0],0.064,z+a[1],STEEL);
+      cyl103(0.036,0.036,0.036,6,x+a[0],0.10,z+a[1],STEEL);});
+    /* skirt rust bands (profile-following) + seam ring */
+    cyl103(0.285,0.306,0.06,14,x,0.06,z,RUST,true);
+    cyl103(0.265,0.287,0.05,14,x,0.115,z,RUST,true);
+    cyl103(0.250,0.268,0.035,14,x,0.135,z,[0.17,0.18,0.19],true);
+    /* lot-side vehicle scuffs on the skirt */
+    [[-0.10,0.20],[0.06,0.27],[0.13,0.16]].forEach(function(sc){
+      var rr=0.30-(sc[1]-0.06)*0.5;
+      box(0.05,0.018,0.012,x+sc[0],sc[1],z+sg*(rr-0.01),
+        SCUFF[0],SCUFF[1],SCUFF[2]);});
+    /* access door: seam, panel, frame, hinges, lock */
+    box(0.012,0.46,0.20,x+sg*0.128,0.95,z,BLACK[0],BLACK[1],BLACK[2]);
+    box(0.014,0.40,0.155,x+sg*0.136,0.95,z,PANEL[0],PANEL[1],PANEL[2]);
+    [0.7325,1.1675].forEach(function(fy){
+      box(0.02,0.035,0.20,x+sg*0.138,fy,z,DARK[0],DARK[1],DARK[2]);});
+    [-0.0825,0.0825].forEach(function(dz){
+      box(0.02,0.47,0.035,x+sg*0.138,0.95,z+dz,DARK[0],DARK[1],DARK[2]);});
+    [0.83,1.07].forEach(function(hy){
+      cyl103(0.014,0.014,0.09,6,x+sg*0.142,hy,z-0.098,STEEL);
+      box(0.01,0.07,0.035,x+sg*0.140,hy,z-0.078,STEEL[0],STEEL[1],STEEL[2]);});
+    cyl103(0.028,0.028,0.016,8,x+sg*0.146,0.95,z+0.045,BRASS,
+      false,Math.PI/2);
+    box(0.008,0.008,0.032,x+sg*0.155,0.95,z+0.045,BLACK[0],BLACK[1],BLACK[2]);
+    [[0.79,-0.058],[0.79,0.058],[1.11,-0.058],[1.11,0.058]]
+    .forEach(function(sc){
+      cyl103(0.011,0.011,0.01,5,x+sg*0.145,sc[0],z+sc[1],STEEL,
+        false,Math.PI/2);});
+    box(0.008,0.09,0.07,x+sg*0.145,1.065,z-0.012,YELL[0],YELL[1],YELL[2]);
+    [1.085,1.05].forEach(function(ly){
+      box(0.004,0.012,0.05,x+sg*0.150,ly,z-0.012,BLACK[0],BLACK[1],BLACK[2]);});
+    [0.815,0.845].forEach(function(vy){
+      box(0.006,0.014,0.10,x+sg*0.144,vy,z,BLACK[0],BLACK[1],BLACK[2]);});
+    /* number plate + digit bars */
+    box(0.016,0.17,0.12,x+sg*0.084,1.34,z,ALU[0],ALU[1],ALU[2]);
+    [-0.032,0,0.032].forEach(function(dz,di){
+      box(0.006,0.09-di*0.018,0.018,x+sg*0.094,1.335,z+dz,
+        BLACK[0],BLACK[1],BLACK[2]);});
+    box(0.006,0.014,0.09,x+sg*0.094,1.405,z,BLACK[0],BLACK[1],BLACK[2]);
+    /* reflective band */
+    cyl103(0.079,0.079,0.10,14,x,1.62,z,REFL,true);
+    cyl103(0.0805,0.0805,0.028,14,x,1.62,z,RED,true);
+    /* conduit stub + gland, ground rod + earth wire */
+    cyl103(0.035,0.035,0.05,6,x-sg*0.20,0.28,z,DARK,false,Math.PI/2);
+    cyl103(0.026,0.026,0.36,8,x-sg*0.305,0.135,z,DARK,false,sg*0.52);
+    disc103(0.05,8,x-sg*0.42,0.052,z+0.30,STEEL);
+    box(0.05,0.025,0.05,x-sg*0.42,0.062,z+0.30,BRASS[0],BRASS[1],BRASS[2]);
+    cyl103(0.008,0.008,0.34,5,x-sg*0.27,0.058,z+0.30,GREEN,
+      false,Math.PI/2);
+    box(0.03,0.04,0.03,x-sg*0.115,0.10,z+0.30,STEEL[0],STEEL[1],STEEL[2]);
+    /* gravel stones at the pad edge */
+    [[0.62,0.30],[-0.60,-0.42],[0.45,-0.63],[-0.48,0.62],
+     [0.66,-0.18],[-0.64,0.12]].forEach(function(st,si){
+      var ss=0.032+((si+li)%3)*0.009;
+      box(ss,ss*0.55,ss*0.8,x+st[0],0.012,z+st[1],
+        0.30+si*0.02,0.285+si*0.015,0.26);});});
+  window.__lamp103={lamps:3,kit:'fac49trim'};
+  /* v0.10.104 parking-lot drain grates (loop: v0.10.103
+     README candidate). Audit: three Sculta drain props
+     were flat lids sitting on the asphalt -- no frame,
+     no grate depth, no pit, no collar, water had
+     nowhere to go. Now, same merged trim kit (1 draw,
+     0 extra draws): concrete collar with expansion
+     grooves, cast-iron frame with corner bolts,
+     recessed dark pit, longitudinal grate bars with
+     cross ties and end lugs, hinge knuckles + lifting
+     eye, rust weep streaks, wet stain + silt fan on
+     the downhill side, leaf litter caught in the bars.
+     Weathering: fac49 mode-4 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-103
+     recipe family). Optimisation offsets above
+     (lighthouse/roof torus segments); grate proud
+     <=0.035m flush in the existing lot, layout/
+     collision untouched, cabinets/furniture untouched,
+     indoor ~4000K and lights untouched, awning/
+     procedural v0.10.42/fur/tail not restored. */
+  [[-8,20.65,0],[6,20.65,1],[-2,28.35,2]].forEach(
+  function(dp,di){
+    var x=dp[0],z=dp[1];
+    var CONC=[0.40,0.395,0.37],CONCD=[0.35,0.345,0.325],
+        IRON=[0.16,0.165,0.175],IRONL=[0.26,0.27,0.285],
+        PIT=[0.015,0.016,0.018],RUST=[0.36,0.22,0.12],
+        WET=[0.13,0.135,0.14],SILT=[0.30,0.27,0.21],
+        LEAF=[0.34,0.30,0.13],LEAF2=[0.22,0.30,0.12];
+    function bx(w,h,d,dx,y,dz,c){
+      box(w,h,d,x+dx,y,z+dz,c[0],c[1],c[2]);}
+    /* concrete collar + grooves */
+    bx(1.30,0.035,1.00,0,0.017,0,CONC);
+    bx(1.34,0.012,1.04,0,0.006,0,CONCD);
+    [-0.45,0.45].forEach(function(gx){
+      bx(0.018,0.006,0.96,gx,0.037,0,CONCD);});
+    /* cast frame: four rails + corner bolts */
+    bx(1.04,0.045,0.07,0,0.040,-0.385,IRON);
+    bx(1.04,0.045,0.07,0,0.040,0.385,IRON);
+    bx(0.07,0.045,0.70,-0.485,0.040,0,IRON);
+    bx(0.07,0.045,0.70,0.485,0.040,0,IRON);
+    [[-0.485,-0.385],[0.485,-0.385],[-0.485,0.385],
+     [0.485,0.385]].forEach(function(bp){
+      bx(0.045,0.02,0.045,bp[0],0.068,bp[1],IRONL);});
+    /* recessed pit */
+    bx(0.90,0.02,0.70,0,0.012,0,PIT);
+    bx(0.90,0.05,0.03,0,0.030,-0.335,PIT);
+    bx(0.90,0.05,0.03,0,0.030,0.335,PIT);
+    /* grate bars along x, cross ties, end lugs */
+    for(var bi=0;bi<7;bi++){
+      var bz=-0.30+bi*0.10;
+      bx(0.90,0.035,0.045,0,0.048,bz,
+        bi%2?IRON:IRONL);}
+    [-0.30,0,0.30].forEach(function(tx){
+      bx(0.05,0.02,0.66,tx,0.036,0,IRON);});
+    [-0.44,0.44].forEach(function(lx){
+      bx(0.06,0.05,0.66,lx,0.042,0,IRON);});
+    /* hinge knuckles on -z edge + lifting eye */
+    [-0.28,0.28].forEach(function(hx){
+      bx(0.14,0.05,0.06,hx,0.055,-0.40,IRONL);});
+    bx(0.16,0.018,0.05,0,0.072,0.30,IRONL);
+    bx(0.05,0.018,0.05,0,0.072,0.30,PIT);
+    /* rust weep + wet stain + silt fan downhill (+z) */
+    [-0.35,0.1,0.4].forEach(function(rx,ri){
+      bx(0.07,0.006,0.34+ri*0.08,rx,0.040,0.55,RUST);});
+    bx(0.95,0.008,0.42,0,0.010,0.68,WET);
+    bx(0.70,0.010,0.30,-0.1,0.014,0.62,SILT);
+    /* leaf litter caught in bars (seeded per drain) */
+    for(var li2=0;li2<6;li2++){
+      var lx2=-0.38+((li2*37+di*53)%70)/100;
+      var lz2=-0.28+((li2*29+di*41)%56)/100;
+      bx(0.09,0.012,0.06,lx2,0.070,lz2,
+        li2%2?LEAF:LEAF2);}});
+  window.__drain104={drains:3,kit:'fac49trim'};
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
     roughness:0.84,metalness:0.05,envMapIntensity:0.30});
@@ -3904,7 +4096,7 @@ function roof59Kit(){
     [-0.85,0.85].forEach(function(fx){
       p=L(fx,RY+1.83,0);
       cyl(0.62,0.62,0.05,24,p[0],p[1],p[2],DARK);
-      var ring=new THREE.TorusGeometry(0.62,0.035,8,28);
+      var ring=new THREE.TorusGeometry(0.62,0.035,8,20);
       ring.rotateX(Math.PI/2);ring.translate(p[0],RY+1.87,p[2]);
       paint(ring,GALVD[0],GALVD[1],GALVD[2]);
       for(var bl=0;bl<3;bl++){
@@ -4633,18 +4825,18 @@ function blade91Kit(){
       GALV=[0.30,0.32,0.34],BOLT=[0.48,0.50,0.51],
       DARK=[0.035,0.045,0.07],CABLE=[0.02,0.02,0.025];
   /* rolled rim bead around the acrylic edge */
-  var bead=new THREE.TorusGeometry(0.812,0.058,10,56);
+  var bead=new THREE.TorusGeometry(0.812,0.058,10,44);
   bead.rotateY(Math.PI/2);bead.scale(1,1,1.01);
   bead.translate(CX,CY,CZ);paint(bead,NAVY[0],NAVY[1],NAVY[2]);
   /* inner shadow ring behind the bead, both faces */
   [-0.082,0.082].forEach(function(dx){
-    var ring=new THREE.TorusGeometry(0.782,0.020,8,48);
+    var ring=new THREE.TorusGeometry(0.782,0.020,8,36);
     ring.rotateY(Math.PI/2);ring.scale(1,1,1.01);
     ring.translate(CX+dx,CY,CZ);
     paint(ring,DARK[0],DARK[1],DARK[2]);});
   /* acrylic retainer rings + screws, both faces */
   [-0.098,0.098].forEach(function(dx){
-    var ret=new THREE.TorusGeometry(0.752,0.017,8,48);
+    var ret=new THREE.TorusGeometry(0.752,0.017,8,36);
     ret.rotateY(Math.PI/2);ret.scale(1,1,1.01);
     ret.translate(CX+dx,CY,CZ);
     paint(ret,NAVY2[0],NAVY2[1],NAVY2[2]);
@@ -7097,10 +7289,10 @@ function ceil66Kit(){
   /* round PA speakers */
   [[0,-10.29],[-9.91,0],[9.91,0],[0,0],[-9.91,6.86],
    [9.91,6.86]].forEach(function(q){
-    cyl(q[0],3.990,q[1],0.125,0.018,TRIM,26);
-    cyl(q[0],3.979,q[1],0.108,0.006,GRILLE,26);
+    cyl(q[0],3.990,q[1],0.125,0.018,TRIM,18);
+    cyl(q[0],3.979,q[1],0.108,0.006,GRILLE,18);
     [0.082,0.054,0.027].forEach(function(r){
-      var t=new THREE.TorusGeometry(r,0.0045,6,28);
+      var t=new THREE.TorusGeometry(r,0.0045,6,16);
       t.rotateX(Math.PI/2);
       t.translate(q[0],3.975,q[1]);paint(t,SHADOW);});});
   /* PIR motion sensors */
@@ -9300,9 +9492,8 @@ function vend89Build(root){
     collect('core','sculta','signboard',13.4,0,28.9,2.85,1);
     /* v0.10.68: guardrail + curb collects removed,
        rebuilt as rail68Kit() merged kit (same lines) */
-    collect('hi','sculta','drain',-8,-0.014,20.65,0,1);
-    collect('hi','sculta','drain',6,-0.014,20.65,0,1);
-    collect('hi','sculta','drain',-2,-0.008,28.35,0,1);
+    /* v0.10.104: flat sculta drain collects removed,
+       rebuilt as drain104 grates in fac49Trim() */
     for(var bx2=0;bx2<8;bx2++)
       collect('hi','sculta','parking_stop',
         -9.92+bx2*3.3,0,16.15,0,1);
@@ -11735,7 +11926,64 @@ function npcMaiSongPool(){
    time order (simultaneous notes split across hands,
    dense same-side streams can cross), computed once per
    song. Visual only; chart/judgement untouched. */
-function npcMaiAssignHands(notes){
+/* NPC tejun (hand-assignment) tables, Re:MASTER only.
+   Source: KT桑拿房 suggested-tejun videos (YouTube
+   3y5rlj1124I PANDORA PARADOXXX, oFXtVghUGoI
+   Xaleid-scopiX), MajdataView render with notes coloured
+   by hand (pink=right, cyan=left). Per-note colour was
+   sampled from video frames at each chart note's lane/
+   time: PANDORA 1333/1342 notes read directly, Xaleid
+   1615/2222 (later sections drift from this chart's
+   timing); unread notes were filled by a beam-search
+   assignment anchored on the read hands (travel/busy/
+   crossing cost), so the table follows the video where
+   readable and stays continuous elsewhere. One char per
+   note in maiChartBuild order. Visual only. */
+var MAI_TEJUN={
+ 'pandora-paradoxxx':
+  'RLRLRLRRRRRLRLRLRLRRLRLRLRLRLRLRRRRRLLRLRLLLLLRRLRLRRRLRLLRLRLLLRLRRLRLRRRLRLLRLRLLLLLRRLRLRRRLRLLRL'+
+  'RLLLRLRRLRLRRRLLLLRRRLLLLRRLRLRLRLRLRLRLRLRLRRRRLLLLRLRRRRRRLRLRLRRRRLLLLRRLRLRLRLRRRLRLRLRLRLRLLRLR'+
+  'LRLLLRRLLLLRRLLRLRLRLRLRRLLLRRLRLRLRRLRLLRLRLRRLLLRRLRLRLRLLRRLRLRLRLRLRLRRLLLLRRRRLLLLRRRRLLLRRRLLR'+
+  'LRRLLRRLLRLRLLLRRRRRLLLLLRRRRRLLLLRLRLRLRLRLRRRRRRRLLRRLRLRLRRLLRLRLRLRLRLRLRRLRLRLRRRLLRRLRLRLRLRLL'+
+  'LRRLLLRLLRRLRLRLRLRLLRRRRLLLLLLRRRRRRRLRLLLRRLLRRRRLLRRLLLRRLRLRLRLRLLRLLLRRRLLLRRRRRRRRRRRRRRRLLLLL'+
+  'RRRRRRRRRRLLLLLRRRRRRRRRRLLLLLRRRRLRRLRLLRLRLRLRLRLRLRLRLRLRLRLRLRRRRLLLRLRLRRRRRLRRRRRRLRRRRRRRLRRR'+
+  'RRRLRRRRRLRRRRRRLRRRRRRRLRRRRRRLRRRRRLRRRRRRLRRRRRRRLRRRRRRLRRRRRLRRRRRRLRRRRRRRLLRLLLLLLRLLLLLRLLLL'+
+  'LLLLLLLLRLLLLLRLLLLLLLLLLLLRLLLLLRLLLLLLLLLLLLRLLLLLRLLLLLLLLLLLLRLLLLLRLLLLLLLLLLLLRLLLLLRLLLLLLRRR'+
+  'RLLLLRRLRLLLLLLLRRRLLRRRRRLLLLRLRLRRRRRRLLRLRLLLLLRRRRLRLLLLRRLRRRLLRRRRRLLLLRLRLRRRLLRLLRLRLLLLLRRR'+
+  'RLRRLRRLLLLLRLLLLRLRRRLLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRRLRRRRRLLRLRLRLLRRLRLRLLRLLLLLLRRLLLRRLRR'+
+  'RLLRRRRRLLLLRRLLLLLLRRRRRLLLLRRRLRLRLRLRLRLRLRLRLRLRRRRLLLLRLLRRRRRRLLLRLLRRRRLLLRLLRRRLLRLRLRLRLRLR'+
+  'LRRRLLRLRRLRRLLRLLRRRRLLLRLRRRLLLRLRRRLLLRLRRRLLLRLRRRLLLRLRRRLLLRLRRRLLLRLRLRLRLRLRRRRRLLLLLRRRRLLL'+
+  'LRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRRLLLRLLRRLLRLRRLRRLRLLRLRRLRLLRLRLRLRLRLRLRLRLRLRLRLRLRLRLRL'+
+  'RLRLRLLLLLLLLLLLLLLLLLLLLLLLLLLRRLRLRLRLRR',
+ 'xaleid-scopix':
+  'RLRRLRLLLRRLRLRRLRLLLLLRLRLRLLLLRLRLRLRLLLRRRLRLRRRRLLRLLRRLRRRRLLLLRRLLRLLRRLRLRLLLRRLLRLRLLRLRLRLR'+
+  'LLRRLRRLRLRRLLRLRRLRLRLLRLRLLRLRLRLRRLRLRLRLLRLRLRLRLLLRLRRRLRLRLRLRLRLRLLRLRRLLRRLLRLRLLRRLLRRLRRLR'+
+  'RLLRRLLRLRLRLRLRLRLRRRRRRRRRRRRLLLLRRRLLLRRRLLLRRRLLLLLRRRLLLRRRLLLRRRRLLLRRRLLLRRRLLLLLLLRLLLLRLLLL'+
+  'LLLRLRLRLLRLRLRLRLRLRLRLRLLRRLRLRLRRLLRRLRLRLRLRRLLRRLRLLLLLRRRRLRLRLLRLRLLRLLRLRRLRRLRRLRLRRLRRLLLR'+
+  'RLRLRLRLRLRRLRLRRLRRRRLLLLLLLRLLRLLRLLRLRRRRLRLRLRLRLRLLLLRLRLRLRRLRRLRRLRRLRRLRRLRLLRLLRLLRLRLRLRLR'+
+  'LRLRLRLRLLLLLRLRLRLRLRLRLRRLLLRRRLLLRRRRRRRRRRLRLRLRLRRLRLRRLLLRRRRRLRRLRRLRLRLRLRLRRRRLRRRLLLLRRLRL'+
+  'RLRRRLRLRLLLRLRLRLRLRLRLRLRLLRRLLLRRRRRRLRRRRRRRLLLLLLRRRRRRLLLRLRLRLRLRLRLLLLLLLLRLRRLRLLLLRRRRRRRR'+
+  'RRLRRLLLLRRRRRLLLLRRRRLLLLLRLRLRLRLLRLRRLRRLLLLLLLLLLRLLRRRRLLLLLRRRRRLRLRRLLRLRRLRLRRLRLRRLRLRLRLRR'+
+  'LRRRRRLLRRRLLLRRRLLLLLLLLRRRRRLLRRLRRLRLLRLRLRLRLLRLRRLRLLRRRLRRRRLLLLRRLLRRRRLLLLRRLLRLRLRLRRLLLLLL'+
+  'LRRRRRRRRLLRRLLRRLRLRLRLLLRRLRRLRLRLRRRRRRLRRRRLRLRLRLRLRLRLRRLRRLRRLRLLRLRRLRLRRLLRLRLRLLLRLLRLRRLL'+
+  'RLLLLRLLLLRLLLLRRRRRRRRRRRRRRRRRRRRLRLRLRLRLRLRLRLRRLLRRLLRRLLRLRLRLRLRLRLRLRLRLRLRLRLRLRLLLLLLLLLRL'+
+  'RRRRRRRRRLLLLLLLLLRLRRRRRRRRRRRRRRRRRRRLRRRRRLRLRLRRRLRRRRRRRRRRRLLLLLLRLRRRLLLLRRRLLLRRRLLRRRRRLLRL'+
+  'RLLRLRRRRRLLRLLRLRLRLRRRLLLLLRRRLRRLRRRRRRRRLLLRRRRRRRRRRLRLRRLRLRRRLLRLRRLRLRRLRLLLLRRRRRRRLLRRLLRL'+
+  'LRLLLLRRRRRLRLRLRRRLLLLRLLLLLLRRRLLRLLLLLRLRRRRRLRLLLLLLLRRLLLRRRRRRLRLLLLLLRLRLLLRRRRRRLRLRRLLLLLLL'+
+  'LLLLLLLLLLLLRLRRRLRLRLRLRRLLRLRLRLRLLRLRLLRLRRLLLLLRRRRRRLLRLRLLRLLLRLRLRLRLRLRLRLRLRLRLLLLLLLLLRRRL'+
+  'LLLLLLLLLLLLLLRRRLLLLLLLRRRLLLLRLLLRLRRRRRLLRRLLRRLLRRRLRRLLLLRLLLLLLLLRRRLLLRRLRRRRLLRLLLLLRLLLLLRL'+
+  'LLLRRRLRRRLRLRRRLRLRRRRRRLLLLLRLRLRLRRLLLLRRLLLLRLRLRLRLLLRRLRRRRRRRLLLLLRRLLRRRLLRRRLRRLRLRLRLLLRRL'+
+  'LRLLRRRRRRRRRRRRRRRRRLRRRLLLRRRLLRLRLLRRRRRRRRRRLLLRRRLLLRLRLRLRLRLRLRRLLRLRLRRRLLLRRLRRLRLLLRRLLRRL'+
+  'LLLRLLLRLLLLRLLLLRRLLRRLLLRRLRLLLRLRLRLRLRLRRRLLLRLRLLRRRLLLRLRRLLRRLLRRLLLLLLLRRRLRLLRRRLLLRLRRLLRR'+
+  'RLRLRLRLRRLRRRLLRRRRRLLLLLRLRLRLRLRRRRRRLRLRRRRRLRRLRLRLRLLLRRRRLRLLLLLRLRLRLRLRLRRRLRRLLLRLLLLRRRLR'+
+  'RRLRLLLLRRLRRLRRRLRLRLRLRLRLRLRRRLRLRLRLRRRRRRRRRRRLRLRLLLLLRLRLRLRLLLLLLLLLLLRRLLLLLLRRRRLLLRRRLRRR'+
+  'RRLLLLRRRLRRRRRRRLLLLLLRRRRLLLRRRRRRLLRRRRRLLLRRRRLLLLLRRLLLLLRRRRRRLRLLRRRLRLRRLLRLRLRRRLRLRLLLRRLR'+
+  'LRLRLRRLLRLRLLRLLLLLLL'};
+function npcMaiAssignHands(notes,songId,diffPos){
+  var tejun=(diffPos>=4&&songId&&MAI_TEJUN[songId])||null;
+  if(tejun&&tejun.length===notes.length){
+    notes.forEach(function(note,i){note._npcHand=tejun[i];});
+    return;}
   var last={L:{x:-0.6,y:-0.6,t:-9},R:{x:0.6,y:-0.6,t:-9}};
   notes.slice().sort(function(a,b){return a.t-b.t;})
     .forEach(function(note){
@@ -11850,7 +12098,7 @@ function npcMaiUpdate(n,dt){
          slap the sensors; fixed per individual. */
       if(!n.maiStyle)n.maiStyle=
         (catNpcs.indexOf(n)%2===0)?'btn':'sensor';
-      npcMaiAssignHands(rp.notes);
+      npcMaiAssignHands(rp.notes,MAI_SONGS[act.songIdx]&&MAI_SONGS[act.songIdx].id,maiDiffPos(song,act.diffIdx));
       if(n.maiStyle==='btn'&&
          typeof maiBtnCapsEnsure==='function')
         maiBtnCapsEnsure(o);
@@ -22643,7 +22891,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.102',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.105',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
@@ -23089,6 +23337,22 @@ window.__store1={version:'v0.10.102',mirrorState:mirrorState,weather:WX,player:p
      real npcMaiUpdate + animateAvatar at 240Hz; reports
      per-note wind-up start, paw distance at note time and
      arrival (<10cm) offset. Restores NPC state after. */
+  /* v0.10.105 verification: NPC tejun tables applied */
+  tejunProbe:function(){
+    var out={};
+    ['pandora-paradoxxx','xaleid-scopix'].forEach(function(id){
+      var song=MAI_SONGS.filter(function(s){return s.id===id;})[0];
+      var notes=maiChartBuild(song,song.diffs.length-1);
+      npcMaiAssignHands(notes,id,4);
+      var tab=MAI_TEJUN[id],agree=0,L=0;
+      notes.forEach(function(n,i){if(n._npcHand===tab[i])agree++;
+        if(n._npcHand==='L')L++;});
+      var notesM=maiChartBuild(song,song.diffs.length-2);
+      npcMaiAssignHands(notesM,id,3);
+      out[id]={notes:notes.length,table:tab.length,agree:agree,L:L,
+        R:notes.length-L,masterNotes:notesM.length,
+        masterAssigned:notesM.filter(function(n){return !!n._npcHand;}).length};});
+    return out;},
   npcTimingProbe:function(bpm,div,style){
     var n=catNpcs[0];if(!n)return null;
     var o=OBJECTS.filter(function(x){
