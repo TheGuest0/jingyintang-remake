@@ -11953,7 +11953,8 @@ function vend89Build(root){
        blender/grass472.py). Scatter now uses distance to the
        actual paved rects (apron451/parking45 extents) with a
        0.70m margin, bands re-aimed at the valid soil strips. */
-    var PAVED=[[-15.15,-13.5,-14.7,13.85],[13.3,14.95,-14.7,13.85],
+    var PAVED=[[-17.6,-14.0,-11.4,18.0], /* v0.10.132 station */
+      [-15.15,-13.5,-14.7,13.85],[13.3,14.95,-14.7,13.85],
       [-15.15,14.95,-15.55,-13.85],[-14.2,13.9,13.7,17.85],
       [-17,17,13.55,30.95]];
     function pavedDist(x,z){
@@ -14398,8 +14399,8 @@ function npcEndAct(n){
   n.act=null;n.claim=null;n.actsDone++;
   if(n.actsDone>=3){
     n.actsDone=0;
-    var _cs=npcCarSpot(n);
-    if(npcGoTo(n,_cs[0],_cs[1],{kind:'exit'}))return;
+    if(typeof tr132Leave==='function'&&tr132Leave(n))
+      return; /* v0.10.132: leave by sea train */
   }
   n.state='idle';n.timer=1.5+Math.random()*2.5;
 }
@@ -14868,12 +14869,8 @@ function updateCatNpcs(dt,now,visible){
         n.heading=Math.atan2(player.px-n.px,-(player.py-n.py));
     }else if(n.state==='outside'){
       n.timer-=dt;
-      if(n.timer<=0){
-        var cs=npcCarSpot(n);n.px=cs[0];n.py=cs[1];
-        n.hidden=false;n.av.group.visible=true; /* appear beside the car */
-        if(npcGoTo(n,42,92,{kind:'enter'}))n.state='walk';
-        else{n.hidden=true;n.av.group.visible=false;n.timer=3;}
-      }
+      if(n.timer<=0)n.wantReturn=true; /* v0.10.132:
+        the sea train brings them back (train132Update) */
     }else if(n.state==='enter'){
       if(npcGoTo(n,42,92,{kind:'enter'}))n.state='walk';
       else{n.state='outside';n.timer=3;
@@ -14886,10 +14883,9 @@ function updateCatNpcs(dt,now,visible){
       if(npcWalkStep(n,dt)){
         blend=0;
         if(n.act&&n.act.kind==='exit'){
-          n.act=null;n.state='outside';
-          n.timer=10+Math.random()*14;
-          n.hidden=true;n.av.group.visible=false; /* disappear beside the car */
-          npcSay(n,'回家囉～',3000);
+          n.act=null;
+          tr132WalkTo(n,tr132StationExitPath(n),
+            {kind:'toStation'}); /* v0.10.132 */
         }else if(n.act&&n.act.kind==='enter'){
           n.act=null;n.state='idle';n.timer=1;
           npcSay(n,'來打機囉！',3000);
@@ -14931,6 +14927,8 @@ function updateCatNpcs(dt,now,visible){
         if(n.timer<=0)npcEndAct(n);
       }
     }
+    if(n.state==='trainWalk'||n.state==='boarding'||
+       n.state==='alighting')blend=1; /* v0.10.132 */
     var hop=interacting?Math.abs(Math.sin(n.hopT*7))*0.14:0;
     n.av.group.position.set(X(n.px),(n.baseY||0)+hop,Z(n.py));
     var targetRot=Math.PI-n.heading;
@@ -16284,6 +16282,11 @@ function platformHeightAt(px,py){
     if(wz<=17.03)return 0.12;
     return 0.12*Math.max(0,(17.74-wz)/0.71);
   }
+  /* v0.10.132 station platform deck + south ramp */
+  if(wx>=-17.4&&wx<=-14.25&&wz>=-11.1&&wz<=14.05)
+    return 0.62;
+  if(wx>=-16.95&&wx<=-14.55&&wz>14.05&&wz<=17.85)
+    return 0.62*(17.85-wz)/3.8+0.02;
   if(typeof OBJECTS==='undefined'||!OBJECTS)return 0;
   for(var j=0;j<OBJECTS.length;j++){
     var o=OBJECTS[j],def=MODELS[o.model];
@@ -25732,6 +25735,664 @@ function flower130Done(){
       if(!bf.g.parent)scene.add(bf.g);});}
   flower130CatReact();
   updateRidePrompt();}
+
+
+/* ---- v0.10.132 seaside station + sea train ----
+   User: 「改變路人貓的出現/消失方式 岸邊建一個像
+   月台的月台 讓海上列車載他們過來靜音堂 再載
+   他們回去」. Passerby cats no longer pop in/out
+   beside the car: a small west-shore platform
+   (deck, yellow line, tactile strip, canopy, benches,
+   靜音堂站 sign, timetable) faces a trestle track
+   over the sea; a 2-car DMU runs in from the south
+   fog, brakes to a stop, doors open, arriving cats
+   alight and walk the ramp/forecourt into the shop,
+   leaving cats wait on the platform, board, and are
+   carried away north. Platform deck/ramp walkable
+   (platformHeightAt + fence colliders); player cannot
+   board (island-edge collider keeps the edge strip).
+   Style quoted from norio/tokyo-platform (MIT): the
+   dusk platform recipe family already used since
+   v0.10.38 -- warm low sun rake, patina weathering
+   (fac49 mode-4, decay quoted from patina.ts MIT),
+   matte desaturated paint, emissive signage/lamps
+   driven by the existing day/night curve. Judgement/
+   chart/multiplayer protocol/cabinets/furniture,
+   indoor ~4000K + lights, NPC pool/tejun untouched;
+   shop awning/procedural v0.10.42/fur/tail not
+   restored (station canopy is new platform furniture,
+   not the removed shop awning). Optimisation:
+   platform+track merged to 2 draws, train ~7 draws
+   and scene-gated invisible while away in the fog,
+   no new real lights. */
+var TRAIN132={state:'away',t:0,z:120,speed:0,doors:0,
+  doorTarget:0,nextIn:26,cool:0,clackT:0,bellT:0,
+  group:null,doorPanels:[],winMat:null,headMat:null,
+  tailMat:null,arriving:[],trips:0,boarded:0,alighted:0};
+window.__train132=TRAIN132;
+var TRK132={x:-18.9,deckX0:-17.35,deckX1:-14.3,
+  deckZ0:-11,deckZ1:14,deckY:0.62,stopZ:1.5,
+  doorZ:[-7.5,-1.1,4.1,10.5]};
+function tr132Px(x){return 50+x/SX;}
+function tr132Py(z){return 50+z/SZ;}
+function tr132Canvas(w,h,draw){
+  var c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h);
+  var t=new THREE.CanvasTexture(c);
+  t.anisotropy=4;return t;}
+(function buildStation132(){
+  var geos=[],lampGeos=[];
+  function paint(geo,r,g,b){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=g;col[i*3+2]=b;}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function box(w,h,d,x,y,z,r,g,b,rz,rx){
+    var geo=new THREE.BoxGeometry(w,h,d);
+    if(rz)geo.rotateZ(rz);if(rx)geo.rotateX(rx);
+    geo.translate(x,y,z);return paint(geo,r,g,b);}
+  function cyl(rt,rb,h,seg,x,y,z,r,g,b,rx,rz){
+    var geo=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)geo.rotateX(rx);if(rz)geo.rotateZ(rz);
+    geo.translate(x,y,z);return paint(geo,r,g,b);}
+  var CONC=[0.52,0.50,0.46],CONCD=[0.38,0.37,0.34],
+      ASPH=[0.30,0.30,0.31],YEL=[0.72,0.58,0.16],
+      TACT=[0.66,0.52,0.18],WHITE=[0.78,0.78,0.74],
+      TEAL=[0.10,0.34,0.36],TEALD=[0.07,0.24,0.26],
+      STEEL=[0.42,0.45,0.48],STEELD=[0.26,0.28,0.30],
+      WOOD=[0.45,0.32,0.20],WOODD=[0.34,0.24,0.15],
+      RUST=[0.40,0.26,0.17],BALLAST=[0.34,0.33,0.31];
+  /* --- trestle track over the sea (z -78..78) --- */
+  box(3.5,0.22,156,TRK132.x,0.02,0,
+    BALLAST[0],BALLAST[1],BALLAST[2]);
+  box(3.7,0.10,156,TRK132.x,-0.13,0,
+    CONCD[0],CONCD[1],CONCD[2]);
+  for(var pz=-72;pz<=72;pz+=6){
+    cyl(0.30,0.36,2.6,8,TRK132.x-1.25,-1.45,pz,
+      CONC[0]*0.9,CONC[1]*0.9,CONC[2]*0.9);
+    cyl(0.30,0.36,2.6,8,TRK132.x+1.25,-1.45,pz,
+      CONC[0]*0.9,CONC[1]*0.9,CONC[2]*0.9);
+    box(3.4,0.28,0.5,TRK132.x,-0.32,pz,
+      CONCD[0],CONCD[1],CONCD[2]);}
+  for(var sz=-77;sz<=77;sz+=0.78)
+    box(2.25,0.09,0.26,TRK132.x,0.17,sz,
+      0.23,0.18,0.13);
+  [-0.52,0.52].forEach(function(dx){
+    box(0.075,0.14,156,TRK132.x+dx,0.28,0,
+      0.55,0.57,0.60);
+    box(0.16,0.035,156,TRK132.x+dx,0.20,0,
+      STEELD[0],STEELD[1],STEELD[2]);});
+  /* --- platform deck --- */
+  var deckCx=(TRK132.deckX0+TRK132.deckX1)/2,
+      deckW=TRK132.deckX1-TRK132.deckX0,
+      deckCz=(TRK132.deckZ0+TRK132.deckZ1)/2,
+      deckL=TRK132.deckZ1-TRK132.deckZ0;
+  box(deckW,1.15,deckL,deckCx,TRK132.deckY-0.58,deckCz,
+    CONC[0],CONC[1],CONC[2]);
+  box(deckW+0.06,0.07,deckL+0.06,deckCx,TRK132.deckY-0.02,deckCz,
+    ASPH[0],ASPH[1],ASPH[2]);
+  /* edge stones + yellow warning line + white line */
+  box(0.34,0.05,deckL,TRK132.deckX0+0.17,TRK132.deckY+0.02,deckCz,
+    CONCD[0],CONCD[1],CONCD[2]);
+  box(0.16,0.02,deckL,TRK132.deckX0+0.48,TRK132.deckY+0.03,deckCz,
+    YEL[0],YEL[1],YEL[2]);
+  box(0.09,0.02,deckL,TRK132.deckX0+1.05,TRK132.deckY+0.03,deckCz,
+    WHITE[0],WHITE[1],WHITE[2]);
+  /* tactile paving dots, two rows */
+  for(var tz=TRK132.deckZ0+0.4;tz<TRK132.deckZ1-0.2;tz+=0.42)
+    [-0.11,0.11].forEach(function(dx){
+      cyl(0.038,0.046,0.018,6,TRK132.deckX0+0.78+dx,
+        TRK132.deckY+0.035,tz,0.78,0.62,0.20);});
+  /* south ramp down to the forecourt */
+  var rampLen=3.8,rampAng=Math.atan2(TRK132.deckY-0.02,rampLen);
+  box(2.3,0.14,Math.hypot(rampLen,TRK132.deckY),
+    -15.75,(TRK132.deckY+0.02)/2-0.05,TRK132.deckZ1+rampLen/2,
+    ASPH[0],ASPH[1],ASPH[2],0,rampAng);
+  box(0.14,0.5,Math.hypot(rampLen,TRK132.deckY),
+    -16.95,(TRK132.deckY)/2,TRK132.deckZ1+rampLen/2,
+    CONC[0],CONC[1],CONC[2],0,rampAng);
+  box(0.14,0.5,Math.hypot(rampLen,TRK132.deckY),
+    -14.55,(TRK132.deckY)/2,TRK132.deckZ1+rampLen/2,
+    CONC[0],CONC[1],CONC[2],0,rampAng);
+  /* east fence + north end fence (posts + 2 rails) */
+  for(var fz=TRK132.deckZ0;fz<=11;fz+=1.8)
+    box(0.07,1.05,0.07,-14.38,TRK132.deckY+0.52,fz,
+      STEELD[0],STEELD[1],STEELD[2]);
+  [0.55,1.0].forEach(function(h){
+    box(0.045,0.06,22.2,-14.38,TRK132.deckY+h,0,
+      STEEL[0],STEEL[1],STEEL[2]);});
+  for(var fx=-17.2;fx<=-14.4;fx+=1.4)
+    box(0.07,1.05,0.07,fx,TRK132.deckY+0.52,TRK132.deckZ0+0.1,
+      STEELD[0],STEELD[1],STEELD[2]);
+  [0.55,1.0].forEach(function(h){
+    box(3.0,0.06,0.045,-15.85,TRK132.deckY+h,TRK132.deckZ0+0.1,
+      STEEL[0],STEEL[1],STEEL[2]);});
+  /* --- canopy (station furniture, not shop awning) --- */
+  [-8,-2,4,10].forEach(function(cz){
+    cyl(0.07,0.09,2.55,8,-14.75,TRK132.deckY+1.27,cz,
+      TEALD[0],TEALD[1],TEALD[2]);
+    box(0.5,0.08,0.5,-14.75,TRK132.deckY+0.04,cz,
+      CONCD[0],CONCD[1],CONCD[2]);
+    /* cantilever arm toward the track */
+    box(2.3,0.09,0.09,-15.85,TRK132.deckY+2.42,cz,
+      TEALD[0],TEALD[1],TEALD[2],0.10);});
+  var roofY=TRK132.deckY+2.62;
+  box(3.1,0.09,21.5,-15.75,roofY,1,
+    0.44,0.46,0.44,0.07);
+  box(3.1,0.05,21.5,-15.75,roofY-0.08,1,
+    0.55,0.48,0.38,0.07);
+  box(0.08,0.34,21.5,-17.28,roofY-0.10,1,
+    TEAL[0],TEAL[1],TEAL[2]);
+  box(0.08,0.30,21.5,-14.22,roofY+0.02,1,
+    TEAL[0],TEAL[1],TEAL[2]);
+  for(var rz=-9.4;rz<=11.4;rz+=1.05)
+    box(3.05,0.045,0.09,-15.75,roofY+0.06,rz,
+      0.30,0.34,0.36,0.07);
+  /* canopy lamps (emissive, day/night driven) */
+  [-6,1,8].forEach(function(lz){
+    var lg=new THREE.CylinderGeometry(0.16,0.22,0.10,10);
+    lg.translate(-15.9,roofY-0.22,lz);lampGeos.push(lg);
+    cyl(0.025,0.025,0.22,6,-15.9,roofY-0.08,lz,
+      STEELD[0],STEELD[1],STEELD[2]);});
+  /* platform benches (new station furniture) */
+  [-5,1.2,7.4].forEach(function(bz){
+    [-0.75,0.75].forEach(function(dz){
+      box(0.55,0.42,0.08,-15.05,TRK132.deckY+0.21,bz+dz,
+        STEELD[0],STEELD[1],STEELD[2]);});
+    for(var s=0;s<3;s++)
+      box(0.16,0.05,1.9,-15.24+s*0.19,TRK132.deckY+0.45,bz,
+        WOOD[0],WOOD[1],WOOD[2]);
+    for(var s2=0;s2<2;s2++)
+      box(0.05,0.15,1.9,-14.82,TRK132.deckY+0.72+s2*0.24,bz,
+        WOOD[0]*0.92,WOOD[1]*0.92,WOOD[2]*0.92,0.16);});
+  /* station sign posts at both ends */
+  [-10.2,12.8].forEach(function(sz2){
+    cyl(0.05,0.06,2.5,8,-14.65,TRK132.deckY+1.25,sz2,
+      STEELD[0],STEELD[1],STEELD[2]);});
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.88,metalness:0.04,envMapIntensity:0.30});
+  if(typeof fac49Inject==='function')fac49Inject(mat,4);
+  if(typeof matte76==='function')matte76(mat,0.20);
+  var mesh=new THREE.Mesh(merged,mat);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;scene.add(mesh);
+  TRAIN132.stationMesh=mesh;
+  TRAIN132.stationTris=Math.round(
+    (merged.index?merged.index.count:
+     merged.attributes.position.count)/3);
+  var lampMat=new THREE.MeshStandardMaterial({color:0xcabfa8,
+    emissive:0xffd9a0,emissiveIntensity:0.06,roughness:0.4});
+  (window.__lampLensMats=window.__lampLensMats||[]).push(lampMat);
+  var lamps=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lampGeos,false),
+    lampMat);
+  lamps.matrixAutoUpdate=false;scene.add(lamps);
+  /* hanging station sign + timetable (canvas textures) */
+  var signTex=tr132Canvas(1024,256,function(g,w,h){
+    g.fillStyle='#f4f1e6';g.fillRect(0,0,w,h);
+    g.fillStyle='#17565a';g.fillRect(0,0,w,44);
+    g.fillRect(0,h-44,w,44);
+    g.fillStyle='#14333a';g.textAlign='center';
+    g.font='bold 118px sans-serif';
+    g.fillText('靜 音 堂',w/2,150);
+    g.font='44px sans-serif';g.fillStyle='#3d6a6e';
+    g.fillText('MUTE ARENA',w/2,212);});
+  var signMat=new THREE.MeshStandardMaterial({map:signTex,
+    roughness:0.6,emissive:0xffffff,emissiveMap:signTex,
+    emissiveIntensity:0.18});
+  TRAIN132.signMat=signMat;
+  var signTexFlip=signTex.clone();
+  signTexFlip.wrapS=THREE.RepeatWrapping;
+  signTexFlip.repeat.x=-1;signTexFlip.needsUpdate=true;
+  var signMatFlip=signMat.clone();
+  signMatFlip.map=signTexFlip;
+  signMatFlip.emissiveMap=signTexFlip;
+  TRAIN132.signMatFlip=signMatFlip;
+  var sign=new THREE.Group();
+  [1,-1].forEach(function(sgn){
+    var sp=new THREE.Mesh(new THREE.PlaneGeometry(3.4,0.85),
+      sgn>0?signMatFlip:signMat);
+    sp.rotation.y=sgn>0?Math.PI/2:-Math.PI/2;
+    sp.position.x=sgn*0.035;sign.add(sp);});
+  var signEdge=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.9,3.45),
+    new THREE.MeshStandardMaterial({color:0x17565a,
+      roughness:0.6}));
+  sign.add(signEdge);
+  sign.position.set(-15.9,roofY-0.62,1);
+  scene.add(sign);
+  var ttTex=tr132Canvas(512,640,function(g,w,h){
+    g.fillStyle='#f7f4ea';g.fillRect(0,0,w,h);
+    g.fillStyle='#17565a';g.fillRect(0,0,w,86);
+    g.fillStyle='#ffffff';g.textAlign='center';
+    g.font='bold 46px sans-serif';
+    g.fillText('時刻表',w/2,58);
+    g.fillStyle='#24343a';g.font='34px sans-serif';
+    g.textAlign='left';
+    var rows=['海上列車  往 靜音堂','—  隨到隨開  —','',
+      '路人貓專用','下車請走南側斜坡','往店面入口','',
+      '末班車  店打烊前','誤點時請看海'];
+    rows.forEach(function(r,i){
+      g.fillText(r,42,160+i*56);});
+    g.strokeStyle='#b9c4c2';g.lineWidth=3;
+    for(var i=0;i<7;i++){g.beginPath();
+      g.moveTo(30,182+i*56);g.lineTo(w-30,182+i*56);
+      g.stroke();}});
+  var tt=new THREE.Group();
+  ttTex.wrapS=THREE.RepeatWrapping;ttTex.repeat.x=-1;
+  var ttFace=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.25),
+    new THREE.MeshStandardMaterial({map:ttTex,roughness:0.65,
+      emissive:0xffffff,emissiveMap:ttTex,
+      emissiveIntensity:0.10}));
+  ttFace.rotation.y=Math.PI/2;ttFace.position.x=0.035;
+  tt.add(ttFace);
+  var ttBack=new THREE.Mesh(new THREE.BoxGeometry(0.06,1.32,1.07),
+    new THREE.MeshStandardMaterial({color:0x2c3a3e,
+      roughness:0.7}));
+  tt.add(ttBack);
+  tt.position.set(-14.55,TRK132.deckY+1.25,12.8);
+  scene.add(tt);
+  /* fence colliders: east fence + north end (plan rects).
+     Island-edge collider already keeps players off the
+     platform edge strip, so nobody can board/fall. */
+  if(typeof COLLIDERS!=='undefined'){
+    COLLIDERS.push([tr132Px(-14.55),tr132Py(-11),
+      tr132Px(-14.2),tr132Py(11.2)]);
+    COLLIDERS.push([tr132Px(-17.4),tr132Py(-11.35),
+      tr132Px(-14.3),tr132Py(-10.85)]);}
+})();
+/* --- the sea train: 2-car DMU, merged buckets --- */
+(function buildTrain132(){
+  var T=TRAIN132,g=new THREE.Group();
+  var geos=[],winGeos=[];
+  function paint(geo,r,gg,b){
+    var n=geo.attributes.position.count;
+    var col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){col[i*3]=r;col[i*3+1]=gg;col[i*3+2]=b;}
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    geos.push(geo);return geo;}
+  function box(w,h,d,x,y,z,r,gg,b,rz){
+    var geo=new THREE.BoxGeometry(w,h,d);
+    if(rz)geo.rotateZ(rz);
+    geo.translate(x,y,z);return paint(geo,r,gg,b);}
+  var CREAM=[0.82,0.78,0.68],TEAL=[0.09,0.42,0.44],
+      TEALD=[0.06,0.30,0.32],ROOF=[0.42,0.44,0.46],
+      DARK=[0.13,0.14,0.15],STEEL=[0.45,0.47,0.50],
+      RED=[0.62,0.16,0.12],SEAT=[0.16,0.36,0.42],
+      FLOOR=[0.30,0.28,0.26];
+  /* local frame: origin at train centre, +z = south
+     (rear), front cab faces -z (north). Track centre
+     x=0 local; group placed at TRK132.x. */
+  [-5.8,5.8].forEach(function(cz,ci){
+    var L=11;
+    /* body shell: sides with door/window band built from
+       panels so door openings are real gaps */
+    box(2.9,0.55,L,0,0.98,cz,TEALD[0],TEALD[1],TEALD[2]);
+    box(2.9,0.62,L,0,2.98,cz,CREAM[0],CREAM[1],CREAM[2]);
+    box(2.94,0.30,L,0,1.42,cz,TEAL[0],TEAL[1],TEAL[2]);
+    /* window pillars between windows, both sides */
+    [-1.43,1.43].forEach(function(sx){
+      for(var pz=-5.1;pz<=5.15;pz+=1.28)
+        box(0.07,1.05,0.30,sx,2.14,cz+pz,
+          CREAM[0],CREAM[1],CREAM[2]);
+      box(0.07,0.16,L,sx,1.62,cz,CREAM[0],CREAM[1],CREAM[2]);
+      box(0.07,0.14,L,sx,2.62,cz,CREAM[0],CREAM[1],CREAM[2]);});
+    /* window glass band (emissive at night); platform
+       side segmented around the door openings below */
+    var wg=new THREE.BoxGeometry(0.04,0.92,L-0.5);
+    wg.translate(-1.44,2.14,cz);winGeos.push(wg);
+    /* roof + AC pods + exhaust */
+    box(2.55,0.22,L-0.4,0,3.40,cz,ROOF[0],ROOF[1],ROOF[2]);
+    box(1.5,0.28,3.2,0,3.62,cz-1.8,STEEL[0],STEEL[1],STEEL[2]);
+    box(1.5,0.28,3.2,0,3.62,cz+2.2,STEEL[0],STEEL[1],STEEL[2]);
+    /* interior: floor, seat benches, ceiling strip */
+    box(2.7,0.08,L-0.3,0,0.76,cz,FLOOR[0],FLOOR[1],FLOOR[2]);
+    [-1.05,1.05].forEach(function(sx){
+      box(0.55,0.12,L-1.6,sx,1.18,cz,SEAT[0],SEAT[1],SEAT[2]);
+      box(0.14,0.55,L-1.6,sx+(sx<0?-0.24:0.24),1.5,cz,
+        SEAT[0]*0.85,SEAT[1]*0.85,SEAT[2]*0.85);});
+    /* gangway bellows between cars */
+    if(ci===0)box(2.3,2.2,0.7,0,2.0,cz+L/2+0.3,
+      DARK[0],DARK[1],DARK[2]);
+    /* bogies + wheels */
+    [-3.9,3.9].forEach(function(dz){
+      box(2.1,0.42,2.6,0,0.42,cz+dz,DARK[0],DARK[1],DARK[2]);
+      [-0.85,0.85].forEach(function(wx){
+        [-0.85,0.85].forEach(function(wz){
+          var wg2=new THREE.CylinderGeometry(0.36,0.36,0.12,12);
+          wg2.rotateZ(Math.PI/2);
+          wg2.translate(wx,0.36,cz+dz+wz);
+          paint(wg2,0.10,0.10,0.11);});});});
+    /* skirt + underframe boxes */
+    box(2.5,0.4,L-1,0,0.55,cz,DARK[0],DARK[1],DARK[2]);
+  });
+  [[-11.3,-9.65],[-8.35,-3.25],[-1.95,1.95],
+   [3.25,8.35],[9.65,11.3]].forEach(function(seg){
+    var wg3=new THREE.BoxGeometry(0.04,0.92,seg[1]-seg[0]);
+    wg3.translate(1.44,2.14,(seg[0]+seg[1])/2);
+    winGeos.push(wg3);});
+  /* front cab (north end, z=-11.3) */
+  box(2.9,2.62,0.5,0,2.02,-11.05,CREAM[0],CREAM[1],CREAM[2]);
+  box(2.94,0.30,0.54,0,1.42,-11.05,TEAL[0],TEAL[1],TEAL[2]);
+  var shield=new THREE.BoxGeometry(2.3,0.95,0.06);
+  shield.translate(0,2.55,-11.32);winGeos.push(shield);
+  box(1.5,0.34,0.08,0,3.22,-11.32,DARK[0],DARK[1],DARK[2]);
+  /* rear cab (south end) */
+  box(2.9,2.62,0.5,0,2.02,11.05,CREAM[0],CREAM[1],CREAM[2]);
+  box(2.94,0.30,0.54,0,1.42,11.05,TEAL[0],TEAL[1],TEAL[2]);
+  var shield2=new THREE.BoxGeometry(2.3,0.95,0.06);
+  shield2.translate(0,2.55,11.32);winGeos.push(shield2);
+  var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.55,metalness:0.08,envMapIntensity:0.45});
+  if(typeof fac49Inject==='function')fac49Inject(mat,4);
+  if(typeof matte76==='function')matte76(mat,0.14);
+  var body=new THREE.Mesh(merged,mat);
+  body.castShadow=true;body.receiveShadow=true;g.add(body);
+  T.trainTris=Math.round((merged.index?merged.index.count:
+    merged.attributes.position.count)/3);
+  T.winMat=new THREE.MeshStandardMaterial({color:0x2a3d44,
+    emissive:0xffd9a0,emissiveIntensity:0.05,
+    roughness:0.25,metalness:0.1,transparent:true,
+    opacity:0.88});
+  var wins=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(winGeos,false),
+    T.winMat);
+  g.add(wins);
+  /* sliding doors, platform side (+x local = east) */
+  var doorMat=new THREE.MeshStandardMaterial({color:0x2b7a7e,
+    roughness:0.5,metalness:0.08,envMapIntensity:0.4});
+  var doorWinMat=new THREE.MeshStandardMaterial({color:0x2a3d44,
+    emissive:0xffd9a0,emissiveIntensity:0.05,roughness:0.25});
+  T.doorWinMat=doorWinMat;
+  TRK132.doorZ.forEach(function(dz){
+    [-1,1].forEach(function(sgn){
+      var dg=new THREE.Group();
+      var panel=new THREE.Mesh(
+        new THREE.BoxGeometry(0.07,1.95,0.62),doorMat);
+      panel.position.y=1.72;dg.add(panel);
+      var dw=new THREE.Mesh(
+        new THREE.BoxGeometry(0.09,0.8,0.44),doorWinMat);
+      dw.position.y=2.2;dg.add(dw);
+      var stripe=new THREE.Mesh(
+        new THREE.BoxGeometry(0.09,0.28,0.62),
+        new THREE.MeshStandardMaterial({color:0xd8d2c0,
+          roughness:0.55}));
+      stripe.position.y=1.42;dg.add(stripe);
+      dg.position.set(1.46,0,dz-TRK132.stopZ+sgn*0.32);
+      dg.userData={baseZ:dg.position.z,sgn:sgn};
+      g.add(dg);T.doorPanels.push(dg);});});
+  /* headlights / tail lights */
+  T.headMat=new THREE.MeshStandardMaterial({color:0xfff3d0,
+    emissive:0xffe9b0,emissiveIntensity:1.6,roughness:0.3});
+  T.tailMat=new THREE.MeshStandardMaterial({color:0x551111,
+    emissive:0xff2a1a,emissiveIntensity:0.9,roughness:0.3});
+  [-0.95,0.95].forEach(function(hx){
+    var hl=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14,0.14,0.08,12),T.headMat);
+    hl.rotation.x=Math.PI/2;hl.position.set(hx,1.85,-11.34);
+    g.add(hl);
+    var tl=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.10,0.10,0.08,10),T.tailMat);
+    tl.rotation.x=Math.PI/2;tl.position.set(hx,1.85,11.34);
+    g.add(tl);});
+  g.position.set(TRK132.x,0,120);
+  g.visible=false;scene.add(g);T.group=g;
+})();
+/* --- cat station legs (custom waypoint walker) --- */
+function tr132WalkTo(n,pts,act){
+  n.trainPath=pts;n.trainPathI=0;n.act=act;
+  n.state='trainWalk';n.claim=null;n.path=null;}
+function tr132StationExitPath(n){
+  /* platform wait spot near a door, by cat index */
+  var i=catNpcs.indexOf(n);
+  var dz=TRK132.doorZ[i%4];
+  return [[-12.6,17.7,0.02],[-14.9,17.6,0.02],
+    [-15.75,16.2,0.34],[-15.75,13.2,TRK132.deckY],
+    [-15.7,dz+1.6,TRK132.deckY],
+    [-15.85,dz+0.9,TRK132.deckY]];}
+function tr132StationEnterPath(n){
+  return [[-15.75,13.2,TRK132.deckY],
+    [-15.75,16.2,0.34],[-14.9,17.6,0.02],
+    [-12.6,17.7,0.02],[-6,17.4,0.02]];}
+function tr132Leave(n){
+  /* from wherever the cat is (shop) walk out the door to
+     the forecourt, then the custom station leg */
+  if(npcGoTo(n,tr132Px(-12.6),tr132Py(17.7),{kind:'exit'}))
+    return true;
+  tr132WalkTo(n,tr132StationExitPath(n),{kind:'toStation'});
+  return true;}
+function tr132ArriveWalk(n){
+  tr132WalkTo(n,tr132StationEnterPath(n),{kind:'fromStation'});}
+function tr132CatStep(n,dt){
+  var pts=n.trainPath;if(!pts||n.trainPathI>=pts.length)
+    return true;
+  var wp=pts[n.trainPathI];
+  var cx=X(n.px),cz=Z(n.py);
+  var dx=wp[0]-cx,dz=wp[1]-cz;
+  var d=Math.hypot(dx,dz);
+  if(d<0.12){n.trainPathI++;
+    return n.trainPathI>=pts.length;}
+  var step=Math.min(d,n.speed*dt);
+  cx+=dx/d*step;cz+=dz/d*step;
+  n.px=tr132Px(cx);n.py=tr132Py(cz);
+  n.heading=Math.atan2(dx,-dz);
+  n.phase+=dt*n.speed*Math.PI/1.05;
+  /* baseY eases toward the waypoint height */
+  var ty=wp[2]!=null?wp[2]:0;
+  n.baseY=(n.baseY||0)+(ty-(n.baseY||0))*Math.min(1,dt*4);
+  return false;}
+function tr132SoundVol(){
+  var d=Math.hypot(X(player.px)-TRK132.x,
+    Z(player.py)-TRAIN132.z);
+  return Math.max(0,1-d/70);}
+function tr132Horn(vol){
+  if(vol<=0.01)return;
+  [311,370].forEach(function(f){
+    vend123Tone('sawtooth',f,f*0.99,0.85,0.028*vol,0);
+    vend123Tone('sawtooth',f,f*0.99,0.7,0.024*vol,1.05);});}
+function train132Update(dt){
+  var T=TRAIN132;
+  if(typeof catNpcs==='undefined')return;
+  var night=(typeof skyUni!=='undefined'&&skyUni.uNight)?
+    skyUni.uNight.value:0;
+  if(T.winMat)T.winMat.emissiveIntensity=0.05+1.15*night;
+  if(T.doorWinMat)
+    T.doorWinMat.emissiveIntensity=0.05+1.15*night;
+  if(T.signMat)T.signMat.emissiveIntensity=0.18+0.55*night;
+  if(T.signMatFlip)
+    T.signMatFlip.emissiveIntensity=0.18+0.55*night;
+  if(T.headMat)T.headMat.emissiveIntensity=0.7+1.8*night;
+  /* cats on custom station legs */
+  catNpcs.forEach(function(n){
+    if(n.state==='trainWalk'){
+      if(tr132CatStep(n,dt)){
+        var kind=n.act&&n.act.kind;
+        n.act=null;n.trainPath=null;
+        if(kind==='toStation'){
+          n.state='waitTrain';n.baseY=TRK132.deckY;
+          n.heading=-Math.PI/2; /* face the track */
+          npcSay(n,'等海上列車喵～',3200);
+        }else if(kind==='fromStation'){
+          n.baseY=0;
+          if(npcGoTo(n,42,92,{kind:'enter'}))n.state='walk';
+          else{n.state='idle';n.timer=1;}
+        }else{n.state='idle';n.timer=1;}
+      }
+    }else if(n.state==='boarding'||n.state==='alighting'){
+      if(tr132CatStep(n,dt)){
+        var k2=n.act&&n.act.kind;n.act=null;n.trainPath=null;
+        if(k2==='board'){
+          n.state='train';n.hidden=false;
+          n.av.group.visible=true;T.boarded++;
+          npcSay(n,'上車囉，回家～',2800);
+        }else{
+          T.alighted++;
+          npcSay(n,'到靜音堂了喵！',3200);
+          tr132ArriveWalk(n);
+        }
+      }
+    }
+  });
+  /* scheduler */
+  var waiting=catNpcs.filter(function(n){
+    return n.state==='waitTrain';});
+  var returning=catNpcs.filter(function(n){
+    return n.state==='outside'&&n.wantReturn;});
+  if(T.state==='away'){
+    T.cool-=dt;T.nextIn-=dt;
+    var want=waiting.length>0||returning.length>0;
+    if(T.cool<=0&&(want||T.nextIn<=0)){
+      T.state='approach';T.t=0;T.z=96;T.trips++;
+      T.arriving=returning.slice(0,3);
+      T.arriving.forEach(function(n,i){
+        var dz=TRK132.doorZ[(catNpcs.indexOf(n))%4];
+        n.state='train';n.wantReturn=false;n.hidden=false;
+        n.av.group.visible=true;
+        n.trainDoorZ=dz;n.baseY=0.80;
+        n.px=tr132Px(TRK132.x+0.85);
+        n.py=tr132Py(T.z+(dz-TRK132.stopZ));
+        n.heading=Math.PI/2;});
+      if(T.group)T.group.visible=true;
+      tr132Horn(tr132SoundVol()*0.8);
+    }
+    return;
+  }
+  /* train motion */
+  var vol=tr132SoundVol();
+  if(T.state==='approach'){
+    T.t+=dt;
+    var dur=15,k=Math.min(1,T.t/dur);
+    var ease=1-Math.pow(1-k,2.6);
+    var z0=96;
+    T.z=z0+(TRK132.stopZ-z0)*ease;
+    T.speed=Math.abs(TRK132.stopZ-z0)*2.6*
+      Math.pow(1-k,1.6)/dur;
+    T.clackT-=dt;
+    if(T.clackT<=0&&T.speed>1){
+      T.clackT=Math.max(0.16,2.6/T.speed);
+      vend123Noise(0.07,'bandpass',420,300,1.4,
+        0.05*vol*Math.min(1,T.speed/9),0);
+      vend123Noise(0.07,'bandpass',420,300,1.4,
+        0.04*vol*Math.min(1,T.speed/9),0.13);}
+    if(k>0.86&&!T.braked){T.braked=true;
+      vend123Tone('sine',2400,1750,1.6,0.012*vol,0);}
+    if(k>=1){
+      T.state='dwell';T.t=0;T.speed=0;T.braked=false;
+      T.doorTarget=1;
+      vend123Tone('sine',880,880,0.16,0.03*vol,0.5);
+      vend123Tone('sine',660,660,0.22,0.03*vol,0.72);
+      /* alighting cats step out to the platform */
+      T.arriving.forEach(function(n){
+        var dz=n.trainDoorZ||TRK132.doorZ[0];
+        n.state='alighting';
+        tr132WalkTo(n,[[-16.95,dz,TRK132.deckY],
+          [-15.85,dz+0.7,TRK132.deckY]],{kind:'alight'});
+        n.state='alighting';});
+      T.arriving=[];
+      /* waiting cats board */
+      waiting.forEach(function(n){
+        var dz=TRK132.doorZ[catNpcs.indexOf(n)%4];
+        n.trainDoorZ=dz;n.state='boarding';
+        tr132WalkTo(n,[[-16.6,dz,TRK132.deckY],
+          [TRK132.x+0.85,dz,0.80]],{kind:'board'});
+        n.state='boarding';});
+    }
+  }else if(T.state==='dwell'){
+    T.t+=dt;
+    var busy=catNpcs.some(function(n){
+      return n.state==='boarding'||n.state==='alighting';});
+    if(T.t>9&&!busy&&T.doorTarget===1){
+      T.doorTarget=0;
+      vend123Tone('sine',660,660,0.16,0.03*vol,0);
+      vend123Tone('sine',880,880,0.2,0.03*vol,0.22);
+      T.bellT=0;}
+    if(T.doorTarget===0&&T.doors<0.05&&T.t>10.5){
+      T.state='depart';T.t=0;
+      tr132Horn(vol);}
+  }else if(T.state==='depart'){
+    T.t+=dt;
+    var dur2=13,k2=Math.min(1,T.t/dur2);
+    var ease2=k2*k2*(0.6+0.4*k2);
+    T.z=TRK132.stopZ+(-98-TRK132.stopZ)*ease2;
+    T.speed=Math.abs(-98-TRK132.stopZ)*2*k2/dur2;
+    T.clackT-=dt;
+    if(T.clackT<=0&&T.speed>1){
+      T.clackT=Math.max(0.16,2.6/T.speed);
+      vend123Noise(0.07,'bandpass',420,300,1.4,
+        0.05*vol*Math.min(1,T.speed/9),0);
+      vend123Noise(0.07,'bandpass',420,300,1.4,
+        0.04*vol*Math.min(1,T.speed/9),0.13);}
+    if(k2>=1){
+      T.state='away';T.cool=20;T.nextIn=85;
+      if(T.group)T.group.visible=false;
+      catNpcs.forEach(function(n){
+        if(n.state==='train'){
+          n.state='outside';n.hidden=true;
+          n.av.group.visible=false;n.baseY=0;
+          n.timer=16+Math.random()*22;n.wantReturn=false;}});
+    }
+  }
+  /* doors slide */
+  T.doors+=(T.doorTarget-T.doors)*Math.min(1,dt*2.2);
+  T.doorPanels.forEach(function(dg){
+    dg.position.z=dg.userData.baseZ+
+      dg.userData.sgn*0.58*T.doors;});
+  if(T.group){
+    T.group.position.z=T.z;
+    /* gentle sway while moving */
+    T.group.rotation.z=Math.sin(performance.now()*0.0016)*
+      0.004*Math.min(1,T.speed/8);
+    T.group.position.y=Math.sin(performance.now()*0.011)*
+      0.008*Math.min(1,T.speed/8);}
+  /* cats riding inside move with the train */
+  catNpcs.forEach(function(n){
+    if(n.state==='train'){
+      var dz=n.trainDoorZ!=null?n.trainDoorZ:TRK132.doorZ[0];
+      n.px=tr132Px(TRK132.x+0.85);
+      n.py=tr132Py(T.z+(dz-TRK132.stopZ));
+      n.baseY=0.80;n.heading=Math.PI/2;
+    }});
+}
+/* first passerby now arrives by train, not beside the car */
+if(typeof catNpcs!=='undefined'&&catNpcs[0]&&
+   catNpcs[0].state==='enter'){
+  catNpcs[0].state='outside';catNpcs[0].timer=5;
+  catNpcs[0].hidden=true;catNpcs[0].av.group.visible=false;}
+window.__train132Step=function(sec){
+  for(var t=0;t<sec;t+=0.1){train132Update(0.1);
+    if(typeof updateCatNpcs==='function')
+      updateCatNpcs(0.1,performance.now(),true);}};
+window.__train132Debug={cats:function(){
+  return typeof catNpcs!=='undefined'?catNpcs:[];},
+  leave:function(i){var n=catNpcs[i];if(!n)return false;
+    n.act=null;n.claim=null;n.actsDone=0;
+    n.av.play=null;n.av.npcPose=null;n.av.sitPose=false;
+    n.hidden=false;n.av.group.visible=true;
+    return tr132Leave(n);},
+  wait:function(i){var n=catNpcs[i];if(!n)return false;
+    var dz=TRK132.doorZ[i%4];
+    n.act=null;n.claim=null;n.hidden=false;
+    n.av.group.visible=true;n.av.play=null;
+    n.av.npcPose=null;n.av.sitPose=false;
+    n.px=(-15.85)/0.275232+50;n.py=(dz+0.9)/0.285714+50;
+    n.baseY=TRK132.deckY;n.state='waitTrain';
+    n.heading=-Math.PI/2;return true;}};
+window.__train132state=function(){
+  var T=TRAIN132;
+  return {state:T.state,z:+T.z.toFixed(1),
+    speed:+T.speed.toFixed(1),doors:+T.doors.toFixed(2),
+    trips:T.trips,boarded:T.boarded,alighted:T.alighted,
+    stationTris:T.stationTris,trainTris:T.trainTris,
+    cats:(typeof catNpcs!=='undefined'?catNpcs:[]).map(
+      function(n){return n.state+
+        (n.wantReturn?'/want':'')+
+        ' @'+X(n.px).toFixed(1)+','+Z(n.py).toFixed(1);})};};
+
+
 function flower130Update(dt){
   var F=FLOWER130;
   /* damp soil fades over ~75s, overlay removed dry */
@@ -25819,6 +26480,307 @@ window.__flower130state=function(){
     bfT:+F.bfT.toFixed(1),
     bfInScene:!!(F.bfs&&F.bfs[0].g.parent)};};
 
+/* ---- v0.10.131 seashell collecting ---- */
+var SHELL131={state:'idle',t:0,total:0,
+  kinds:[0,0,0,0],kind:0,shown:-1,catCd:0,
+  mesh:null,glint:null,spark:null,sparkPos:null,
+  geos:null,fromX:0,fromZ:0,
+  names:['扇貝','海螺','海星','珍珠貝'],
+  icons:['🐚','🐚','⭐','🦪'],
+  spots:[{x:-13.5,z:29.2,seed:14,n:0,readyAt:0},
+         {x:-9.8,z:30.2,seed:7,n:0,readyAt:0},
+         {x:-6.2,z:30.35,seed:12,n:0,readyAt:0},
+         {x:7.8,z:30.2,seed:13,n:0,readyAt:0},
+         {x:11.4,z:29.8,seed:5,n:0,readyAt:0},
+         {x:14.6,z:28.6,seed:18,n:0,readyAt:0}]};
+SHELL131.spots.forEach(function(s){
+  s.px=50+s.x/SX;s.py=50+s.z/SZ;});
+try{var _s131=JSON.parse(
+  localStorage.getItem('shell131')||'{}');
+  SHELL131.total=_s131.total||0;
+  (_s131.kinds||[]).forEach(function(n,i){
+    if(i<4)SHELL131.kinds[i]=n||0;});
+}catch(e){}
+window.__shell131=SHELL131;
+function shell131Save(){
+  try{localStorage.setItem('shell131',JSON.stringify(
+    {total:SHELL131.total,kinds:SHELL131.kinds}));
+  }catch(e){}}
+function shell131Kind(s){
+  var h=s.seed*31+s.n*17;
+  return h%9===0?3:h%3;}
+function shell131Nearest(){
+  var now=performance.now(),bi=-1,bd=1e9;
+  SHELL131.spots.forEach(function(s,i){
+    if(now<s.readyAt)return;
+    var d=distM(player.px,player.py,s.px,s.py);
+    if(d<bd){bd=d;bi=i;}});
+  return {i:bi,d:bd};}
+function shell131Label(){
+  var S=SHELL131;
+  if(S.state==='show')
+    return S.icons[S.kind]+' 撿到'+S.names[S.kind]
+      +(S.kind===3?'！裡面有珍珠':'！')
+      +'・收藏 '+S.total+' 枚';
+  if(typeof WX!=='undefined'&&WX.rain>0.35)
+    return '🌧 雨後貝殼被沖上岸・撿（E）'
+      +(S.total?'・收藏 '+S.total+' 枚':'');
+  return '🐚 撿貝殼（E）'
+    +(S.total?'・收藏 '+S.total+' 枚':'');}
+function shell131Paint(geo,hex){
+  var c=new THREE.Color(hex);
+  var n=geo.attributes.position.count;
+  var col=new Float32Array(n*3);
+  for(var i=0;i<n;i++){
+    col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;}
+  geo.setAttribute('color',
+    new THREE.BufferAttribute(col,3));
+  return geo;}
+function shell131Fan(r,c1,c2){
+  /* ridged scallop fan in XZ, hinge at origin,
+     opening toward +z, striped vertex colour */
+  var SEG=14,pos=[],col=[],uv=[],idx=[];
+  var A=new THREE.Color(c1),B=new THREE.Color(c2);
+  function vert(x,y,z,c){
+    pos.push(x,y,z);col.push(c.r,c.g,c.b);
+    uv.push(0,0);return pos.length/3-1;}
+  var hinge=vert(0,0.012,-r*0.35,A);
+  var inner=[],outer=[];
+  for(var i=0;i<=SEG;i++){
+    var a=-1.22+2.44*i/SEG;
+    var ridge=i%2?0.030:0.010;
+    var c=i%2?A:B;
+    inner.push(vert(Math.sin(a)*r*0.55,
+      0.012+ridge*0.7,Math.cos(a)*r*0.55-r*0.35,c));
+    outer.push(vert(Math.sin(a)*r,
+      0.006+ridge,Math.cos(a)*r-r*0.35,c));}
+  for(var j=0;j<SEG;j++){
+    idx.push(hinge,inner[j+1],inner[j]);
+    idx.push(inner[j],inner[j+1],outer[j]);
+    idx.push(inner[j+1],outer[j+1],outer[j]);}
+  var g=new THREE.BufferGeometry();
+  g.setAttribute('position',
+    new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',
+    new THREE.Float32BufferAttribute(col,3));
+  g.setAttribute('uv',
+    new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);g.computeVertexNormals();
+  return g;}
+function shell131Build(){
+  var S=SHELL131;
+  if(S.mesh)return;
+  var geos=[];
+  /* 0 scallop */
+  geos.push(shell131Fan(0.20,0xe87a9a,0xf7e3c8));
+  /* 1 conch: shrinking spheres on a spiral */
+  var parts=[];
+  for(var i=0;i<8;i++){
+    var a=i*0.85,rr=0.085-i*0.0085;
+    var sp=new THREE.SphereGeometry(rr,10,8);
+    sp.translate(Math.cos(a)*(0.075-i*0.006),
+      Math.sin(a)*(0.075-i*0.006),i*0.012);
+    parts.push(shell131Paint(sp,
+      i%2?0xe8b48a:0xf4ddc0));}
+  var tip=new THREE.ConeGeometry(0.045,0.16,9);
+  tip.rotateZ(2.2);tip.translate(-0.13,-0.10,0.05);
+  parts.push(shell131Paint(tip,0xd98f6a));
+  geos.push(THREE.BufferGeometryUtils
+    .mergeGeometries(parts));
+  /* 2 starfish: flattened centre + five arms */
+  parts=[];
+  var cen=new THREE.SphereGeometry(0.075,10,8);
+  cen.scale(1,0.45,1);
+  parts.push(shell131Paint(cen,0xf0a35e));
+  for(var k=0;k<5;k++){
+    var arm=new THREE.ConeGeometry(0.052,0.21,7);
+    arm.translate(0,0.105,0);
+    arm.rotateX(Math.PI/2);
+    arm.scale(1,0.42,1);
+    arm.rotateY(k*Math.PI*2/5+0.4);
+    parts.push(shell131Paint(arm,
+      k%2?0xe8894a:0xf2a65e));}
+  geos.push(THREE.BufferGeometryUtils
+    .mergeGeometries(parts));
+  /* 3 pearl clam: two fans ajar + pearl */
+  var low=shell131Fan(0.19,0xb8c8e8,0xe8ecf7);
+  var up=shell131Fan(0.19,0x9fb4dd,0xdde6f5);
+  up.rotateX(-0.85);up.translate(0,0.02,-0.05);
+  var pearl=new THREE.SphereGeometry(0.048,12,10);
+  pearl.translate(0,0.055,0.02);
+  geos.push(THREE.BufferGeometryUtils
+    .mergeGeometries([low,up,
+      shell131Paint(pearl,0xffffff)]));
+  S.geos=geos;
+  S.mesh=new THREE.Mesh(geos[0],
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.42,metalness:0.05,
+      emissive:0x2a1c12,side:THREE.DoubleSide}));
+  /* glint that catches the eye along the rail */
+  S.glint=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:glowTexture('rgba(255,250,225,1)',
+      'rgba(255,215,140,0)'),transparent:true,
+    opacity:0,depthWrite:false,depthTest:false,
+    blending:THREE.AdditiveBlending}));
+  S.glint.renderOrder=8;
+  /* sparkles while showing the find */
+  var N=26;S.sparkPos=new Float32Array(N*3);
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(S.sparkPos,3));
+  S.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xfff0c0,
+      size:0.065,transparent:true,opacity:0,
+      depthWrite:false,
+      blending:THREE.AdditiveBlending}));
+  S.spark.frustumCulled=false;}
+var SHELL131_POSE=[
+  {gy:0.03,grx:0,srx:1.05,gs:1.7,ss:2.6},
+  {gy:0.13,grx:-1.15,srx:-0.25,gs:1.55,ss:2.3},
+  {gy:0.04,grx:0,srx:1.10,gs:1.45,ss:2.1},
+  {gy:0.03,grx:0,srx:0.95,gs:1.65,ss:2.4}];
+function shell131CatReact(){
+  var now=performance.now();
+  if(now<SHELL131.catCd||Math.random()<0.35)return;
+  if(typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'))
+      return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>9)return;
+  SHELL131.catCd=now+20000;
+  best.hopT=0;best.interactUntil=now+1800;
+  npcSay(best,['好漂亮的貝殼喵','海邊總有寶物',
+    'Yu 的櫃檯有貝殼罐喔','聽聽看有海的聲音嗎']
+    [Math.floor(Math.random()*4)],3200);}
+function shell131Hide(){
+  var S=SHELL131;
+  S.shown=-1;
+  if(S.mesh&&S.mesh.parent)scene.remove(S.mesh);
+  if(S.glint&&S.glint.parent)scene.remove(S.glint);}
+function shell131Press(){
+  var S=SHELL131;
+  if(S.state==='show')return true;
+  var nr=shell131Nearest();
+  if(nr.i<0||nr.d>2.2)return true;
+  var s=S.spots[nr.i];
+  S.kind=shell131Kind(s);
+  S.total++;S.kinds[S.kind]++;s.n++;
+  s.readyAt=performance.now()+120000;
+  shell131Save();
+  shell131Build();
+  S.mesh.geometry=S.geos[S.kind];
+  S.fromX=s.x;S.fromZ=s.z;
+  S.state='show';S.t=0;S.shown=-1;
+  if(S.glint&&S.glint.parent)scene.remove(S.glint);
+  if(!S.mesh.parent)scene.add(S.mesh);
+  if(!S.spark.parent)scene.add(S.spark);
+  /* sand brush + pentatonic chime, pearl sparkles */
+  vend123Noise(0.22,'bandpass',1800,700,0.8,0.05,0);
+  var base=[880,784,698,1047][S.kind];
+  [1,1.25,1.5,2].forEach(function(m,i){
+    vend123Tone('sine',base*m,base*m*0.999,
+      0.5,0.028,i*0.09);});
+  if(S.kind===3)
+    vend123Tone('sine',2093,2090,0.8,0.02,0.4);
+  if(typeof playEmote==='function')
+    playEmote(localAvatar,1,performance.now());
+  if(typeof setFace==='function')
+    setFace(localAvatar,'happy',4000);
+  shell131CatReact();
+  updateRidePrompt();
+  return true;}
+function shell131Update(dt){
+  var S=SHELL131;
+  if(S.state==='show'){
+    S.t+=dt;
+    if(sitting||riding||playing||S.t>=2.6){
+      S.state='idle';S.t=0;
+      if(S.mesh&&S.mesh.parent)scene.remove(S.mesh);
+      if(S.spark&&S.spark.parent)scene.remove(S.spark);
+      updateRidePrompt();return;}
+    var pose=SHELL131_POSE[S.kind];
+    var fx=Math.sin(player.heading),
+        fz=-Math.cos(player.heading);
+    var hx=X(player.px)+fx*0.15-fz*0.95;
+    var hz=Z(player.py)+fz*0.15+fx*0.95;
+    var hy=player.y+1.55+Math.sin(S.t*2.6)*0.03;
+    var k=Math.min(1,S.t/0.55);
+    k=k*k*(3-2*k);
+    var gy=pose.gy;
+    S.mesh.position.set(
+      S.fromX+(hx-S.fromX)*k,
+      gy+(hy-gy)*k+Math.sin(k*Math.PI)*0.25,
+      S.fromZ+(hz-S.fromZ)*k);
+    var shrink=S.t>2.25
+      ?Math.max(0.01,1-(S.t-2.25)/0.35):1;
+    S.mesh.scale.setScalar(
+      (pose.gs+(pose.ss-pose.gs)*k)*shrink);
+    S.mesh.rotation.set(
+      pose.grx+(pose.srx-pose.grx)*k,
+      Math.sin(S.t*1.9)*0.65,0);
+    var N=S.sparkPos.length/3;
+    for(var i=0;i<N;i++){
+      var a=S.t*3.1+i*2.399;
+      var rr=0.44+0.12*Math.sin(S.t*4+i);
+      S.sparkPos[i*3]=S.mesh.position.x
+        +Math.cos(a)*rr;
+      S.sparkPos[i*3+1]=S.mesh.position.y
+        +Math.sin(S.t*2.2+i*1.7)*0.22;
+      S.sparkPos[i*3+2]=S.mesh.position.z
+        +Math.sin(a)*rr;}
+    S.spark.geometry.attributes.position
+      .needsUpdate=true;
+    S.spark.material.opacity=
+      0.9*Math.min(1,S.t/0.3)*shrink;
+    var lbl=shell131Label();
+    if(rideBtn.textContent!==lbl){
+      rideBtn.style.display='block';
+      rideBtn.textContent=lbl;}
+    return;}
+  /* idle: only the shore band pays for the scan */
+  if(Z(player.py)<23){
+    if(S.shown>=0)shell131Hide();
+    return;}
+  var nr=shell131Nearest();
+  if(nr.i<0||nr.d>11){
+    if(S.shown>=0)shell131Hide();
+    return;}
+  shell131Build();
+  var s=S.spots[nr.i];
+  var kind=shell131Kind(s);
+  if(S.shown!==nr.i||S.kind!==kind){
+    S.shown=nr.i;S.kind=kind;
+    S.mesh.geometry=S.geos[kind];}
+  var p2=SHELL131_POSE[kind];
+  S.mesh.position.set(s.x,p2.gy,s.z);
+  S.mesh.rotation.set(p2.grx,s.seed*1.7,0);
+  S.mesh.scale.setScalar(p2.gs);
+  if(!S.mesh.parent)scene.add(S.mesh);
+  var pulse=0.5+0.5*Math.sin(
+    performance.now()*0.0042);
+  S.glint.position.set(s.x,0.38,s.z);
+  var gs2=0.65+0.30*pulse;
+  S.glint.scale.set(gs2,gs2,1);
+  S.glint.material.opacity=0.28+0.38*pulse;
+  if(!S.glint.parent)scene.add(S.glint);}
+window.__shell131state=function(){
+  var S=SHELL131,now=performance.now();
+  return {state:S.state,t:+S.t.toFixed(2),
+    total:S.total,kinds:S.kinds.slice(),
+    kind:S.kind,shownSpot:S.shown,
+    cd:S.spots.map(function(s){
+      return Math.max(0,
+        Math.round((s.readyAt-now)/1000));}),
+    meshPos:S.mesh?[+S.mesh.position.x.toFixed(2),
+      +S.mesh.position.y.toFixed(2),
+      +S.mesh.position.z.toFixed(2)]:null,
+    meshScale:S.mesh?+S.mesh.scale.x.toFixed(2):0,
+    shellInScene:!!(S.mesh&&S.mesh.parent),
+    glintInScene:!!(S.glint&&S.glint.parent)};};
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -25871,6 +26833,16 @@ function nearInteract(){
     if((Math.sin(player.heading)*fdx
         -Math.cos(player.heading)*fdz)/fdl>-0.2)
       consider('flower',null,fl.d+0.5,flower130Label());}
+  if(Z(player.py)>26){
+    var sh=shell131Nearest();
+    if(sh.i>=0&&sh.d<1.9){
+      var ss=SHELL131.spots[sh.i];
+      var sdx=ss.x-X(player.px),sdz=ss.z-Z(player.py);
+      var sdl=Math.hypot(sdx,sdz)||1;
+      if((Math.sin(player.heading)*sdx
+          -Math.cos(player.heading)*sdz)/sdl>-0.2)
+        consider('shell',null,sh.d+0.4,
+          shell131Label());}}
   var cn=can129Nearest();
   if(cn.d>0.5&&cn.d<3.3){
     var cb=CAN129.bins[cn.i];
@@ -25937,6 +26909,7 @@ function doInteract(it){
   if(it.kind==='lh')return lh128Press();
   if(it.kind==='can')return can129Press();
   if(it.kind==='flower')return flower130Press();
+  if(it.kind==='shell')return shell131Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -26515,6 +27488,7 @@ function interactE(){
     stopPlay();return;}
   if(CAN129.state==='aim'){can129Press();return;}
   if(FLOWER130.state==='water')return;
+  if(SHELL131.state==='show')return;
   var wd=nearWCDoor();
   if(wd){toggleWCDoor(wd);return;}
   /* v0.10.123: machine front strip beats the parked car */
@@ -26530,6 +27504,8 @@ function interactE(){
   if(itV&&itV.kind==='can'&&itV.dist<2.0){
     doInteract(itV);return;}
   if(itV&&itV.kind==='flower'&&itV.dist<2.0){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='shell'&&itV.dist<1.9){
     doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
@@ -26672,6 +27648,9 @@ function updateRidePrompt(){
   if(FLOWER130.state==='water'){
     rideBtn.style.display='block';
     rideBtn.textContent=flower130Label();return;}
+  if(SHELL131.state==='show'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=shell131Label();return;}
   if(sitting){
     rideBtn.style.display='block';
     rideBtn.textContent=(sitting.bench!=null
@@ -26716,6 +27695,9 @@ function updateRidePrompt(){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='flower'&&itVp.dist<2.0){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='shell'&&itVp.dist<1.9){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(v&&freeSeat(v)){
@@ -26993,6 +27975,8 @@ function frame(now){
   lh128Update(dt); /* v0.10.128 */
   can129Update(dt); /* v0.10.129 */
   flower130Update(dt); /* v0.10.130 */
+  train132Update(dt); /* v0.10.132 */
+  shell131Update(dt); /* v0.10.131 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -27078,7 +28062,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.130',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.132',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
