@@ -932,7 +932,7 @@ var _skyMat=new THREE.MeshBasicNodeMaterial({
 _skyMat.colorNode=skyColorNode(
   normalize(positionWorld.sub(cameraPosition)),true);
 var skyDome=new THREE.Mesh(
-  new THREE.SphereGeometry(120,24,14),_skyMat);
+  new THREE.SphereGeometry(120,20,12) /* v0.10.108 seg cut */,_skyMat);
 skyDome.renderOrder=-10;skyDome.frustumCulled=false;
 scene.add(skyDome);
 /* v0.10.41 embedded HDRI skies (see WebGL build): Poly
@@ -1984,9 +1984,9 @@ scene.add(seaMesh);
     [1.13,5.2],[1.05,7.0],[0.99,8.5],[1.02,8.8]]),0,0,0);
   lhAdd('red',lhLathe([[1.19,4.35],[1.155,5.2],[1.11,6.05]]),
     0,0,0);
-  lhAdd('red',new THREE.TorusGeometry(1.175,0.035,8,24),
+  lhAdd('red',new THREE.TorusGeometry(1.175,0.035,8,16),
     0,4.35,0,0,Math.PI/2);
-  lhAdd('red',new THREE.TorusGeometry(1.095,0.035,8,24),
+  lhAdd('red',new THREE.TorusGeometry(1.095,0.035,8,16),
     0,6.05,0,0,Math.PI/2);
   /* door + spiral windows facing the shop (NW) */
   var lhDoorA=Math.atan2(-58,-86);
@@ -2015,9 +2015,9 @@ scene.add(seaMesh);
     var pa=pi/18*Math.PI*2;
     lhAdd('dark',new THREE.CylinderGeometry(0.022,0.022,
       0.58,6),Math.cos(pa)*1.42,9.71,Math.sin(pa)*1.42);}
-  lhAdd('dark',new THREE.TorusGeometry(1.42,0.028,8,20),
+  lhAdd('dark',new THREE.TorusGeometry(1.42,0.028,8,14),
     0,10.0,0,0,Math.PI/2);
-  lhAdd('dark',new THREE.TorusGeometry(1.42,0.02,8,20),
+  lhAdd('dark',new THREE.TorusGeometry(1.42,0.02,8,14),
     0,9.72,0,0,Math.PI/2);
   /* lamp room */
   lhAdd('dark',new THREE.CylinderGeometry(0.95,0.98,0.22,18),
@@ -2026,7 +2026,7 @@ scene.add(seaMesh);
     var ma=mi/8*Math.PI*2+0.2;
     lhAdd('dark',new THREE.BoxGeometry(0.07,1.04,0.07),
       Math.cos(ma)*0.81,10.12,Math.sin(ma)*0.81,-ma);}
-  lhAdd('dark',new THREE.TorusGeometry(0.84,0.05,8,24),
+  lhAdd('dark',new THREE.TorusGeometry(0.84,0.05,8,16),
     0,10.64,0,0,Math.PI/2);
   lhAdd('red',new THREE.ConeGeometry(1.18,0.92,18),
     0,11.10,0);
@@ -2253,7 +2253,7 @@ var puddleMat=(function(){
   m.colorNode=col;m.opacityNode=alpha;
   return m;})();
 (function(){
-  var geo=new THREE.CircleGeometry(1,26);
+  var geo=new THREE.CircleGeometry(1,18); /* v0.10.109 seg cut */
   var pud=new THREE.InstancedMesh(geo,puddleMat,26);
   window.__PUDDLES=[]; /* v0.10.42 puddle stepping registry */
   var dummy=new THREE.Object3D();
@@ -3954,6 +3954,830 @@ function fac49Trim(){
       bx(0.09,0.012,0.06,lx2,0.070,lz2,
         li2%2?LEAF:LEAF2);}});
   window.__drain104={drains:3,kit:'fac49trim'};
+  /* v0.10.106 parking wheel stops (loop: v0.10.104
+     README candidate). Audit: eight Sculta stops were
+     one smooth trapezoid prism each with a groove
+     strip, two flat reflector plates and two bolt
+     discs -- identical clones, no worn paint, no tire
+     scuffs, no chips, no dirt line. Worse, they sat
+     at y=0 while the forecourt apron top is y=0.12
+     (apron451 fore_h flat to z17.03), so the 0.14-high
+     stops were buried to a 0.02 sliver; now raised to
+     sit on the apron. Same merged trim kit (1 draw,
+     0 extra draws), same 1.7x0.18x0.14 footprint and
+     positions: chamfered-end concrete prism with
+     per-stop tint, top groove + cross slots, worn
+     white/yellow paint bands broken into segments on
+     the front slope, recessed reflector frames with
+     segmented lenses (yellow front, pale back), anchor
+     bolt recesses (rust ring, hex nut), tire
+     scuff + paint-transfer streaks low on the front
+     face, corner chips, base dirt line, oil stain and
+     leaf litter at the foot, weed tufts at the ends.
+     Weathering: fac49 mode-4 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-104
+     recipe family). Optimisation offsets above
+     (lighthouse/roof torus segments) plus the removed
+     GLB collects; layout/collision untouched,
+     cabinets/furniture untouched, indoor ~4000K and
+     lights untouched, awning/procedural v0.10.42/
+     fur/tail not restored. */
+  (function(){
+    function prism(cx,cz,r,g,b){
+      var prof=[[-0.09,0],[0.09,0],[0.045,0.14],[-0.045,0.14]];
+      var secs=[[-0.85,0.80],[-0.77,1],[0.77,1],[0.85,0.80]];
+      var pos=[],idx=[];
+      secs.forEach(function(sec){var sc=sec[1];
+        prof.forEach(function(p){
+          pos.push(cx+sec[0],p[1]*sc+0.12,cz+p[0]*sc);});});
+      for(var si=0;si<3;si++)for(var pi=0;pi<4;pi++){
+        var pj=(pi+1)%4,a=si*4+pi,b2=(si+1)*4+pi,
+            c=(si+1)*4+pj,d=si*4+pj;
+        idx.push(a,b2,c,a,c,d);}
+      idx.push(0,1,2,0,2,3,12,14,13,12,15,14);
+      var geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',
+        new THREE.BufferAttribute(new Float32Array(pos),3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      paint(geo,r,g,b);}
+    function plate(w,h,d,x,y,z,rx,c){
+      var geo=new THREE.BoxGeometry(w,h,d);
+      if(rx)geo.rotateX(rx);
+      geo.translate(x,y+0.12,z);paint(geo,c[0],c[1],c[2]);}
+    function disc(r,h,seg,x,y,z,c){
+      var geo=new THREE.CylinderGeometry(r,r,h,seg);
+      geo.translate(x,y+0.12,z);paint(geo,c[0],c[1],c[2]);}
+    var DARK=[0.10,0.10,0.105],STEEL=[0.22,0.23,0.25],
+        RUST=[0.34,0.21,0.11],WHITE=[0.95,0.94,0.88],
+        YEL=[0.98,0.72,0.14],REFL=[1.0,0.74,0.10],
+        REFLB=[0.92,0.92,0.86],SCUFF=[0.05,0.05,0.055],
+        DIRT=[0.16,0.15,0.13],OIL=[0.20,0.20,0.205],
+        LEAF=[0.32,0.28,0.12],LEAF2=[0.20,0.28,0.11],
+        WEED=[0.16,0.30,0.10];
+    for(var i=0;i<8;i++){
+      var x=-9.92+i*3.3,z=16.15;
+      var tv=0.90+((i*37)%10)*0.022;
+      prism(x,z,0.66*tv,0.60*tv,0.50*tv);
+      /* top groove + cross slots */
+      plate(1.44,0.010,0.05,x,0.140,z,0,DIRT);
+      [-0.48,0.48].forEach(function(dx){
+        plate(0.03,0.012,0.085,x+dx,0.140,z,0,DARK);});
+      /* anchor bolts: rust ring, washer, hex nut */
+      [-0.68,0.68].forEach(function(dx){
+        disc(0.048,0.006,8,x+dx,0.141,z,RUST);
+        disc(0.024,0.020,6,x+dx,0.150,z,STEEL);});
+      /* worn paint bands + reflectors, both slopes */
+      [1,-1].forEach(function(sd){
+        var rx=sd*-0.31, fz=z+sd*0.069;
+        if(sd>0)[-0.62,-0.21,0.21,0.62]
+        .forEach(function(dx,bi){
+          if((i+bi)%4===3)return;
+          plate(0.36,0.095,0.010,x+dx,0.072,fz+0.004,rx,
+            (bi+i)%2?YEL:WHITE);});
+        [-0.42,0.42].forEach(function(dx){
+          plate(0.22,0.078,0.012,x+dx,0.050,
+            z+sd*0.084,rx,DARK);
+          for(var ci=0;ci<2;ci++)
+            plate(0.090,0.058,0.014,
+              x+dx-0.051+ci*0.102,0.050,z+sd*0.086,rx,
+              sd>0?REFL:REFLB);});
+        /* base dirt line, front only */
+        if(sd>0)plate(1.66,0.030,0.010,x,0.016,
+          z+0.092,0,DIRT);});
+      /* tire scuffs + paint transfer, front face */
+      var sx=-0.55+((i*53)%90)/100;
+      plate(0.42,0.035,0.009,x+sx,0.038,z+0.085,-0.31,SCUFF);
+      plate(0.26,0.022,0.009,x+sx+0.18,0.062,z+0.078,
+        -0.31,WHITE);
+      plate(0.30,0.028,0.009,x-sx*0.7,0.034,z+0.087,
+        -0.31,SCUFF);
+      /* corner chips */
+      plate(0.09,0.05,0.06,x-0.82,0.105,z+0.03,0,DIRT);
+      /* oil stain + leaf litter at the foot */
+      var oil=new THREE.CylinderGeometry(0.17,0.17,0.006,8);
+      oil.scale(1.6,1,0.6);
+      oil.translate(x+0.25-((i*29)%50)/100,0.124,z+0.30);
+      paint(oil,OIL[0],OIL[1],OIL[2]);
+      for(var li=0;li<2;li++)
+        plate(0.09,0.010,0.06,
+          x-0.7+((li*41+i*67)%140)/100,0.008,
+          z+0.16+((li*31+i*17)%20)/100,0,
+          li%2?LEAF:LEAF2);
+      /* weed tufts at the ends */
+      [-0.90,0.90].forEach(function(dx,wi){
+        for(var wb=0;wb<2;wb++)
+          plate(0.016,0.11+wb*0.025,0.05,
+            x+dx+(wb-1)*0.03,0.055,z+(wi?0.05:-0.04),
+            (wb-1)*0.35,WEED);});}
+  })();
+  window.__stop106={stops:8,kit:'fac49trim'};
+  /* v0.10.107 traffic cones (loop: v0.10.106 README
+     candidate). Audit: six Sculta cones were identical
+     smooth clones -- one orange frustum, one clean white
+     band, near-invisible square base, no fading, scuffs,
+     dirt or tilt, reading as toy plastic at arm's length.
+     Rebuilt in the same merged trim kit (1 draw, 0 extra
+     draws), same six positions/footprint: stacked frustum
+     bands with per-cone sun-fade tint (one cone paler, one
+     deeper), two segmented reflective bands with dirt gaps
+     and a peeling flap, dark top hole + rolled rim, scuff
+     arcs and paint-transfer streaks low on the body, black
+     rubber base (stepped, corner wear, grip ribs, dirt
+     ring, leaf litter), slight per-cone tilt/rotation, one
+     cone knocked a few degrees. Bases sit on their actual
+     surfaces (apron 0.12 at z15.9, lot/sidewalk 0 else).
+     Weathering: fac49 mode-4 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-106
+     recipe family). Optimisation offsets: blade91 bead/
+     ring torus segments cut + removed GLB collects;
+     layout/collision untouched, cabinets/furniture
+     untouched, indoor ~4000K and lights untouched,
+     awning/procedural v0.10.42/fur/tail not restored,
+     NPC tejun tables untouched. */
+  (function(){
+    var ORG=[1.05,0.34,0.07],ORGP=[0.98,0.47,0.20],
+        ORGD=[0.92,0.28,0.05],WHT=[0.93,0.92,0.88],
+        WHTD=[0.78,0.77,0.72],RUB=[0.08,0.08,0.085],
+        RUBL=[0.16,0.16,0.17],SCUFF=[0.10,0.09,0.09],
+        DIRT=[0.24,0.20,0.14],LEAF=[0.32,0.28,0.12];
+    var spots=[[-12.6,15.9,0.12],[12.6,15.9,0.12],
+      [-12.6,20.9,0],[12.6,20.9,0],[-3,28.9,0],[8,28.9,0]];
+    spots.forEach(function(sp,ci){
+      var x=sp[0],z=sp[1],gy=sp[2];
+      var rot=(ci*1.37)%3.14, tilt=ci===4?0.055:
+        ((ci*29)%5-2)*0.012, tdir=rot+0.7;
+      var org=ci===1?ORGP:(ci===5?ORGD:ORG);
+      function xf(geo,ly){
+        geo.translate(0,ly,0);
+        if(tilt){geo.rotateX(Math.sin(tdir)*tilt);
+          geo.rotateZ(Math.cos(tdir)*tilt);}
+        geo.rotateY(rot);geo.translate(x,gy,z);return geo;}
+      function part(geo,ly,c){paint(xf(geo,ly),c[0],c[1],c[2]);}
+      /* rubber base: stepped square, grip ribs, dirt ring */
+      part(new THREE.BoxGeometry(0.38,0.028,0.38),0.014,RUB);
+      part(new THREE.BoxGeometry(0.32,0.026,0.32),0.040,RUBL);
+      [-0.13,0.13].forEach(function(dx){
+        part(new THREE.BoxGeometry(0.03,0.012,0.30)
+          .translate(dx,0,0),0.058,RUB);});
+      part(new THREE.BoxGeometry(0.42,0.008,0.42),0.004,DIRT);
+      /* body: stacked frustum bands r(y)=0.155-0.19y */
+      var bands=[[0.05,0.20,org],[0.20,0.32,WHT],
+        [0.32,0.42,org],[0.42,0.50,WHTD],[0.50,0.62,org]];
+      bands.forEach(function(bd,bi){
+        var y0=bd[0],y1=bd[1];
+        var r0=0.155-0.19*y0,r1=0.155-0.19*y1;
+        if(bi===1||bi===3){r0+=0.004;r1+=0.004;}
+        part(new THREE.CylinderGeometry(r1,r0,y1-y0,12,1,true),
+          (y0+y1)/2,bd[2]);});
+      /* collar where body meets base + top rim/hole */
+      part(new THREE.CylinderGeometry(0.150,0.168,0.05,12,1,true),
+        0.075,org);
+      part(new THREE.CylinderGeometry(0.042,0.040,0.030,12,1,true),
+        0.632,org);
+      part(new THREE.CylinderGeometry(0.036,0.036,0.006,10),
+        0.640,[0.05,0.04,0.04]);
+      /* reflective band dirt gaps + peeling flap */
+      for(var gi=0;gi<3;gi++){
+        var ga=gi*2.1+ci*0.9;
+        var gap=new THREE.BoxGeometry(0.05,0.10,0.008);
+        gap.rotateY(-ga);
+        gap.translate(Math.sin(ga)*0.104,0,Math.cos(ga)*0.104);
+        part(gap,0.26,DIRT);}
+      var flap=new THREE.BoxGeometry(0.07,0.09,0.006);
+      flap.rotateX(-0.5);flap.rotateY(0.6+ci);
+      flap.translate(Math.sin(0.6+ci)*0.085,0,
+        Math.cos(0.6+ci)*0.085);
+      part(flap,0.46,WHTD);
+      /* scuff arcs + paint transfer low on body */
+      for(var si=0;si<3;si++){
+        var sa=si*2.3+ci*1.1, sy=0.10+si*0.05;
+        var sr=0.155-0.19*sy+0.002;
+        var sc=new THREE.BoxGeometry(0.09,0.022,0.006);
+        sc.rotateY(-sa);
+        sc.translate(Math.sin(sa)*sr,0,Math.cos(sa)*sr);
+        part(sc,sy,si===1?WHTD:SCUFF);}
+      /* leaf litter at foot */
+      for(var li=0;li<2;li++){
+        var lf=new THREE.BoxGeometry(0.09,0.008,0.06);
+        lf.rotateY(li*1.3+ci);
+        lf.translate(0.16+li*0.08,0,0.10-li*0.16);
+        part(lf,0.006,LEAF);}});
+  })();
+  window.__cone107={cones:6,kit:'fac49trim'};
+
+  /* v0.10.108 benches (loop: v0.10.107 README candidate
+     "bench"; user 2026-12-27 realism + optimisation):
+     audit: four benches were one sculta clone -- uniform
+     dark-brown slats, no grain/wear/bolts read at close
+     range, cast frames featureless; worse, the two
+     forecourt benches sat at y=0 while the apron top is
+     y=0.12, burying feet and dropping the seat to ~0.33m.
+     Rebuilt in this merged trim kit (GLB collects
+     removed, no new layer), same four positions/
+     footprint, feet on their actual surfaces (apron
+     0.12 at z15.35, far verge ~0.02 at z29.9):
+     segmented seat/back slats with per-segment sun-fade
+     tint, grain strips, knots, end grain, worn front
+     edge, one replaced newer slat, cast-iron side+centre
+     frames (foot, pads+anchors, legs, bearer, diagonal
+     brace, back upright), wood arm pads on iron tubes,
+     steel stretcher with rust bands, seat/back bolts
+     with rust rings, paint chips, rust weeps, dirt patch
+     + leaf litter under each bench. Weathering: fac49
+     mode-4 shader (decay quoted from norio/
+     tokyo-platform patina.ts MIT, v0.10.49-107 recipe
+     family). Optimisation offsets: ceiling speaker
+     grille torus + smoke-detector/sprinkler cylinder
+     segments, sky dome, roof dish, wall clock and
+     poster discs cut (segment count not readable at
+     their viewing distance) + removed GLB collects;
+     layout/collision untouched, cabinets/furniture
+     untouched, indoor ~4000K and lights untouched,
+     awning/procedural v0.10.42/fur/tail not restored,
+     NPC tejun tables untouched. */
+  (function(){
+    var IRON=[0.16,0.18,0.20],IROND=[0.09,0.10,0.12],
+        CHIP=[0.46,0.48,0.49],STEEL=[0.56,0.58,0.61],
+        RUST=[0.44,0.25,0.13],RUB=[0.08,0.08,0.085],
+        DIRT=[0.33,0.28,0.19],LEAF=[0.34,0.29,0.12],
+        GRAIN=[0.30,0.16,0.07],ENDG=[0.78,0.55,0.32],
+        WORN=[0.82,0.58,0.32];
+    var WOODS=[[0.68,0.36,0.13],[0.62,0.31,0.11],
+      [0.70,0.42,0.18],[0.56,0.28,0.10]];
+    var spots=[[-10.5,15.35,0.12],[9.8,15.35,0.12],
+      [-4,29.9,0.02],[5.5,29.9,0.02]];
+    spots.forEach(function(sp,bi){
+      var bx0=sp[0],bz0=sp[1],gy=sp[2],wood=WOODS[bi];
+      function B(w,h,d,lx,ly,lz,c,rx){
+        var g=new THREE.BoxGeometry(w,h,d);
+        if(rx)g.rotateX(rx);
+        g.translate(bx0+lx,gy+ly,bz0+lz);
+        paint(g,c[0],c[1],c[2]);}
+      function CY(r,len,seg,lx,ly,lz,c,axis){
+        var g=new THREE.CylinderGeometry(r,r,len,seg,1,true);
+        if(axis==='x')g.rotateZ(Math.PI/2);
+        if(axis==='z')g.rotateX(Math.PI/2);
+        g.translate(bx0+lx,gy+ly,bz0+lz);
+        paint(g,c[0],c[1],c[2]);}
+      function tint(base,f){return [base[0]*f,base[1]*f,
+        base[2]*f];}
+      /* dirt patch + leaf litter under bench */
+      [-0.62,0,0.62].forEach(function(dx){B(0.58,0.006,0.80,dx,0.003,0,DIRT);});
+      for(var li=0;li<6;li++){
+        var lx=-0.85+((li*37+bi*13)%17)*0.1,
+            lz=-0.35+((li*23+bi*7)%8)*0.1;
+        B(0.09,0.008,0.06,lx,0.008,lz,
+          li%2?LEAF:DIRT);}
+      /* seat slats: 4 x 5 segments, grain, end grain */
+      [0.21,0.07,-0.07,-0.21].forEach(function(sz,si){
+        var base=(bi===1&&si===1)?[0.85,0.52,0.22]:
+          (bi===3&&si===0)?[0.76,0.54,0.32]:wood;
+        for(var sg=0;sg<5;sg++){
+          var f=0.93+(((sg*7+si*3+bi*5)%5)*0.035);
+          B(0.376,0.045,0.115,-0.76+sg*0.38,0.45,sz,
+            tint(base,f));}
+        B(1.86,0.004,0.013,0,0.474,sz-0.028,GRAIN);
+        B(1.86,0.004,0.009,0,0.474,sz+0.030,
+          tint(GRAIN,1.25));
+        B(0.008,0.040,0.110,-0.954,0.45,sz,ENDG);
+        B(0.008,0.040,0.110,0.954,0.45,sz,ENDG);
+        if(si===0)B(1.88,0.010,0.016,0,0.466,sz+0.055,
+          WORN);});
+      /* knots on seat */
+      for(var ki=0;ki<3;ki++)
+        B(0.034,0.005,0.022,-0.6+ki*0.55+bi*0.07,0.474,
+          [0.21,-0.07,0.07][ki],GRAIN);
+      /* back slats: 3 x 5 segments, tilted, grain front */
+      [[0.68,-0.30],[0.85,-0.335],[1.02,-0.37]]
+      .forEach(function(bs,si){
+        var base=(bi===2&&si===1)?[0.46,0.28,0.14]:wood;
+        for(var sg=0;sg<5;sg++){
+          var f=0.94+(((sg*5+si*7+bi*3)%5)*0.03);
+          B(0.376,0.13,0.04,-0.76+sg*0.38,bs[0],bs[1],
+            tint(base,f),-0.17);}
+        B(1.86,0.013,0.004,0,bs[0]+0.02,bs[1]+0.024,
+          GRAIN,-0.17);
+        B(0.008,0.12,0.036,-0.954,bs[0],bs[1],ENDG,-0.17);
+        B(0.008,0.12,0.036,0.954,bs[0],bs[1],ENDG,-0.17);});
+      /* cast-iron frames: sides + centre */
+      [-0.82,0,0.82].forEach(function(fx,fi){
+        var fw=fi===1?0.05:0.07;
+        B(fw,0.06,0.86,fx,0.045,0,IRON);
+        [-0.30,0.30].forEach(function(pz){
+          B(0.16,0.025,0.20,fx,0.013,pz,RUB);
+          B(0.03,0.02,0.03,fx,0.082,pz,STEEL);});
+        B(fw,0.44,0.07,fx,0.25,0.26,IRON,0.06);
+        B(fw,1.12,0.07,fx,0.54,-0.34,IRON,-0.14);
+        B(fw,0.06,0.64,fx,0.415,-0.01,IROND);
+        B(0.045,0.56,0.045,fx,0.22,-0.03,IROND,0.72);
+        if(fi!==1){
+          B(0.05,0.30,0.05,fx,0.58,0.23,IRON);
+          /* arm: iron tube + segmented wood pad */
+          CY(0.024,0.64,8,fx,0.715,-0.02,IRON,'z');
+          [-0.20,0,0.20].forEach(function(az,ai){
+            B(0.095,0.03,0.19,fx,
+              0.762-az*0.08,az-0.02,
+              tint(wood,0.92+ai*0.07),0.08);});
+          /* paint chips + rust weep on outer face */
+          var ox=fx+(fx<0?-0.04:0.04);
+          B(0.006,0.05,0.03,ox,0.30,0.26,CHIP);
+          B(0.006,0.04,0.025,ox,0.72,-0.40,CHIP);
+          B(0.006,0.16,0.02,ox,0.16,-0.30,RUST);}});
+      /* steel stretcher + rust bands */
+      CY(0.022,1.64,10,0,0.18,-0.05,STEEL,'x');
+      [-0.5,0.1,0.55].forEach(function(rx2){
+        CY(0.026,0.035,8,rx2+bi*0.03,0.18,-0.05,RUST,'x');});
+      /* seat bolts + rust rings at each frame */
+      [-0.82,0,0.82].forEach(function(fx){
+        [0.21,0.07,-0.07,-0.21].forEach(function(sz){
+          B(0.042,0.003,0.042,fx,0.474,sz,RUST);
+          B(0.028,0.009,0.028,fx,0.478,sz,STEEL);});});
+      /* back bolts + rust weeps */
+      [-0.82,0.82].forEach(function(fx){
+        [[0.68,-0.30],[0.85,-0.335],[1.02,-0.37]]
+        .forEach(function(bs){
+          B(0.028,0.028,0.008,fx,bs[0],bs[1]+0.026,
+            STEEL,-0.17);
+          B(0.018,0.07,0.004,fx,bs[0]-0.06,bs[1]+0.024,
+            RUST,-0.17);});});});
+  })();
+  window.__bench108={benches:4,kit:'fac49trim'};
+
+  /* v0.10.109 litter bins (loop: v0.10.108 README
+     candidate "bin"; user 2026-12-27 realism +
+     optimisation): audit: three bins were one sculta
+     clone -- smooth green revolve, clean ribs, empty
+     dark liner disc, no bag, no trash, no scuffs; and
+     the two forecourt bins sat at y=0 while the apron
+     top is y=0.12, burying the plinth (same fault as
+     benches v0.10.108). Rebuilt in this merged trim
+     kit (GLB collects removed, no new layer), same
+     three positions/footprint/rotations, bases on
+     their actual surfaces (apron 0.12 at z14.75, far
+     verge ~0.02 at z29.6): segmented body bands with
+     per-bin sun-fade tint, vertical ribs, steel
+     bands, rolled rim, folded liner-bag cuff segments
+     (black/blue/grey per bin), dark trash surface
+     with crumpled paper, can and bottle, front plaque
+     with symbol bars + screws, side carry handles
+     with mounts, rim ashtray plate with butts on one
+     bin, low scuff arcs, rust weep under the band,
+     splash-darkened foot, stepped cast plinth with
+     anchor bolts, dirt ring + leaf litter + butts at
+     the foot. Weathering: fac49 mode-4 shader (decay
+     quoted from norio/tokyo-platform patina.ts MIT,
+     v0.10.49-108 recipe family). Optimisation
+     offsets: blade91 bead/ring/retainer torus
+     segments and puddle disc segments cut (not
+     readable at their viewing distance) + removed
+     GLB collects; layout/collision untouched,
+     cabinets/furniture untouched, indoor ~4000K and
+     lights untouched, awning/procedural v0.10.42/
+     fur/tail not restored, NPC tejun untouched. */
+  (function(){
+    var STEEL=[0.56,0.58,0.61],STEELD=[0.38,0.40,0.42],
+        IRON=[0.16,0.18,0.20],RUST=[0.44,0.25,0.13],
+        DIRT=[0.30,0.26,0.18],LEAF=[0.34,0.29,0.12],
+        WHITE=[0.90,0.90,0.86],TEAL=[0.10,0.42,0.48],
+        PAPER=[0.86,0.84,0.78],PAPER2=[0.72,0.68,0.58],
+        TRASH=[0.10,0.10,0.09],BUTT=[0.80,0.72,0.55],
+        SCUFF=[0.62,0.64,0.60];
+    var GREENS=[[0.20,0.42,0.37],[0.25,0.46,0.39],
+      [0.17,0.37,0.33]];
+    var BAGS=[[0.07,0.07,0.08],[0.16,0.26,0.52],
+      [0.42,0.44,0.46]];
+    var spots=[[0.9,14.75,0.12,0],[-6.2,14.75,0.12,1.2],
+      [12.8,29.6,0.02,0.4]];
+    spots.forEach(function(sp,bi){
+      var bx0=sp[0],bz0=sp[1],gy=sp[2],rot=sp[3];
+      var green=GREENS[bi],bag=BAGS[bi];
+      function tint(b,f){return [b[0]*f,b[1]*f,b[2]*f];}
+      function xf(geo,lx,ly,lz){
+        geo.translate(lx,ly,lz);geo.rotateY(rot);
+        geo.translate(bx0,gy,bz0);return geo;}
+      function part(geo,lx,ly,lz,c){
+        paint(xf(geo,lx,ly,lz),c[0],c[1],c[2]);}
+      function B(w,h,d,lx,ly,lz,c,ry,rx){
+        var g=new THREE.BoxGeometry(w,h,d);
+        if(rx)g.rotateX(rx);if(ry)g.rotateY(ry);
+        part(g,lx,ly,lz,c);}
+      /* dirt ring + leaf litter + butts at foot */
+      part(new THREE.CylinderGeometry(0.46,0.48,0.006,12),
+        0,0.003,0,DIRT);
+      for(var li=0;li<4;li++){
+        var la=li*1.7+bi*0.9;
+        B(0.09,0.008,0.06,Math.sin(la)*0.44,0.008,
+          Math.cos(la)*0.44,li%2?LEAF:DIRT,la);}
+      for(var ci2=0;ci2<3;ci2++){
+        var ca=ci2*2.2+bi;
+        B(0.012,0.008,0.035,Math.sin(ca)*0.40,0.008,
+          Math.cos(ca)*0.40,BUTT,ca);}
+      /* stepped cast plinth + anchor bolts */
+      part(new THREE.CylinderGeometry(0.33,0.35,0.05,14),
+        0,0.025,0,IRON);
+      part(new THREE.CylinderGeometry(0.30,0.32,0.05,14),
+        0,0.07,0,tint(IRON,1.25));
+      for(var ab=0;ab<4;ab++){
+        var aa=ab*Math.PI/2+0.4;
+        B(0.03,0.02,0.03,Math.sin(aa)*0.30,0.055,
+          Math.cos(aa)*0.30,STEELD,aa);}
+      /* body: stacked frustum bands r(y)=0.30+0.055y */
+      var bands=[[0.09,0.30],[0.30,0.50],[0.50,0.68],
+        [0.68,0.80],[0.80,0.86]];
+      bands.forEach(function(bd,di){
+        var y0=bd[0],y1=bd[1];
+        var r0=0.30+0.055*y0,r1=0.30+0.055*y1;
+        if(di===4){r0=0.345;r1=0.355;}
+        var f=0.94+((di*3+bi)%4)*0.045;
+        if(di===0)f*=0.72; /* splash-darkened foot */
+        part(new THREE.CylinderGeometry(r1,r0,y1-y0,14,1,true),
+          0,(y0+y1)/2,0,tint(green,f));});
+      /* vertical ribs following the taper */
+      for(var ri=0;ri<16;ri++){
+        var ra=ri/16*Math.PI*2;
+        var rib=new THREE.BoxGeometry(0.028,0.62,0.020);
+        rib.rotateX(-0.055);rib.rotateY(-ra);
+        part(rib,Math.sin(ra)*0.332,0.46,
+          Math.cos(ra)*0.332,tint(green,0.82));}
+      /* steel bands + rust weep under upper band */
+      [0.18,0.72].forEach(function(by){
+        part(new THREE.CylinderGeometry(
+          0.308+0.055*by,0.308+0.055*by,0.032,14,1,true),
+          0,by,0,STEELD);});
+      for(var wi=0;wi<3;wi++){
+        var wa=wi*2.3+bi*1.1+0.5;
+        B(0.020,0.14,0.006,Math.sin(wa)*0.345,0.63,
+          Math.cos(wa)*0.345,RUST,-wa);}
+      /* rolled rim */
+      var rim=new THREE.TorusGeometry(0.345,0.026,6,20);
+      rim.rotateX(Math.PI/2);
+      part(rim,0,0.865,0,tint(green,0.85));
+      /* folded liner-bag cuff: irregular segments */
+      for(var gi=0;gi<12;gi++){
+        var ga=gi/12*Math.PI*2;
+        var gh=0.07+((gi*7+bi*3)%4)*0.018;
+        var seg=new THREE.BoxGeometry(0.165,gh,0.016);
+        seg.rotateX(0.10+((gi%3)-1)*0.06);
+        seg.rotateY(-ga);
+        part(seg,Math.sin(ga)*0.352,0.865-gh/2+0.03,
+          Math.cos(ga)*0.352,tint(bag,0.9+(gi%3)*0.12));}
+      /* dark trash surface + contents */
+      part(new THREE.CylinderGeometry(0.315,0.315,0.02,14),
+        0,0.76,0,TRASH);
+      var ball=new THREE.SphereGeometry(0.055,7,5);ball.scale(1,0.8,1);
+      part(ball,-0.10,0.80,0.06,PAPER);
+      var ball2=new THREE.SphereGeometry(0.042,7,5);ball2.scale(1,0.8,1);
+      part(ball2,0.12,0.79,-0.08,PAPER2);
+      part(new THREE.CylinderGeometry(0.033,0.033,0.11,10),
+        0.05,0.815,0.12,[0.72,0.16,0.12]);
+      if(bi!==1){
+        var bot=new THREE.CylinderGeometry(0.030,0.034,0.16,10);
+        bot.rotateZ(1.25);
+        part(bot,-0.02,0.80,-0.14,[0.35,0.55,0.60]);}
+      /* front plaque + symbol bars + screws */
+      B(0.24,0.18,0.014,0,0.58,0.342,WHITE,0,-0.055);
+      B(0.20,0.028,0.006,0,0.635,0.352,TEAL,0,-0.055);
+      [-0.055,0,0.055].forEach(function(dx,i){
+        B(0.030,0.075,0.006,dx,0.565,0.352,
+          i===1?TEAL:tint(TEAL,0.7),0,-0.055);});
+      B(0.14,0.016,0.006,0,0.505,0.350,STEELD,0,-0.055);
+      [[-0.10,0.655],[0.10,0.655],[-0.10,0.505],
+       [0.10,0.505]].forEach(function(sc){
+        B(0.014,0.014,0.008,sc[0],sc[1],0.352,STEELD);});
+      /* side carry handles + mounts */
+      [-1,1].forEach(function(sd){
+        var hd=new THREE.TorusGeometry(0.065,0.013,6,14);
+        hd.rotateY(Math.PI/2);
+        part(hd,sd*0.365,0.66,0,STEEL);
+        B(0.03,0.05,0.05,sd*0.345,0.725,0,STEELD);
+        B(0.03,0.05,0.05,sd*0.345,0.595,0,STEELD);});
+      /* rim ashtray plate + butts (forecourt bins) */
+      if(bi!==2){
+        part(new THREE.CylinderGeometry(0.085,0.07,0.018,12),
+          0.24,0.885,0.24,STEELD);
+        B(0.012,0.008,0.04,0.22,0.898,0.23,BUTT,0.6);
+        B(0.012,0.008,0.04,0.27,0.898,0.26,BUTT,-0.4);}
+      /* low scuff arcs */
+      for(var si=0;si<3;si++){
+        var sa=si*2.1+bi*1.3+0.8,sy=0.16+si*0.09;
+        B(0.10,0.020,0.006,Math.sin(sa)*(0.305+0.055*sy),sy,
+          Math.cos(sa)*(0.305+0.055*sy),SCUFF,-sa);}});
+  })();
+  window.__bin109={bins:3,kit:'fac49trim'};
+
+  /* v0.10.110 bicycles + bike rack (loop: v0.10.109
+     README candidate "bicycle + bike_rack"; user
+     2026-12-27 realism + optimisation). Audit worse
+     than clones: two identical red sculta bicycles
+     (1.87m long) were centred 0.8m apart on the same
+     line, so they interpenetrated each other, the
+     rack U-hoops (plane YZ at x=10.4/11.2/12.0/12.8)
+     crossed through both frames, and everything sat
+     at y=0 with wheels/feet buried 0.12 under the
+     apron top. Rebuilt in this merged trim kit (GLB
+     collects removed, no new layer): same two bays
+     (hoops x=11.2/12.0) but parked parallel beside
+     their hoops leaning on them, clear of the wall
+     hedge, bases on the apron (y=0.12), opposite
+     facing.
+     Two differentiated mamachari: red with wire
+     front basket (paper bag, greens, bottle), rear
+     rack + cable lock, centre stand; teal with rear
+     crate + bag, ring lock, side stand, higher
+     saddle. Both: segmented tyres with sidewall
+     stripe, rims, 14 cross-laced spokes/wheel, hubs,
+     step-through frame tubes, fork, swept bars,
+     grips, bell, brake levers + cables, dynamo lamp,
+     saddle + springs, chainring/chain/cog, crank +
+     pedals, full mudguards + stays, tail reflector,
+     frame decal stripe, rust spots, dirt splash.
+     Rack: four galv U-hoops (one empty hoop slightly
+     bent), foot plates + anchor bolts + collars,
+     scuff bands, red reflectors, rust at feet, worn
+     bay lines, leaf litter. Weathering: fac49 mode-4
+     shader (decay quoted from norio/tokyo-platform
+     patina.ts MIT, v0.10.49-109 recipe family).
+     Optimisation: removing the GLB collects drops
+     ~17.4k tris of 40-seg torus tyres / 16-seg
+     collars and their material buckets; the rebuild
+     is ~1/3 the triangles in the existing 1-draw
+     kit. Cabinets/furniture untouched, judgement/
+     chart/multiplayer/collision untouched, indoor
+     ~4000K and lights untouched, awning/procedural
+     v0.10.42/fur/tail not restored, NPC tejun
+     untouched. */
+  (function(){
+    var TIRE=[0.045,0.045,0.05],STRIPE=[0.55,0.53,0.48],
+        RIM=[0.72,0.74,0.76],SPOKE=[0.62,0.64,0.66],
+        CHROME=[0.78,0.80,0.82],STEELD=[0.30,0.32,0.34],
+        IRON=[0.14,0.15,0.16],RUST=[0.42,0.23,0.12],
+        DIRT=[0.30,0.27,0.20],LEAF=[0.34,0.29,0.12],
+        REDL=[0.62,0.08,0.06],AMBER=[0.80,0.42,0.08],
+        LENS=[0.88,0.84,0.68],WHITE=[0.88,0.88,0.84],
+        GALV=[0.52,0.55,0.58],GALVD=[0.36,0.39,0.42];
+    function tint(b,f){return [b[0]*f,b[1]*f,b[2]*f];}
+    /* ---- one bicycle, local +x forward, ground y=0 ---- */
+    function bike(cx,cz,rot,lean,frame,opt){
+      function part(geo,c){
+        geo.rotateX(lean);geo.rotateY(rot);
+        geo.translate(cx,0.12,cz);
+        paint(geo,c[0],c[1],c[2]);}
+      function T(ax,ay,az,bx,by,bz,r,c,seg){
+        var dx=bx-ax,dy=by-ay,dz=bz-az;
+        var len=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        var g=new THREE.CylinderGeometry(r,r,len,seg||6,1,true);
+        g.applyQuaternion(new THREE.Quaternion()
+          .setFromUnitVectors(new THREE.Vector3(0,1,0),
+            new THREE.Vector3(dx/len,dy/len,dz/len)));
+        g.translate((ax+bx)/2,(ay+by)/2,(az+bz)/2);
+        part(g,c);}
+      function B(w,h,d,x,y,z,c,ry,rx,rz){
+        var g=new THREE.BoxGeometry(w,h,d);
+        if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);if(ry)g.rotateY(ry);
+        g.translate(x,y,z);part(g,c);}
+      function TOR(R,t,x,y,z,c,arc,rz,sz,seg,tub){
+        var g=new THREE.TorusGeometry(R,t,seg||5,tub||20,arc||Math.PI*2);
+        if(sz)g.scale(1,1,sz);
+        if(rz)g.rotateZ(rz);
+        g.translate(x,y,z);part(g,c);}
+      function SPH(r,x,y,z,c,sx,sy,sz){
+        var g=new THREE.SphereGeometry(r,8,6);
+        g.scale(sx||1,sy||1,sz||1);g.translate(x,y,z);part(g,c);}
+      var FD=tint(frame,0.72),FL=tint(frame,1.18);
+      /* contact dirt under wheels */
+      var cd=new THREE.CylinderGeometry(0.95,0.98,0.006,14);
+      cd.scale(1,1,0.30);cd.translate(0.02,0.004,0);part(cd,DIRT);
+      /* wheels: rear (-0.55) front (0.58), centre y0.36 */
+      [-0.55,0.58].forEach(function(wx,wi){
+        TOR(0.332,0.028,wx,0.36,0,TIRE,0,0,1,6,24);
+        TOR(0.340,0.006,wx,0.36,0.024,STRIPE,0,0,1,3,24);
+        TOR(0.300,0.009,wx,0.36,0,RIM,0,0,1.6,5,24);
+        for(var si=0;si<14;si++){
+          var a=si/14*Math.PI*2,off=(si%2?0.30:-0.30);
+          T(wx+Math.cos(a+off)*0.03,0.36+Math.sin(a+off)*0.03,
+            si%2?0.026:-0.026,
+            wx+Math.cos(a)*0.298,0.36+Math.sin(a)*0.298,0,
+            0.0018,SPOKE,4);}
+        T(wx,0.36,-0.045,wx,0.36,0.045,0.020,STEELD,8);
+        B(0.03,0.03,0.02,wx,0.36,0.055,STEELD);
+        B(0.03,0.03,0.02,wx,0.36,-0.055,STEELD);
+        /* spoke reflector + valve */
+        var ra=wi?2.2:0.7;
+        B(0.07,0.028,0.012,wx+Math.cos(ra)*0.21,
+          0.36+Math.sin(ra)*0.21,0.012,AMBER,0,0,ra);
+        T(wx+0.29,0.30,0,wx+0.315,0.275,0,0.004,IRON,4);
+        /* mudguard: flattened arc + stays + dirt splash */
+        TOR(0.372,0.011,wx,0.36,0,wi?frame:FD,
+          wi?2.1:2.5,wi?0.55:0.35,2.6,4,18);
+        T(wx-0.30,0.55,0.035,wx,0.36,0.04,0.0035,STEELD,4);
+        T(wx-0.30,0.55,-0.035,wx,0.36,-0.04,0.0035,STEELD,4);
+        B(0.16,0.05,0.05,wx-0.33,0.30,0,tint(DIRT,0.8),0,0,0.7);});
+      /* frame: step-through mamachari */
+      var BB=[-0.08,0.30],ST=[-0.25,0.84],
+          HT=[0.40,0.94],HB=[0.46,0.76];
+      T(BB[0],BB[1],0,ST[0],ST[1],0,0.021,frame,7);
+      T(ST[0],ST[1],0,HT[0],HT[1],0,0.019,frame,7);
+      T(HT[0],HT[1],0,HB[0],HB[1],0,0.026,FD,7);
+      T(BB[0],BB[1],0,0.16,0.52,0,0.024,frame,7);
+      T(0.16,0.52,0,HB[0],HB[1],0,0.024,frame,7);
+      T(-0.02,0.44,0,0.30,0.70,0,0.013,FD,6);
+      [-1,1].forEach(function(sd){
+        T(BB[0],BB[1],sd*0.035,-0.55,0.36,sd*0.045,0.011,FD,6);
+        T(ST[0],ST[1]-0.03,sd*0.02,-0.55,0.36,sd*0.045,0.009,FD,6);
+        T(HB[0],HB[1],sd*0.035,0.58,0.36,sd*0.042,0.013,frame,6);});
+      /* decal stripe + rust spots on down tube */
+      B(0.30,0.030,0.052,0.17,0.545,0,WHITE,0,0,0.72);
+      B(0.05,0.02,0.05,0.02,0.40,0,RUST,0,0,0.72);
+      B(0.04,0.018,0.045,-0.19,0.62,0,RUST,0,0,1.25);
+      /* stem + swept handlebar + grips + bell + levers */
+      T(HT[0],HT[1],0,0.35,1.05,0,0.016,CHROME,6);
+      T(0.35,1.05,-0.10,0.35,1.05,0.10,0.013,CHROME,6);
+      [-1,1].forEach(function(sd){
+        T(0.35,1.05,sd*0.10,0.31,1.06,sd*0.21,0.012,CHROME,6);
+        T(0.31,1.06,sd*0.21,0.24,1.05,sd*0.28,0.012,CHROME,6);
+        T(0.27,1.055,sd*0.245,0.19,1.045,sd*0.30,0.019,
+          opt.grip,7);
+        B(0.10,0.012,0.02,0.33,1.00,sd*0.20,STEELD,sd*0.5,0,-0.5);
+        /* brake cable down to fork / rear */
+        T(0.34,1.03,sd*0.12,0.44,0.80,sd*0.05,0.0035,IRON,4);});
+      SPH(0.026,0.36,1.085,-0.09,CHROME,1,0.62,1);
+      /* saddle + springs + seatpost */
+      var sy=opt.saddleY;
+      T(ST[0],ST[1],0,-0.27,sy-0.03,0,0.014,CHROME,6);
+      SPH(0.115,-0.28,sy,0,opt.saddle,1.45,0.34,0.95);
+      B(0.10,0.03,0.05,-0.17,sy-0.015,0,opt.saddle,0,0,-0.18);
+      [-1,1].forEach(function(sd){
+        TOR(0.020,0.005,-0.36,sy-0.045,sd*0.045,STEELD,
+          0,0,1,4,10);});
+      /* crank, chainring, chain, cog, pedals, guard */
+      TOR(0.092,0.010,BB[0],BB[1],0.052,STEELD,0,0,0.7,5,18);
+      TOR(0.038,0.008,-0.55,0.36,0.052,STEELD,0,0,0.7,4,12);
+      T(BB[0],BB[1]+0.09,0.052,-0.55,0.36+0.035,0.052,
+        0.007,IRON,4);
+      T(BB[0],BB[1]-0.09,0.052,-0.55,0.36-0.035,0.052,
+        0.007,IRON,4);
+      B(0.52,0.11,0.012,-0.30,0.345,0.068,FD,0,0,0.06);
+      var pa=opt.pedalA;
+      [-1,1].forEach(function(sd){
+        var ex=BB[0]+Math.cos(pa+(sd>0?0:Math.PI))*0.17,
+            ey=BB[1]+Math.sin(pa+(sd>0?0:Math.PI))*0.17;
+        T(BB[0],BB[1],sd*0.06,ex,ey,sd*0.085,0.011,STEELD,5);
+        B(0.11,0.018,0.075,ex,ey,sd*0.115,IRON);
+        B(0.11,0.008,0.02,ex,ey+0.012,sd*0.145,AMBER);});
+      /* dynamo lamp + tail reflector */
+      T(0.50,0.74,0.05,0.55,0.70,0.05,0.010,STEELD,5);
+      var lamp=new THREE.CylinderGeometry(0.034,0.040,0.07,10);
+      lamp.rotateZ(Math.PI/2-0.25);lamp.translate(0.57,0.70,0.05);
+      part(lamp,CHROME);
+      var lens=new THREE.CylinderGeometry(0.030,0.030,0.010,10);
+      lens.rotateZ(Math.PI/2-0.25);lens.translate(0.605,0.691,0.05);
+      part(lens,LENS);
+      B(0.02,0.045,0.07,-0.905,0.52,0,REDL,0,0,0.5);
+      /* rear rack platform + legs */
+      for(var ri2=0;ri2<5;ri2++)
+        T(-0.80,0.725,-0.09+ri2*0.045,-0.36,0.725,
+          -0.09+ri2*0.045,0.006,CHROME,5);
+      T(-0.80,0.725,-0.10,-0.80,0.725,0.10,0.007,CHROME,5);
+      T(-0.36,0.725,-0.10,-0.36,0.725,0.10,0.007,CHROME,5);
+      [-1,1].forEach(function(sd){
+        T(-0.76,0.725,sd*0.09,-0.55,0.36,sd*0.045,0.006,STEELD,5);
+        T(-0.40,0.725,sd*0.09,-0.55,0.36,sd*0.045,0.006,STEELD,5);});
+      if(opt.basket){
+        /* wire front basket: trapezoid, top y0.99 */
+        var WIRE=[0.20,0.21,0.23];
+        function bp(fx,fy,fz){ /* fx 0..1 front, fy 0..1 up */
+          var y=0.74+fy*0.25;
+          var x=0.54+fx*(0.24+fy*0.08)+fy*0.02;
+          return [x,y,fz*(0.135+fy*0.045)];}
+        [0,0.5,1].forEach(function(fy){
+          var c1=bp(0,fy,-1),c2=bp(1,fy,-1),
+              c3=bp(1,fy,1),c4=bp(0,fy,1);
+          T(c1[0],c1[1],c1[2],c2[0],c2[1],c2[2],0.0045,WIRE,4);
+          T(c2[0],c2[1],c2[2],c3[0],c3[1],c3[2],0.0045,WIRE,4);
+          T(c3[0],c3[1],c3[2],c4[0],c4[1],c4[2],0.0045,WIRE,4);
+          T(c4[0],c4[1],c4[2],c1[0],c1[1],c1[2],0.0045,WIRE,4);});
+        for(var vi=0;vi<=6;vi++){
+          var fz=-1+vi/3;
+          var b1=bp(1,0,fz),t1=bp(1,1,fz);
+          T(b1[0],b1[1],b1[2],t1[0],t1[1],t1[2],0.0035,WIRE,4);
+          var b2=bp(0,0,fz),t2=bp(0,1,fz);
+          T(b2[0],b2[1],b2[2],t2[0],t2[1],t2[2],0.0035,WIRE,4);}
+        for(var hi=0;hi<=4;hi++){
+          var fx=hi/4;
+          [-1,1].forEach(function(sd){
+            var b3=bp(fx,0,sd),t3=bp(fx,1,sd);
+            T(b3[0],b3[1],b3[2],t3[0],t3[1],t3[2],0.0035,WIRE,4);});}
+        [-1,1].forEach(function(sd){
+          T(0.56,0.76,sd*0.10,0.52,0.55,sd*0.04,0.007,STEELD,5);
+          T(0.55,0.97,sd*0.12,0.40,0.96,sd*0.05,0.006,STEELD,5);});
+        /* paper shopping bag + greens + bottle */
+        var bag=new THREE.CylinderGeometry(0.13,0.105,0.30,4);
+        bag.rotateY(Math.PI/4);bag.scale(1.15,1,0.82);
+        bag.translate(0.68,0.93,-0.02);
+        part(bag,[0.72,0.58,0.38]);
+        B(0.20,0.05,0.15,0.68,1.09,-0.02,[0.62,0.48,0.30]);
+        SPH(0.055,0.63,1.13,0.05,[0.22,0.45,0.16],1,0.8,1);
+        SPH(0.045,0.73,1.12,-0.08,[0.30,0.52,0.20],1,0.8,1);
+        var bot=new THREE.CylinderGeometry(0.028,0.032,0.20,8);
+        bot.rotateZ(0.35);bot.translate(0.78,1.02,0.09);
+        part(bot,[0.35,0.55,0.60]);
+        /* cable lock looped on rear rack */
+        TOR(0.105,0.011,-0.58,0.76,0,IRON,0,Math.PI/2,1,5,16);
+        B(0.05,0.07,0.035,-0.58,0.66,0.09,STEELD);
+        /* centre stand */
+        [-1,1].forEach(function(sd){
+          T(-0.16,0.24,sd*0.05,-0.24,0.01,sd*0.10,0.010,STEELD,5);
+          B(0.09,0.015,0.04,-0.24,0.008,sd*0.10,IRON);});
+      }else{
+        /* rear crate with slats + tote bag inside */
+        var CRATE=[0.16,0.20,0.26],CRATED=tint(CRATE,0.75);
+        B(0.42,0.025,0.38,-0.58,0.745,0,CRATED);
+        [0.80,0.885,0.97].forEach(function(cy){
+          B(0.42,0.045,0.018,-0.58,cy,0.185,CRATE);
+          B(0.42,0.045,0.018,-0.58,cy,-0.185,CRATE);
+          B(0.018,0.045,0.38,-0.785,cy,0,CRATE);
+          B(0.018,0.045,0.38,-0.375,cy,0,CRATE);});
+        [-0.76,-0.58,-0.40].forEach(function(px){
+          B(0.03,0.25,0.018,px,0.885,0.185,CRATED);
+          B(0.03,0.25,0.018,px,0.885,-0.185,CRATED);});
+        [-0.12,0,0.12].forEach(function(pz){
+          B(0.018,0.25,0.03,-0.785,0.885,pz,CRATED);
+          B(0.018,0.25,0.03,-0.375,0.885,pz,CRATED);});
+        var tote=new THREE.CylinderGeometry(0.14,0.115,0.26,4);
+        tote.rotateY(Math.PI/4);tote.scale(1.2,1,0.85);
+        tote.translate(-0.58,0.93,0);
+        part(tote,[0.42,0.22,0.24]);
+        TOR(0.075,0.009,-0.58,1.08,0,[0.45,0.24,0.26],
+          Math.PI,0,1,4,12);
+        /* ring lock on rear wheel + side stand */
+        TOR(0.085,0.013,-0.42,0.62,0.055,STEELD,
+          3.6,2.4,0.8,5,14);
+        B(0.045,0.06,0.04,-0.34,0.55,0.055,IRON);
+        T(-0.20,0.26,0.05,-0.34,0.01,0.20,0.010,STEELD,5);
+        B(0.09,0.015,0.04,-0.35,0.008,0.21,IRON);
+        /* extra rust: fork + rack */
+        B(0.035,0.09,0.05,0.52,0.48,0,RUST,0,0,0.42);
+        B(0.10,0.02,0.06,-0.70,0.72,0.06,RUST);}
+      /* leaf litter at wheels */
+      for(var li=0;li<3;li++)
+        B(0.09,0.008,0.06,-0.6+li*0.55,0.008,
+          (li%2?0.22:-0.20),li%2?LEAF:DIRT,li*1.3);}
+    bike(11.42,15.45,Math.PI/2+0.03,-0.055,
+      [0.52,0.09,0.08],
+      {basket:true,saddleY:0.95,saddle:[0.16,0.10,0.07],
+       grip:[0.10,0.09,0.09],pedalA:0.6});
+    bike(12.22,15.45,-Math.PI/2-0.04,0.075,
+      [0.05,0.27,0.31],
+      {basket:false,saddleY:1.00,saddle:[0.09,0.09,0.10],
+       grip:[0.38,0.24,0.14],pedalA:2.2});
+    /* ---- rack: four U-hoops in YZ planes ---- */
+    [10.4,11.2,12.0,12.8].forEach(function(hx,hi){
+      var bend=hi===3?0.035:0; /* empty end hoop knocked */
+      [-1,1].forEach(function(sd){
+        var lz=15.1+sd*0.40;
+        var leg=new THREE.CylinderGeometry(0.030,0.030,0.70,10,1,true);
+        leg.rotateZ(bend*sd);leg.translate(hx+bend*sd*0.3,0.12+0.35,lz);
+        paint(leg,GALV[0],GALV[1],GALV[2]);
+        var col=new THREE.CylinderGeometry(0.045,0.048,0.10,10,1,true);
+        col.translate(hx,0.12+0.07,lz);
+        paint(col,GALVD[0],GALVD[1],GALVD[2]);
+        var ft=new THREE.BoxGeometry(0.17,0.025,0.17);
+        ft.translate(hx,0.12+0.013,lz);
+        paint(ft,GALVD[0],GALVD[1],GALVD[2]);
+        [[-0.06,-0.06],[0.06,-0.06],[-0.06,0.06],[0.06,0.06]]
+        .forEach(function(bo){
+          var bt=new THREE.CylinderGeometry(0.013,0.013,0.028,6);
+          bt.translate(hx+bo[0],0.12+0.032,lz+bo[1]);
+          paint(bt,STEELD[0],STEELD[1],STEELD[2]);});
+        /* scuff band + rust at foot */
+        var sc=new THREE.CylinderGeometry(0.032,0.032,0.05,10,1,true);
+        sc.translate(hx,0.12+0.30+hi*0.03,lz);
+        paint(sc,0.70,0.71,0.70);
+        var ru=new THREE.CylinderGeometry(0.033,0.036,0.06,10,1,true);
+        ru.translate(hx,0.12+0.045,lz);
+        paint(ru,RUST[0],RUST[1],RUST[2]);});
+      var top=new THREE.CylinderGeometry(0.030,0.030,0.80,10,1,true);
+      top.rotateX(Math.PI/2);
+      top.translate(hx+bend,0.12+0.72,15.1);
+      paint(top,GALV[0],GALV[1],GALV[2]);
+      [-1,1].forEach(function(sd){
+        var el=new THREE.SphereGeometry(0.032,8,6);
+        el.translate(hx+bend*0.6,0.12+0.70,15.1+sd*0.40);
+        paint(el,GALV[0],GALV[1],GALV[2]);});
+      /* red reflector on street-side leg */
+      var rf=new THREE.BoxGeometry(0.10,0.05,0.018);
+      rf.translate(hx,0.12+0.55,15.1+0.435);
+      paint(rf,REDL[0],REDL[1],REDL[2]);});
+    /* worn bay lines between hoops */
+    [10.8,11.6,12.4].forEach(function(lx,li){
+      for(var seg=0;seg<4;seg++){
+        if((seg+li)%3===2)continue; /* worn gaps */
+        var ln=new THREE.BoxGeometry(0.07,0.006,0.38);
+        ln.translate(lx,0.124,14.80+seg*0.44);
+        paint(ln,0.62,0.61,0.55);}});
+  })();
+  window.__bike110={bikes:2,hoops:4,kit:'fac49trim'};
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
     roughness:0.84,metalness:0.05,envMapIntensity:0.30});
@@ -4096,7 +4920,7 @@ function roof59Kit(){
     [-0.85,0.85].forEach(function(fx){
       p=L(fx,RY+1.83,0);
       cyl(0.62,0.62,0.05,24,p[0],p[1],p[2],DARK);
-      var ring=new THREE.TorusGeometry(0.62,0.035,8,20);
+      var ring=new THREE.TorusGeometry(0.62,0.035,8,14);
       ring.rotateX(Math.PI/2);ring.translate(p[0],RY+1.87,p[2]);
       paint(ring,GALVD[0],GALVD[1],GALVD[2]);
       for(var bl=0;bl<3;bl++){
@@ -4161,7 +4985,7 @@ function roof59Kit(){
   [[3.4,1.5],[4.0,1.15],[4.45,0.8]].forEach(function(cb){
     box(cb[1],0.045,0.045,12.3,RY+cb[0],10.6,STEEL);
     box(0.045,0.045,cb[1]*0.7,12.3,RY+cb[0],10.6,STEEL);});
-  var dish=new THREE.SphereGeometry(0.55,18,8,0,
+  var dish=new THREE.SphereGeometry(0.55,14,7,0,
     Math.PI*2,0,0.85);
   dish.rotateX(-2.25);dish.translate(11.85,RY+2.55,11.05);
   paint(dish,OFFW[0],OFFW[1],OFFW[2]);
@@ -4825,18 +5649,18 @@ function blade91Kit(){
       GALV=[0.30,0.32,0.34],BOLT=[0.48,0.50,0.51],
       DARK=[0.035,0.045,0.07],CABLE=[0.02,0.02,0.025];
   /* rolled rim bead around the acrylic edge */
-  var bead=new THREE.TorusGeometry(0.812,0.058,10,44);
+  var bead=new THREE.TorusGeometry(0.812,0.058,7,28); /* v0.10.109 seg cut */
   bead.rotateY(Math.PI/2);bead.scale(1,1,1.01);
   bead.translate(CX,CY,CZ);paint(bead,NAVY[0],NAVY[1],NAVY[2]);
   /* inner shadow ring behind the bead, both faces */
   [-0.082,0.082].forEach(function(dx){
-    var ring=new THREE.TorusGeometry(0.782,0.020,8,36);
+    var ring=new THREE.TorusGeometry(0.782,0.020,6,24); /* v0.10.109 seg cut */
     ring.rotateY(Math.PI/2);ring.scale(1,1,1.01);
     ring.translate(CX+dx,CY,CZ);
     paint(ring,DARK[0],DARK[1],DARK[2]);});
   /* acrylic retainer rings + screws, both faces */
   [-0.098,0.098].forEach(function(dx){
-    var ret=new THREE.TorusGeometry(0.752,0.017,8,36);
+    var ret=new THREE.TorusGeometry(0.752,0.017,6,24); /* v0.10.109 seg cut */
     ret.rotateY(Math.PI/2);ret.scale(1,1,1.01);
     ret.translate(CX+dx,CY,CZ);
     paint(ret,NAVY2[0],NAVY2[1],NAVY2[2]);
@@ -6910,8 +7734,8 @@ function in64Kit(){
     bx(-1.95,2.92,13.250,0.045,0.045,0.008,WHITE,0.78);})();
   /* wall clock, north wall */
   (function(){
-    cyl(0,3.15,-13.55,0.21,0.05,FRAME,'z',28);
-    cyl(0,3.15,-13.52,0.185,0.02,WHITE,'z',28);
+    cyl(0,3.15,-13.55,0.21,0.05,FRAME,'z',20);
+    cyl(0,3.15,-13.52,0.185,0.02,WHITE,'z',20);
     for(var i=0;i<12;i++){
       var a=i*Math.PI/6;
       bx(Math.sin(a)*0.155,3.15+Math.cos(a)*0.155,-13.505,
@@ -6923,7 +7747,7 @@ function in64Kit(){
   function poster(x,c1,c2){
     bx(x,1.95,13.335,0.92,1.28,0.035,FRAME);
     bx(x,1.95,13.312,0.82,1.18,0.012,c1);
-    cyl(x,2.22,13.302,0.20,0.010,c2,'z',24);
+    cyl(x,2.22,13.302,0.20,0.010,c2,'z',18);
     bx(x,1.78,13.302,0.58,0.07,0.010,WHITE);
     bx(x-0.08,1.64,13.302,0.42,0.045,0.010,WHITE);
     bx(x+0.05,1.53,13.302,0.30,0.045,0.010,c2);}
@@ -7270,29 +8094,29 @@ function ceil66Kit(){
   /* sprinkler heads between panels */
   [-9.91,-3.30,3.30,9.91].forEach(function(x){
     [-10.29,-3.43,3.43].forEach(function(z){
-      cyl(x,3.992,z,0.048,0.014,WHITE,18);
+      cyl(x,3.992,z,0.048,0.014,WHITE,12);
       cyl(x,3.950,z,0.013,0.075,BRASS,10);
       bx(x,3.905,z,0.075,0.010,0.016,BRASS);
       bx(x,3.905,z,0.016,0.010,0.075,BRASS);
       cyl(x,3.888,z,0.010,0.030,RED,8);
-      cyl(x,3.872,z,0.038,0.008,BRASS,18);});});
+      cyl(x,3.872,z,0.038,0.008,BRASS,12);});});
   /* smoke detectors with LED */
   [[-6.6,-10.29],[6.6,-10.29],[-6.6,-3.43],[6.6,-3.43],
    [-6.6,3.43],[6.6,3.43],[-6.6,10.29],[6.6,10.29]]
   .forEach(function(q){
-    cyl(q[0],3.988,q[1],0.075,0.022,WHITE,22);
-    cyl(q[0],3.968,q[1],0.058,0.020,WHITE,22,0.046);
-    cyl(q[0],3.956,q[1],0.040,0.006,SHADOW,22);
+    cyl(q[0],3.988,q[1],0.075,0.022,WHITE,14);
+    cyl(q[0],3.968,q[1],0.058,0.020,WHITE,14,0.046);
+    cyl(q[0],3.956,q[1],0.040,0.006,SHADOW,14);
     var g=new THREE.BoxGeometry(0.014,0.008,0.014);
     g.translate(q[0]+0.045,3.972,q[1]);
     paint(g,[0.15,0.95,0.35],lens);});
   /* round PA speakers */
   [[0,-10.29],[-9.91,0],[9.91,0],[0,0],[-9.91,6.86],
    [9.91,6.86]].forEach(function(q){
-    cyl(q[0],3.990,q[1],0.125,0.018,TRIM,18);
-    cyl(q[0],3.979,q[1],0.108,0.006,GRILLE,18);
+    cyl(q[0],3.990,q[1],0.125,0.018,TRIM,14);
+    cyl(q[0],3.979,q[1],0.108,0.006,GRILLE,14);
     [0.082,0.054,0.027].forEach(function(r){
-      var t=new THREE.TorusGeometry(r,0.0045,6,16);
+      var t=new THREE.TorusGeometry(r,0.0045,5,12); /* v0.10.108 seg cut */
       t.rotateX(Math.PI/2);
       t.translate(q[0],3.975,q[1]);paint(t,SHADOW);});});
   /* PIR motion sensors */
@@ -9475,28 +10299,23 @@ function vend89Build(root){
     collect('core','sculta','street_lamp',-9.37,0,16.0,-Math.PI/2,1);
     collect('core','sculta','street_lamp',8.82,0,16.0,-Math.PI/2,1);
     collect('core','sculta','street_lamp',-0.28,0,28.57,Math.PI/2,1);
-    collect('core','sculta','bench',-10.5,0,15.35,Math.PI,1);
-    collect('core','sculta','bench',9.8,0,15.35,Math.PI,1);
-    collect('core','sculta','bench',-4,0,29.9,Math.PI,1);
-    collect('core','sculta','bench',5.5,0,29.9,Math.PI,1);
-    [[-12.6,20.9],[12.6,20.9],[-12.6,15.9],[12.6,15.9],
-     [-3,28.9],[8,28.9]].forEach(function(p){
-      collect('hi','sculta','cone',p[0],0,p[1],wxHash(p[0])*3,1);});
-    collect('core','sculta','bin',0.9,0,14.75,0,1);
-    collect('core','sculta','bin',-6.2,0,14.75,1.2,1);
-    collect('core','sculta','bin',12.8,0,29.6,0.4,1);
-    collect('core','sculta','bike_rack',11.6,0,15.1,0,1);
-    collect('core','sculta','bicycle',11.2,0,15.15,0.06,1);
-    collect('core','sculta','bicycle',12.0,0,15.05,-0.05,1);
+    /* v0.10.108: sculta bench collects removed,
+       rebuilt as bench108 benches in fac49Trim() */
+    /* v0.10.107: smooth sculta cone collects removed,
+       rebuilt as cone107 traffic cones in fac49Trim() */
+    /* v0.10.109: sculta bin collects removed,
+       rebuilt as bin109 litter bins in fac49Trim() */
+    /* v0.10.110: sculta bicycle/bike_rack collects
+       removed, rebuilt as bike110 in fac49Trim() */
     collect('core','sculta','signboard',-13.2,0,15.6,0.25,1);
     collect('core','sculta','signboard',13.4,0,28.9,2.85,1);
     /* v0.10.68: guardrail + curb collects removed,
        rebuilt as rail68Kit() merged kit (same lines) */
     /* v0.10.104: flat sculta drain collects removed,
        rebuilt as drain104 grates in fac49Trim() */
-    for(var bx2=0;bx2<8;bx2++)
-      collect('hi','sculta','parking_stop',
-        -9.92+bx2*3.3,0,16.15,0,1);
+    /* v0.10.106: flat sculta parking_stop collects
+       removed, rebuilt as stop106 wheel stops in
+       fac49Trim() */
     flush('core',scene,true);
     flush('hi',outdoorHiGroup,true);
     flush('grass',outdoorHiGroup,true); /* v0.10.54 cast */
@@ -22891,7 +23710,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.105',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.110',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
