@@ -507,7 +507,7 @@ import {pass,uniform,mix,pow,max,min,normalize,positionWorld,
   vec2,vec3,vec4,screenUV,distance,smoothstep,fract,sin,cos,dot,
   cameraPosition,reflect,clamp,length,exp,abs,floor,positionLocal,
   mx_fractal_noise_float,float,texture,atan,asin,attribute,uv,
-  cross,mod,step,varying,uniformArray}
+  cross,mod,step,varying,uniformArray,dFdx,dFdy}
   from 'three/tsl';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -796,11 +796,21 @@ function eqUvNode(dir,rot){
     .add(0.5).add(rot),
     asin(clamp(dir.y,-1.0,1.0)).mul(0.3183099).add(0.5));}
 function hdriSkyNode(dir){
-  var c=texture(skyTexD,eqUvNode(dir,skyUni.uSkyRot.x))
+  /* v0.10.122 seam fix (TSL mirror of WebGL): atan wrap
+     due west made one column sample the coarsest mip;
+     explicit wrap-corrected gradients via .grad() */
+  var suv=eqUvNode(dir,0.0);
+  var sdx0=dFdx(suv),sdy0=dFdy(suv);
+  var sdx=vec2(sdx0.x.sub(floor(sdx0.x.add(0.5))),sdx0.y);
+  var sdy=vec2(sdy0.x.sub(floor(sdy0.x.add(0.5))),sdy0.y);
+  var c=texture(skyTexD,suv.add(vec2(skyUni.uSkyRot.x,0.0)))
+      .grad(sdx,sdy)
       .rgb.mul(skyUni.uGainD).mul(skyUni.uSkyW.x)
-    .add(texture(skyTexN,eqUvNode(dir,skyUni.uSkyRot.y))
+    .add(texture(skyTexN,suv.add(vec2(skyUni.uSkyRot.y,0.0)))
+      .grad(sdx,sdy)
       .rgb.mul(skyUni.uGainN).mul(skyUni.uSkyW.y))
-    .add(texture(skyTexT,eqUvNode(dir,skyUni.uSkyRot.z))
+    .add(texture(skyTexT,suv.add(vec2(skyUni.uSkyRot.z,0.0)))
+      .grad(sdx,sdy)
       .rgb.mul(skyUni.uGainT).mul(skyUni.uSkyW.z));
   var lum=dot(c,vec3(0.3333));
   var sat=skyUni.uSkySat.mul(mix(1.0,
@@ -1433,25 +1443,41 @@ function makeSeaMaterial(){
     .mul(seaUni.uRain.mul(-0.55).add(1.0)));
   col=col.add(vec3(0.75,0.82,0.9).mul(rings.f)
     .mul(fade).mul(0.05));
-  /* v0.10.55 shoreline surf (TSL mirror of WebGL): swash
-     bands shoreward, lace foam scrolled inward, sky-tinted */
+  /* v0.10.121 coastal foam (TSL mirror of WebGL): exposure
+     patches, warped foam distance, residual patches;
+     no sd gate in TSL (node graph), same formulas */
   var out55=normalize(p.sub(vec2(0.0,7.75))
     .add(vec2(0.001,0.0)));
+  var patch121=fbmNode(p.mul(0.052).add(4.7));
+  var expo121=smoothstep(0.22,0.62,patch121)
+    .mul(out55.x.mul(0.92).add(out55.y.mul(0.39))
+      .mul(-0.5).add(0.5).mul(0.32).add(0.68));
+  var sdw=sd.add(fbmNode(p.mul(0.135).add(9.2))
+      .sub(0.5).mul(2.6))
+    .add(patch121.sub(0.5).mul(1.8));
   var fp55=p.add(out55.mul(t.mul(0.42)));
   var lace55=fbmNode(fp55.mul(1.65)).mul(0.62)
     .add(fbmNode(fp55.mul(4.6).add(13.1)).mul(0.38));
-  var swash55=sin(sd.mul(1.45).sub(t.mul(1.05))
-      .add(fbmNode(p.mul(0.22)).sub(0.5).mul(2.6)))
+  var bub121=fbmNode(fp55.mul(8.5).add(t.mul(0.35)));
+  var swash55=sin(sdw.mul(1.45).sub(t.mul(1.05))
+      .add(fbmNode(p.mul(0.22)).sub(0.5).mul(2.6))
+      .add(patch121.mul(4.0)))
     .mul(0.5).add(0.5);
-  /* v0.10.67 foam bands at real waterline sd~2.9 (TSL mirror) */
-  var front55=smoothstep(6.4,2.7,sd);
+  var front55=smoothstep(expo121.mul(3.0).add(5.8),2.55,sdw);
   var band55=pow(swash55,3.0).mul(front55);
-  var shoreFoam=smoothstep(0.42,0.78,
-      lace55.mul(0.80).add(band55.mul(0.65))
-        .add(front55.mul(0.35))).mul(front55);
-  var edgeFoam=smoothstep(3.7,2.85,sd)
-    .mul(smoothstep(0.46,0.78,
-      lace55.add(swash55.mul(0.28))));
+  var shoreFoam=smoothstep(0.42,0.76,
+      lace55.mul(0.78).add(band55.mul(0.62))
+        .add(front55.mul(0.30)).add(bub121.mul(0.10)))
+    .mul(front55).mul(expo121.mul(0.62).add(0.38));
+  var edgeFoam=smoothstep(3.9,2.8,sdw)
+    .mul(smoothstep(0.44,0.76,
+      lace55.add(swash55.mul(0.26)).add(bub121.mul(0.12))))
+    .mul(expo121.mul(0.58).add(0.42));
+  var res121=smoothstep(0.62,0.90,
+      fbmNode(p.mul(0.55).sub(out55.mul(t.mul(0.06)))
+        .add(21.0)))
+    .mul(smoothstep(9.0,4.2,sdw))
+    .mul(smoothstep(2.6,3.6,sdw)).mul(expo121);
   var caps=smoothstep(0.88,1.08,
       crest.mul(2.2).add(lace55.mul(0.30))
         .add(streak57b.mul(0.22)))
@@ -1460,11 +1486,13 @@ function makeSeaMaterial(){
       streak57.mul(0.62).add(streak57b.mul(0.48)))
       .mul(far57).mul(skyUni.uCloud.mul(0.05)
         .add(seaUni.uRain.mul(0.20)).add(0.05)));
-  col=col.mul(smoothstep(4.4,2.7,sd).mul(-0.16).add(1.0));
-  var foam=clamp(shoreFoam.mul(0.38)
-      .add(edgeFoam.mul(0.46)).add(caps),0.0,0.88)
+  col=col.mul(smoothstep(4.4,2.7,sdw).mul(-0.16).add(1.0));
+  var foam=clamp(shoreFoam.mul(0.40)
+      .add(edgeFoam.mul(0.52)).add(res121.mul(0.30))
+      .add(caps),0.0,0.88)
     .mul(skyUni.uNight.mul(-0.72).add(1.0));
-  var foamCol=mix(vec3(0.85,0.89,0.90),refl.mul(0.85),0.42);
+  var foamCol=mix(vec3(0.80,0.85,0.86),refl.mul(0.85),0.42)
+    .mul(lace55.mul(0.38).add(bub121.mul(0.18)).add(0.80));
   col=mix(col,foamCol,foam);
   col=mix(col,vec3(0.60,0.66,0.72),
     seaUni.uSnow.mul(0.42));
@@ -1559,7 +1587,11 @@ var seaUni={uDeep:uniform(new THREE.Color(0x143c56)),
   uRain:uniform(0),uSnow:uniform(0),uDusk:uniform(0)};
 var seaMat=makeSeaMaterial();
 var seaMesh=new THREE.Mesh(
-  new THREE.PlaneGeometry(280,280,72,72),seaMat);
+  /* v0.10.121 optimisation: touch sea 48x48 segs
+     (10,368 -> 4,608 tris; swell wavelength ~19m still
+     sampled at 5.8m cells), desktop keeps 72x72 */
+  new THREE.PlaneGeometry(280,280,
+    IS_TOUCH?48:72,IS_TOUCH?48:72),seaMat);
 seaMesh.rotation.x=-Math.PI/2;
 seaMesh.position.set(0,-0.38,8);
 seaMesh.frustumCulled=false;
@@ -1637,14 +1669,31 @@ scene.add(seaMesh);
       +'diffuseColor.rgb*=1.0-wet55*0.34;'
       +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.36,0.32,0.26),wet55*0.30);'
       +'vec2 sout=normalize(sp-vec2(0.0,7.75)+vec2(0.001,0.0));'
+      /* v0.10.121: sand waterline foam mirrors the sea
+         exposure patches + warped distance (same scales,
+         sandNoise octaves) so gaps/tongues line up across
+         the waterline instead of a second uniform band;
+         faint strandline where the last swash reached */
+      +'float spatch=sandNoise(sp*0.052+4.7)*0.65'
+      +'  +sandNoise(sp*0.16+9.2)*0.35;'
+      +'float sexpo=smoothstep(0.24,0.64,spatch)'
+      +'  *(0.68+0.32*(0.5-0.5*(sout.x*0.92+sout.y*0.39)));'
+      +'float ssdw=ssd+(sandNoise(sp*0.135+9.2)-0.5)*2.2'
+      +'  +(spatch-0.5)*1.5;'
       +'vec2 sfp=sp+sout*uSandTime*0.42;'
       +'float slace=sandNoise(sfp*1.65)*0.62+sandNoise(sfp*4.6+13.1)*0.38;'
-      +'float sswash=0.5+0.5*sin(ssd*1.45-uSandTime*1.05'
-      +'  +(sandNoise(sp*0.22)-0.5)*2.6);'
-      +'float sfoam=smoothstep(2.45,3.05,ssd)'
-      +'  *(1.0-smoothstep(3.05,3.85,ssd))'
-      +'  *smoothstep(0.44,0.74,slace+0.34*sswash);'
-      +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.90,0.92,0.92),sfoam*0.50);'
+      +'float sswash=0.5+0.5*sin(ssdw*1.45-uSandTime*1.05'
+      +'  +(sandNoise(sp*0.22)-0.5)*2.6+spatch*4.0);'
+      +'float sfoam=smoothstep(2.3,3.0,ssdw)'
+      +'  *(1.0-smoothstep(3.0,3.9,ssdw))'
+      +'  *smoothstep(0.44,0.76,slace+0.32*sswash)'
+      +'  *(0.38+0.62*sexpo);'
+      +'float strand=smoothstep(0.14,0.0,abs(ssdw-2.12))'
+      +'  *smoothstep(0.55,0.85,sandNoise(sp*1.9+5.0))'
+      +'  *0.20*sexpo;'
+      +'vec3 sfoamCol=vec3(0.84,0.87,0.86)*(0.85+0.30*slace);'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,sfoamCol,'
+      +'  clamp(sfoam*0.55+strand,0.0,0.72));'
       +'gSandRough=-wet55*0.55+sfoam*0.30;}')
       .replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\n'
@@ -4514,10 +4563,27 @@ function fac49Trim(){
     function tint(b,f){return [b[0]*f,b[1]*f,b[2]*f];}
     /* ---- one bicycle, local +x forward, ground y=0 ---- */
     function bike(cx,cz,rot,lean,frame,opt){
+      /* v0.10.126: rideable mamachari -- geometry is
+         collected per bike in local coords (+x fwd)
+         in buckets so wheels/crank can spin and the
+         whole bike can leave the rack; only the
+         ground dirt / leaf litter stays in the
+         static trim kit at the home bay. */
+      var buckets={frame:[],wf:[],wr:[],crank:[],stand:[]};
+      var cur='frame';
       function part(geo,c){
-        geo.rotateX(lean);geo.rotateY(rot);
-        geo.translate(cx,0.12,cz);
-        paint(geo,c[0],c[1],c[2]);}
+        if(cur==='ground'){
+          geo.rotateX(lean);geo.rotateY(rot);
+          geo.translate(cx,0.12,cz);
+          paint(geo,c[0],c[1],c[2]);return;}
+        var n=geo.attributes.position.count;
+        var col=new Float32Array(n*3);
+        for(var i=0;i<n;i++){col[i*3]=c[0];
+          col[i*3+1]=c[1];col[i*3+2]=c[2];}
+        geo.setAttribute('color',
+          new THREE.BufferAttribute(col,3));
+        if(geo.attributes.uv)geo.deleteAttribute('uv');
+        buckets[cur].push(geo);}
       function T(ax,ay,az,bx,by,bz,r,c,seg){
         var dx=bx-ax,dy=by-ay,dz=bz-az;
         var len=Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -4540,16 +4606,18 @@ function fac49Trim(){
         var g=new THREE.SphereGeometry(r,8,6);
         g.scale(sx||1,sy||1,sz||1);g.translate(x,y,z);part(g,c);}
       var FD=tint(frame,0.72),FL=tint(frame,1.18);
+      cur='ground';
       /* contact dirt under wheels */
       var cd=new THREE.CylinderGeometry(0.95,0.98,0.006,14);
       cd.scale(1,1,0.30);cd.translate(0.02,0.004,0);part(cd,DIRT);
       /* wheels: rear (-0.55) front (0.58), centre y0.36 */
       [-0.55,0.58].forEach(function(wx,wi){
-        TOR(0.332,0.028,wx,0.36,0,TIRE,0,0,1,6,24);
+        cur=wi?'wf':'wr';
+        TOR(0.332,0.028,wx,0.36,0,TIRE,0,0,1,6,20);
         TOR(0.340,0.006,wx,0.36,0.024,STRIPE,0,0,1,3,24);
         TOR(0.300,0.009,wx,0.36,0,RIM,0,0,1.6,5,24);
-        for(var si=0;si<14;si++){
-          var a=si/14*Math.PI*2,off=(si%2?0.30:-0.30);
+        for(var si=0;si<12;si++){
+          var a=si/12*Math.PI*2,off=(si%2?0.30:-0.30);
           T(wx+Math.cos(a+off)*0.03,0.36+Math.sin(a+off)*0.03,
             si%2?0.026:-0.026,
             wx+Math.cos(a)*0.298,0.36+Math.sin(a)*0.298,0,
@@ -4562,6 +4630,7 @@ function fac49Trim(){
         B(0.07,0.028,0.012,wx+Math.cos(ra)*0.21,
           0.36+Math.sin(ra)*0.21,0.012,AMBER,0,0,ra);
         T(wx+0.29,0.30,0,wx+0.315,0.275,0,0.004,IRON,4);
+        cur='frame';
         /* mudguard: flattened arc + stays + dirt splash */
         TOR(0.372,0.011,wx,0.36,0,wi?frame:FD,
           wi?2.1:2.5,wi?0.55:0.35,2.6,4,18);
@@ -4606,13 +4675,17 @@ function fac49Trim(){
         TOR(0.020,0.005,-0.36,sy-0.045,sd*0.045,STEELD,
           0,0,1,4,10);});
       /* crank, chainring, chain, cog, pedals, guard */
+      cur='crank';
       TOR(0.092,0.010,BB[0],BB[1],0.052,STEELD,0,0,0.7,5,18);
+      cur='wr';
       TOR(0.038,0.008,-0.55,0.36,0.052,STEELD,0,0,0.7,4,12);
+      cur='frame';
       T(BB[0],BB[1]+0.09,0.052,-0.55,0.36+0.035,0.052,
         0.007,IRON,4);
       T(BB[0],BB[1]-0.09,0.052,-0.55,0.36-0.035,0.052,
         0.007,IRON,4);
       B(0.52,0.11,0.012,-0.30,0.345,0.068,FD,0,0,0.06);
+      cur='crank';
       var pa=opt.pedalA;
       [-1,1].forEach(function(sd){
         var ex=BB[0]+Math.cos(pa+(sd>0?0:Math.PI))*0.17,
@@ -4620,6 +4693,7 @@ function fac49Trim(){
         T(BB[0],BB[1],sd*0.06,ex,ey,sd*0.085,0.011,STEELD,5);
         B(0.11,0.018,0.075,ex,ey,sd*0.115,IRON);
         B(0.11,0.008,0.02,ex,ey+0.012,sd*0.145,AMBER);});
+      cur='frame';
       /* dynamo lamp + tail reflector */
       T(0.50,0.74,0.05,0.55,0.70,0.05,0.010,STEELD,5);
       var lamp=new THREE.CylinderGeometry(0.034,0.040,0.07,10);
@@ -4681,6 +4755,7 @@ function fac49Trim(){
         TOR(0.105,0.011,-0.58,0.76,0,IRON,0,Math.PI/2,1,5,16);
         B(0.05,0.07,0.035,-0.58,0.66,0.09,STEELD);
         /* centre stand */
+        cur='stand';
         [-1,1].forEach(function(sd){
           T(-0.16,0.24,sd*0.05,-0.24,0.01,sd*0.10,0.010,STEELD,5);
           B(0.09,0.015,0.04,-0.24,0.008,sd*0.10,IRON);});
@@ -4709,23 +4784,81 @@ function fac49Trim(){
         TOR(0.085,0.013,-0.42,0.62,0.055,STEELD,
           3.6,2.4,0.8,5,14);
         B(0.045,0.06,0.04,-0.34,0.55,0.055,IRON);
+        cur='stand';
         T(-0.20,0.26,0.05,-0.34,0.01,0.20,0.010,STEELD,5);
         B(0.09,0.015,0.04,-0.35,0.008,0.21,IRON);
         /* extra rust: fork + rack */
         B(0.035,0.09,0.05,0.52,0.48,0,RUST,0,0,0.42);
         B(0.10,0.02,0.06,-0.70,0.72,0.06,RUST);}
+      cur='ground';
       /* leaf litter at wheels */
       for(var li=0;li<3;li++)
         B(0.09,0.008,0.06,-0.6+li*0.55,0.008,
-          (li%2?0.22:-0.20),li%2?LEAF:DIRT,li*1.3);}
-    bike(11.42,15.45,Math.PI/2+0.03,-0.055,
-      [0.52,0.09,0.08],
-      {basket:true,saddleY:0.95,saddle:[0.16,0.10,0.07],
-       grip:[0.10,0.09,0.09],pedalA:0.6});
-    bike(12.22,15.45,-Math.PI/2-0.04,0.075,
-      [0.05,0.27,0.31],
-      {basket:false,saddleY:1.00,saddle:[0.09,0.09,0.10],
-       grip:[0.38,0.24,0.14],pedalA:2.2});
+          (li%2?0.22:-0.20),li%2?LEAF:DIRT,li*1.3);
+      return buckets;}
+    /* v0.10.126: both mamachari are rideable vehicles
+       (user: 「但我們沒有設計能騎的自行車」). Same
+       home bays / facing / lean as v0.10.110; the
+       group follows the vehicle convention (front
+       +Z, rotation.y=PI-heading), inner turns the
+       bike-local +x forward onto +Z. Wheels and
+       crank are pivot groups so they spin; the
+       stand mesh hides while ridden. */
+    var mamaMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.84,metalness:0.05,
+      envMapIntensity:0.30});
+    fac49Inject(mamaMat,4);matte76(mamaMat,0.22);
+    function mamaMesh(geos){
+      if(!geos.length)return null;
+      var m=new THREE.Mesh(THREE.BufferGeometryUtils
+        .mergeGeometries(geos,false),mamaMat);
+      m.castShadow=true;m.receiveShadow=true;return m;}
+    function registerMama(id,label,cx,cz,heading,lean,
+        frame,opt){
+      var buckets=bike(cx,cz,0,0,frame,opt);
+      var g=new THREE.Group();scene.add(g);
+      var inner=new THREE.Group();
+      inner.rotation.y=-Math.PI/2;g.add(inner);
+      var frameMesh=mamaMesh(buckets.frame);
+      if(frameMesh)inner.add(frameMesh);
+      function pivot(geos,ax,ay){
+        var p=new THREE.Group();p.position.set(ax,ay,0);
+        var m=mamaMesh(geos);
+        if(m){m.position.set(-ax,-ay,0);p.add(m);}
+        inner.add(p);return p;}
+      var wf=pivot(buckets.wf,0.58,0.36);
+      var wr=pivot(buckets.wr,-0.55,0.36);
+      var crank=pivot(buckets.crank,-0.08,0.30);
+      crank.rotation.z=-opt.pedalA;
+      var stand=mamaMesh(buckets.stand);
+      if(stand)inner.add(stand);
+      var v={id:id,label:label,mama:true,group:g,
+        wheels:[],frontWheels:[],spin:[wf,wr],
+        crank:crank,standMesh:stand,
+        px:50+cx/SX,py:50+cz/SZ,heading:heading,
+        homePx:50+cx/SX,homePy:50+cz/SZ,
+        homeHeading:heading,leanParked:lean,lean:lean,
+        speed:0,steer:0,maxSpeed:6.5,radius:0.30,
+        sampleOff:0.52,wheelR:0.36,pedal:opt.pedalA,
+        bellLocal:new THREE.Vector3(0.09,1.085,0.36),
+        seats:{driver:{lat:0,fwd:-0.26,y:0.36},
+               passenger:{lat:0,fwd:-0.58,y:0.50}},
+        driverId:null,passengerId:null,lastSync:0};
+      VEHICLES.push(v);
+      if(typeof syncVehicleMesh==='function')
+        syncVehicleMesh(v);
+      return v;}
+    window.__mamaBikes=[
+      registerMama('mama0','紅車',11.42,15.45,-0.03,
+        -0.055,[0.52,0.09,0.08],
+        {basket:true,saddleY:0.95,
+         saddle:[0.16,0.10,0.07],
+         grip:[0.10,0.09,0.09],pedalA:0.6}),
+      registerMama('mama1','青車',12.22,15.45,
+        Math.PI+0.04,0.075,[0.05,0.27,0.31],
+        {basket:false,saddleY:1.00,
+         saddle:[0.09,0.09,0.10],
+         grip:[0.38,0.24,0.14],pedalA:2.2})];
     /* ---- rack: four U-hoops in YZ planes ---- */
     [10.4,11.2,12.0,12.8].forEach(function(hx,hi){
       var bend=hi===3?0.035:0; /* empty end hoop knocked */
@@ -4772,7 +4905,8 @@ function fac49Trim(){
         ln.translate(lx,0.124,14.80+seg*0.44);
         paint(ln,0.62,0.61,0.55);}});
   })();
-  window.__bike110={bikes:2,hoops:4,kit:'fac49trim'};
+  window.__bike110={bikes:2,hoops:4,kit:'fac49trim',
+    rideable:true};
 
   /* v0.10.111 A-frame signboards (loop: v0.10.110
      README candidate "signboard"; user 2026-12-27
@@ -12331,7 +12465,8 @@ var _steerQ=new THREE.Quaternion(),_zAxis=new THREE.Vector3(0,0,1);
 function syncVehicleMesh(v){
   v.group.position.set(X(v.px),platformHeightAt(v.px,v.py),Z(v.py));
   v.group.rotation.y=Math.PI-v.heading;
-  v.group.rotation.z=(v.id==='bike')?-(v.steer||0)*Math.min(1,Math.abs(v.speed)/6)*0.35:0;
+  v.group.rotation.z=(v.id==='bike')?-(v.steer||0)*Math.min(1,Math.abs(v.speed)/6)*0.35:
+    (v.mama?(v.lean||0):0);
   if(v.frontG)v.frontG.rotation.y=-(v.steer||0)*0.45;
   v.frontWheels.forEach(function(p){p.rotation.y=-(v.steer||0)*0.50;});
   if(v.steerWheel&&v.steerRest){
@@ -15582,7 +15717,22 @@ function animateAvatar(av,phase,blend,airK,now,y){
     var vib=(av.sit==='bike'&&Math.abs(d.speed)<0.6)?
       Math.sin(t*29)*0.006:0;                       /* idle vibration */
     var P; /* target pose angles */
-    if(av.sit==='bike'&&av.sitSeat!=='passenger'){
+    if(av.sit&&av.sit.indexOf('mama')===0){
+      /* 踩踏：雙腿交替踩踏板、扶 swept 把、微前傾，
+         速度越快踩越快，滑行時腳停在踏板上 */
+      av._pedal=(av._pedal||0)+
+        Math.abs(d.speed)*dtn/1000*1.85;
+      var pp=av._pedal,pedK=Math.min(1,Math.abs(d.speed)/1.2);
+      var swL=Math.sin(pp)*0.42*pedK,
+          swR=Math.sin(pp+Math.PI)*0.42*pedK;
+      P={uaL:[-0.72,1.12+d.steer*0.18],
+         uaR:[-0.72,1.12-d.steer*0.18],
+         faL:0.10,faR:0.10,
+         thL:[-1.02+swL,0.30],thR:[-1.02+swR,-0.30],
+         shL:0.92-swL*0.8,shR:0.92-swR*0.8,
+         sp:[0.24+pitch,lean],hd:[-0.10-pitch*0.6,-lean*0.55],
+         hip:[0,lean*0.8],hipY:-0.13,ryL:-1.15,ryR:1.15};
+    }else if(av.sit==='bike'&&av.sitSeat!=='passenger'){
       /* 跨坐扶把：雙手朝把手、雙腳踩踏板、微前傾 */
       P={uaL:[-0.82,1.35+d.steer*0.20],uaR:[-0.82,1.35-d.steer*0.20],
          faL:0.05,faR:0.05,
@@ -16470,7 +16620,18 @@ window.addEventListener('keydown',function(e){
       maiMenuOpen('select');
     else if(maiFPActive())stopPlay();else closeMap();}
   if(e.code==='KeyE'&&!e.repeat&&typeof interactE==='function')interactE();
-  if(e.code==='KeyF'&&!e.repeat&&typeof coinInsertNear==='function')coinInsertNear();
+  if(e.code==='KeyF'&&!e.repeat){
+    /* v0.10.126: F rings the mamachari bell beside /
+       on a bike; elsewhere it stays coin insert */
+    if(typeof riding!=='undefined'&&riding&&
+       riding.v.mama&&typeof bell124Press==='function')
+      bell124Press();
+    else if(!riding&&window.__mamaBikes&&
+       typeof bell124Nearest==='function'&&
+       bell124Nearest().d<2.2)
+      bell124Press();
+    else if(typeof coinInsertNear==='function')
+      coinInsertNear();}
   if(e.code==='KeyV'&&!e.repeat)toggleView();
   /* v0.10.8 keyboard buttons (user mapping): 9 P ; . , J U 8
      = buttons 1..8 (lane 1 upper right, clockwise). Pressing
@@ -17463,7 +17624,10 @@ function mpOnMessage(msg){
       r.av.sit=vv.id;r.av.sitSeat=vh.seat;
       vv.steer=(vh.st||0);syncVehicleMesh(vv);
       r.av.rideDyn={steer:vh.st||0,speed:vh.sp||0,accel:0};
-      r.av.group.scale.setScalar(vv.id==='car'?0.50:0.85);
+      r.av.group.scale.setScalar(vv.id==='car'?0.50:
+        (vv.mama?0.66:0.85));
+      if(vv.mama&&vv.standMesh)
+        vv.standMesh.visible=!vv.driverId;
     }else{r.av.sit=null;r.av.group.scale.setScalar(1);}
     if(msg.play&&msg.play.type){
       if(!r.av.play||r.av.play.type!==msg.play.type)
@@ -17773,6 +17937,7 @@ function nearVehicle(){
   return bd<3.4?best:null;
 }
 function freeSeat(v){
+  if(v.mama)return v.driverId?null:'driver';
   if(!v.driverId)return 'driver';
   if(!v.passengerId)return 'passenger';
   return null;
@@ -17781,9 +17946,17 @@ function enterVehicle(v,seat){
   riding={v:v,seat:seat};
   if(seat==='driver')v.driverId='me';else v.passengerId='me';
   localAvatar.sit=v.id;localAvatar.sitSeat=seat;localAvatar.emoteId=0;
-  localAvatar.group.scale.setScalar(v.id==='car'?0.50:0.85);
+  localAvatar.group.scale.setScalar(v.id==='car'?0.50:
+    (v.mama?0.66:0.85));
   player.grounded=true;player.y=v.seats[seat].y;
-  camYaw=v.heading;camDistTarget=(v.id==='car'?10.5:8.5);camPos=null;
+  camYaw=v.heading;
+  camDistTarget=(v.id==='car'?10.5:(v.mama?6.5:8.5));
+  camPos=null;
+  if(v.mama){ /* stand flips up, bike uprights */
+    if(v.standMesh)v.standMesh.visible=false;
+    v.lean=0;syncVehicleMesh(v);
+    if(typeof vend123Noise==='function')
+      vend123Noise(0.05,'bandpass',900,500,1.2,0.05,0);}
   if(typeof mpPublish==='function')mpSendState();
 }
 function exitVehicle(){
@@ -17793,13 +17966,21 @@ function exitVehicle(){
   else v.passengerId=null;
   /* step out beside the vehicle (left side), fall back to right/behind */
   var rx=Math.cos(v.heading),ry=Math.sin(v.heading);
-  var spots=[[-1.6,0],[1.6,0],[0,-2.6],[0,2.6]];
+  var spots=v.mama?[[-0.9,0],[0.9,0],[0,-1.5],[0,1.5],
+    [-1.6,0],[1.6,0]]:[[-1.6,0],[1.6,0],[0,-2.6],[0,2.6]];
   for(var i=0;i<spots.length;i++){
     var fx=Math.sin(v.heading),fy=-Math.cos(v.heading);
     var nx=v.px+(rx*spots[i][0]+fx*spots[i][1])/SX;
     var ny=v.py+(ry*spots[i][0]+fy*spots[i][1])/SZ;
     if(!collides(nx,ny)){player.px=nx;player.py=ny;break;}
   }
+  if(v.mama){ /* park where you stop: stand down,
+       lean back onto it, never lost or clipped */
+    v.speed=0;v.steer=0;v.lean=v.leanParked;
+    if(v.standMesh)v.standMesh.visible=true;
+    syncVehicleMesh(v);
+    if(typeof vend123Noise==='function')
+      vend123Noise(0.05,'bandpass',700,420,1.2,0.05,0);}
   riding=null;localAvatar.sit=null;localAvatar.group.scale.setScalar(1);player.y=0;player.groundY=0;player.grounded=true;
   camDistTarget=7.2;camPos=null;
   if(typeof mpPublish==='function')mpSendState();
@@ -24201,6 +24382,651 @@ function npcRequestMai(n,songIdx,diffIdx){
   npcSay(n,'miamia 都有人在打耶，等一下再來喵…',3600);
   return false;}
 
+/* ---- v0.10.123 vending machine drink interaction ----
+   Interaction-cycle round 1 (user 2026-12-27 18:55).
+   E in front of the forecourt vending machine buys a
+   drink (coin/beep/display flash/hum, can drops into the
+   pickup flap slot with clunk+bounce), E again picks it
+   up (pop-top fizz, three sips with gulps + bubbles,
+   heart emote), empty can arcs into the litter bin at
+   (0.9,14.75). Flavour rerolls, count persists, nearby
+   passerby cat may react to the clunk. Local visual/
+   sound only; judgement/chart/multiplayer/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC pool/tejun untouched; awning/procedural v0.10.42/
+   fur/tail not restored. Can/bubbles/flash are lazy-built
+   and scene-removed when idle: idle cost zero. */
+var VEND123={px:50+3.4/SX,py:50+14.82/SZ,state:'idle',t:0,
+  flavour:null,count:0,can:null,bub:null,flash:null,
+  vy:0,spin:0,sips:0,popped:false,catCd:0,from:null,to:null,
+  bodyTo:0,bubSeed:null};
+try{var _v123=JSON.parse(localStorage.getItem('vend123')||'{}');
+  VEND123.count=_v123.n||0;}catch(e){}
+var VEND123_FLAVOURS=[
+  {name:'可樂',col:[0.72,0.10,0.12]},
+  {name:'檸檬汽水',col:[0.16,0.62,0.24]},
+  {name:'橘子汽水',col:[0.90,0.45,0.08]},
+  {name:'運動飲料',col:[0.10,0.38,0.78]},
+  {name:'葡萄汽水',col:[0.45,0.20,0.66]}];
+function vend123Label(){
+  if(VEND123.state==='buying'||VEND123.state==='dropping')
+    return '🥤 出貨中…';
+  if(VEND123.state==='ready')
+    return '🥤 拿'+VEND123.flavour.name+'（E）';
+  if(VEND123.state==='drinking'||VEND123.state==='tossing')
+    return '🥤 喝'+VEND123.flavour.name+'中…';
+  return '🥤 買飲料（E）'+
+    (VEND123.count?'・已喝 '+VEND123.count+' 罐':'');}
+function vend123Noise(dur,type,f0,f1,q,vol,delay){
+  try{
+    if(!coinAudio)coinAudio=new (window.AudioContext||
+      window.webkitAudioContext)();
+    if(coinAudio.state==='suspended')coinAudio.resume();
+    var sr=coinAudio.sampleRate;
+    var t0=coinAudio.currentTime+(delay||0);
+    var buf=coinAudio.createBuffer(1,Math.ceil(sr*dur),sr);
+    var ch=buf.getChannelData(0);
+    for(var i=0;i<ch.length;i++)ch[i]=Math.random()*2-1;
+    var src=coinAudio.createBufferSource();src.buffer=buf;
+    var fl=coinAudio.createBiquadFilter();fl.type=type;
+    fl.frequency.setValueAtTime(f0,t0);
+    fl.frequency.exponentialRampToValueAtTime(
+      Math.max(40,f1),t0+dur);
+    fl.Q.value=q;
+    var g=coinAudio.createGain();
+    g.gain.setValueAtTime(vol,t0);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    src.connect(fl);fl.connect(g);
+    g.connect(coinAudio.destination);
+    src.start(t0);src.stop(t0+dur+0.02);
+  }catch(e){}}
+function vend123Tone(type,f0,f1,dur,vol,delay){
+  try{
+    if(!coinAudio)coinAudio=new (window.AudioContext||
+      window.webkitAudioContext)();
+    if(coinAudio.state==='suspended')coinAudio.resume();
+    var t0=coinAudio.currentTime+(delay||0);
+    var o=coinAudio.createOscillator();
+    var g=coinAudio.createGain();
+    o.type=type;
+    o.frequency.setValueAtTime(f0,t0);
+    o.frequency.exponentialRampToValueAtTime(
+      Math.max(30,f1),t0+dur);
+    g.gain.setValueAtTime(vol,t0);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    o.connect(g);g.connect(coinAudio.destination);
+    o.start(t0);o.stop(t0+dur+0.02);
+  }catch(e){}}
+function vend123Build(){
+  if(VEND123.can)return;
+  function part(geo,col,y){
+    geo.translate(0,y,0);
+    if(geo.attributes.uv)geo.deleteAttribute('uv');
+    var n=geo.attributes.position.count;
+    var carr=new Float32Array(n*3);
+    for(var i=0;i<n;i++){
+      carr[i*3]=col[0];carr[i*3+1]=col[1];
+      carr[i*3+2]=col[2];}
+    geo.setAttribute('color',
+      new THREE.BufferAttribute(carr,3));
+    return geo;}
+  var body=new THREE.CylinderGeometry(
+    0.036,0.036,0.102,20,1,true);
+  VEND123.bodyTo=body.attributes.position.count;
+  var geo=THREE.BufferGeometryUtils.mergeGeometries([
+    part(body,[1,1,1],0),
+    part(new THREE.CylinderGeometry(
+      0.0365,0.0365,0.036,20,1,true),
+      [0.92,0.90,0.86],-0.006),
+    part(new THREE.CylinderGeometry(
+      0.030,0.036,0.012,20),[0.75,0.77,0.80],0.057),
+    part(new THREE.CylinderGeometry(
+      0.036,0.030,0.010,20),[0.65,0.67,0.70],-0.056)],
+    false);
+  VEND123.can=new THREE.Mesh(geo,
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.34,metalness:0.55,envMapIntensity:0.7}));
+  VEND123.can.castShadow=true;
+  var N=36,pos=new Float32Array(N*3);
+  VEND123.bubSeed=[];
+  for(var i=0;i<N;i++){
+    VEND123.bubSeed.push(Math.random());
+    pos[i*3]=(Math.random()-0.5)*0.09;
+    pos[i*3+1]=Math.random()*0.38;
+    pos[i*3+2]=(Math.random()-0.5)*0.09;}
+  var bgeo=new THREE.BufferGeometry();
+  bgeo.setAttribute('position',
+    new THREE.BufferAttribute(pos,3));
+  VEND123.bub=new THREE.Points(bgeo,
+    new THREE.PointsMaterial({color:0xdff4ff,size:0.02,
+      transparent:true,opacity:0,depthWrite:false}));
+  VEND123.bub.frustumCulled=false;
+  VEND123.flash=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.21,0.075),
+    new THREE.MeshBasicMaterial({color:0xcfeaff,
+      transparent:true,opacity:0,depthWrite:false}));
+  VEND123.flash.position.set(3.79,1.47,14.815);
+  VEND123.flash.renderOrder=5;}
+function vend123PaintCan(f){
+  var attr=VEND123.can.geometry.attributes.color;
+  for(var i=0;i<VEND123.bodyTo;i++)
+    attr.setXYZ(i,f.col[0],f.col[1],f.col[2]);
+  attr.needsUpdate=true;
+  /* faint self-glow so the can reads in the dark slot */
+  VEND123.can.material.emissive.setRGB(
+    f.col[0]*0.22,f.col[1]*0.22,f.col[2]*0.22);}
+function vend123CatReact(){
+  var now=performance.now();
+  if(now<VEND123.catCd||Math.random()<0.35)return;
+  if(typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'))return;
+    var d=distM(n.px,n.py,VEND123.px,VEND123.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>7)return;
+  VEND123.catCd=now+25000;
+  best.hopT=0;best.interactUntil=now+1500;
+  npcSay(best,['我也要一罐喵！','販賣機出貨了！',
+    '那罐看起來好好喝…'][Math.floor(Math.random()*3)],3000);}
+function vend123Press(){
+  var V=VEND123;
+  if(V.state==='idle'){
+    vend123Build();
+    V.flavour=VEND123_FLAVOURS[
+      Math.floor(Math.random()*VEND123_FLAVOURS.length)];
+    vend123PaintCan(V.flavour);
+    V.state='buying';V.t=0;V.popped=false;
+    coinTone(2093,0,0.06,0.8);coinTone(2637,0.055,0.13,0.8);
+    coinTone(1175,0.22,0.07,0.6);
+    coinTone(1568,0.31,0.09,0.6);
+    vend123Tone('sawtooth',95,82,0.75,0.016,0.30);
+    scene.add(V.flash);
+    updateRidePrompt();
+    return true;}
+  if(V.state==='ready'){
+    V.state='drinking';V.t=0;V.sips=0;
+    V.from=V.can.position.clone();
+    updateRidePrompt();
+    return true;}
+  return true; /* busy: E does not fall through to car */}
+function vend123Finish(){
+  var V=VEND123;
+  V.state='idle';V.t=0;V.popped=false;
+  if(V.can&&V.can.parent)scene.remove(V.can);
+  if(V.bub&&V.bub.parent)scene.remove(V.bub);
+  if(V.flash&&V.flash.parent)scene.remove(V.flash);
+  if(V.can){V.can.scale.set(1,1,1);
+    V.can.quaternion.identity();}
+  updateRidePrompt();}
+function vend123Update(dt){
+  var V=VEND123;
+  if(V.state==='idle')return;
+  V.t+=dt;
+  if(V.flash&&V.flash.parent){
+    V.flash.material.opacity=V.state==='buying'
+      ?0.55*Math.sin(Math.min(1,V.t/0.95)*Math.PI):0;
+    if(V.state!=='buying')scene.remove(V.flash);}
+  if(V.state==='buying'){
+    if(V.t>=0.95){
+      V.state='dropping';V.t=0;V.vy=0;V.spin=2.2;
+      V.can.position.set(3.30,0.92,14.73);
+      V.can.rotation.set(0.4,0,0.25);
+      scene.add(V.can);}
+  }else if(V.state==='dropping'){
+    V.vy-=15*dt;
+    V.can.position.y+=V.vy*dt;
+    V.can.rotation.x+=V.spin*dt;
+    V.can.rotation.z*=Math.max(0,1-3*dt);
+    if(V.can.position.y<=0.305){
+      V.can.position.y=0.305;
+      if(Math.abs(V.vy)>1.1){
+        vend123Noise(0.09,'lowpass',420,140,0.8,0.20);
+        vend123Tone('sine',72,48,0.14,0.16,0);
+        V.vy=-V.vy*0.36;V.spin*=-0.45;
+        vend123CatReact();
+      }else{
+        V.vy=0;V.spin=0;V.state='ready';V.t=0;
+        updateRidePrompt();}}
+  }else if(V.state==='ready'){
+    V.can.rotation.x*=Math.max(0,1-8*dt);
+    V.can.rotation.z*=Math.max(0,1-8*dt);
+  }else if(V.state==='drinking'){
+    if(typeof playing!=='undefined'&&playing||
+       typeof riding!=='undefined'&&riding){
+      vend123Finish();return;}
+    var px=X(player.px),pz=Z(player.py);
+    var fx=Math.sin(player.heading);
+    var fz=-Math.cos(player.heading);
+    var rx=Math.cos(player.heading);
+    var rz=Math.sin(player.heading);
+    /* held at the right-front so it reads from the
+       default behind-player camera */
+    var hand={x:px+fx*0.10+rx*0.48,y:player.y+0.98,
+      z:pz+fz*0.10+rz*0.48};
+    if(V.t<0.45){
+      var k=V.t/0.45,e=k*k*(3-2*k);
+      V.can.position.set(
+        V.from.x+(hand.x-V.from.x)*e,
+        V.from.y+(hand.y-V.from.y)*e+
+          Math.sin(k*Math.PI)*0.16,
+        V.from.z+(hand.z-V.from.z)*e);
+      V.can.rotation.x*=Math.max(0,1-6*dt);
+      if(k>=0.98&&!V.popped){
+        V.popped=true;
+        vend123Noise(0.45,'highpass',4200,1800,0.7,0.12);
+        vend123Tone('square',1900,900,0.05,0.05,0);
+        scene.add(V.bub);}
+    }else{
+      var sipT=[0.7,1.6,2.5],tilt=0;
+      for(var i=0;i<3;i++){
+        var st=V.t-sipT[i];
+        if(st>0&&st<0.75)
+          tilt=Math.max(tilt,Math.sin(st/0.75*Math.PI));
+        if(st>0.18&&V.sips===i){
+          V.sips=i+1;
+          vend123Tone('sine',430,170,0.22,0.10,0);
+          vend123Noise(0.16,'bandpass',850,520,2.2,0.05,0.02);}}
+      var mouthY=player.y+1.30;
+      V.can.position.set(
+        px+fx*(0.10+0.10*tilt)+rx*(0.48-0.18*tilt),
+        hand.y+(mouthY-hand.y)*tilt,
+        pz+fz*(0.10+0.10*tilt)+rz*(0.48-0.18*tilt));
+      var right=new THREE.Vector3(
+        Math.cos(player.heading),0,Math.sin(player.heading));
+      V.can.quaternion.setFromAxisAngle(right,-tilt*1.85);
+      if(V.bub.parent){
+        V.bub.position.copy(V.can.position);
+        V.bub.material.opacity=0.15+0.7*tilt;
+        var bp=V.bub.geometry.attributes.position;
+        for(var j=0;j<V.bubSeed.length;j++){
+          var by=bp.getY(j)+dt*(0.22+V.bubSeed[j]*0.30);
+          if(by>0.42)by=0.02;
+          bp.setY(j,by);}
+        bp.needsUpdate=true;}
+      if(V.t>=3.45){
+        V.count++;
+        try{localStorage.setItem('vend123',
+          JSON.stringify({n:V.count}));}catch(e){}
+        if(typeof playEmote==='function')
+          playEmote(localAvatar,2,performance.now());
+        V.state='tossing';V.t=0;
+        V.from=V.can.position.clone();
+        V.to=Math.hypot(px-0.9,pz-14.75)<7
+          ?new THREE.Vector3(0.9,0.98,14.75):null;
+        if(V.bub.parent)scene.remove(V.bub);
+        updateRidePrompt();}}
+  }else if(V.state==='tossing'){
+    if(!V.to){
+      var s=Math.max(0.01,1-V.t/0.4);
+      V.can.scale.set(s,s,s);
+      if(V.t>=0.4)vend123Finish();
+    }else{
+      var k2=Math.min(1,V.t/0.85);
+      V.can.position.set(
+        V.from.x+(V.to.x-V.from.x)*k2,
+        V.from.y+(V.to.y-V.from.y)*k2+
+          Math.sin(k2*Math.PI)*0.85,
+        V.from.z+(V.to.z-V.from.z)*k2);
+      V.can.rotation.x+=9*dt;V.can.rotation.z+=5*dt;
+      if(k2>=1){
+        vend123Noise(0.10,'bandpass',2600,1500,3,0.14);
+        vend123Tone('square',2350,1600,0.07,0.05,0);
+        vend123Finish();}}}}
+window.__vend123={state:function(){
+  return {state:VEND123.state,
+    flavour:VEND123.flavour?VEND123.flavour.name:null,
+    count:VEND123.count,sips:VEND123.sips,
+    can:VEND123.can&&VEND123.can.parent
+      ?VEND123.can.position.toArray().map(
+        function(v){return +v.toFixed(2);}):null};}};
+
+/* ---- v0.10.124 bicycle bell interaction ----
+   Interaction-cycle round 2 (v0.10.123 candidate).
+   E beside the rack bicycles rings the nearer bell:
+   ding-ding strikes (red 2093Hz, teal 1760Hz base,
+   inharmonic partials), dome wobble, expanding sound
+   rings, nearby passerby cat reacts; 3 quick rings =
+   bigger reaction. Count persists. Local visual/
+   sound only; judgement/chart/multiplayer/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC pool/tejun untouched; awning/procedural
+   v0.10.42/fur/tail not restored. Overlay dome+rings
+   lazy-built, scene-removed when idle: idle cost 0. */
+var BELL124={bikes:[
+  {name:'紅車',wx:11.260,wy:1.198,wz:15.095,freq:2093},
+  {name:'青車',wx:12.214,wy:1.209,wz:15.810,freq:1760}],
+  state:'idle',t:0,which:0,count:0,combo:0,last:0,
+  dome:null,rings:null,catCd:0};
+BELL124.bikes.forEach(function(b){
+  b.px=50+b.wx/SX;b.py=50+b.wz/SZ;});
+try{var _b124=JSON.parse(localStorage.getItem('bell124')||'{}');
+  BELL124.count=_b124.n||0;}catch(e){}
+function bell124SyncPos(){
+  /* v0.10.126: bells ride with their bikes now */
+  if(!window.__mamaBikes)return;
+  window.__mamaBikes.forEach(function(v,i){
+    var b=BELL124.bikes[i];if(!b)return;
+    b.px=v.px;b.py=v.py;
+    v.group.updateMatrixWorld();
+    var wp=v.group.localToWorld(v.bellLocal.clone());
+    b.wx=wp.x;b.wy=wp.y;b.wz=wp.z;});}
+function bell124Nearest(){
+  bell124SyncPos();
+  var best=0,bd=1e9;
+  BELL124.bikes.forEach(function(b,i){
+    var d=distM(player.px,player.py,b.px,b.py);
+    if(d<bd){bd=d;best=i;}});
+  return {i:best,d:bd};}
+function bell124Label(){
+  var b=BELL124.bikes[bell124Nearest().i];
+  return '🔔 按'+b.name+'鈴鐺（E）'+
+    (BELL124.count?'・已按 '+BELL124.count+' 次':'');}
+function bell124Strike(freq,delay,vol){
+  /* inharmonic bell partials, fast attack long decay */
+  [[1,1],[2.02,0.55],[2.74,0.32],[3.76,0.16],[5.43,0.07]]
+  .forEach(function(p){
+    vend123Tone('sine',freq*p[0],freq*p[0]*0.999,
+      1.15,vol*p[1],delay);});
+  vend123Noise(0.03,'highpass',5200,3800,0.8,vol*0.5,delay);}
+function bell124Build(){
+  if(BELL124.dome)return;
+  BELL124.dome=new THREE.Mesh(
+    new THREE.SphereGeometry(0.030,14,10),
+    new THREE.MeshStandardMaterial({color:0xd8dde2,
+      roughness:0.22,metalness:0.92,envMapIntensity:1.1}));
+  BELL124.dome.scale.set(1,0.62,1);
+  BELL124.dome.castShadow=true;
+  BELL124.rings=[];
+  for(var i=0;i<3;i++){
+    var r=new THREE.Mesh(
+      new THREE.RingGeometry(0.92,1.0,40),
+      new THREE.MeshBasicMaterial({color:0xfff2c8,
+        transparent:true,opacity:0,side:THREE.DoubleSide,
+        depthWrite:false}));
+    r.renderOrder=6;r.frustumCulled=false;
+    BELL124.rings.push(r);}}
+function bell124CatReact(big){
+  var now=performance.now();
+  if(now<BELL124.catCd)return;
+  if(typeof catNpcs==='undefined')return;
+  var b=BELL124.bikes[BELL124.which];
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'))return;
+    var d=distM(n.px,n.py,b.px,b.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>8)return;
+  if(!big&&Math.random()<0.4)return;
+  BELL124.catCd=now+(big?20000:12000);
+  best.hopT=0;best.interactUntil=now+1500;
+  npcSay(best,big?['叮叮叮！要出發了喵？','鈴鐺三連擊！']:
+    ['叮鈴～','誰按鈴鐺喵？','好清脆的聲音！'],
+    3000);}
+function bell124Press(){
+  var B=BELL124,now=performance.now();
+  if(now-B.last<320)return true; /* thumb cooldown */
+  B.combo=(now-B.last<2600)?B.combo+1:1;
+  B.last=now;
+  B.which=(typeof riding!=='undefined'&&riding&&
+    riding.v.mama)?(riding.v.id==='mama1'?1:0):
+    bell124Nearest().i;
+  bell124SyncPos();
+  var b=B.bikes[B.which];
+  bell124Build();
+  B.state='ringing';B.t=0;
+  B.dome.position.set(b.wx,b.wy,b.wz);
+  if(!B.dome.parent)scene.add(B.dome);
+  B.rings.forEach(function(r){
+    r.position.set(b.wx,b.wy+0.02,b.wz);
+    if(!r.parent)scene.add(r);});
+  bell124Strike(b.freq,0,0.11);
+  bell124Strike(b.freq*1.005,0.17,0.09);
+  if(B.combo>=3){
+    bell124Strike(b.freq*1.335,0.34,0.10);
+    B.combo=0;bell124CatReact(true);
+  }else bell124CatReact(false);
+  B.count++;
+  try{localStorage.setItem('bell124',
+    JSON.stringify({n:B.count}));}catch(e){}
+  updateRidePrompt();
+  return true;}
+function bell124Update(dt){
+  var B=BELL124;
+  if(B.state==='idle')return;
+  B.t+=dt;
+  var k=Math.min(1,B.t/1.15);
+  /* dome wobble: decaying tilt + scale pulse, second
+     strike re-kicks it at t=0.17 */
+  var env=Math.exp(-3.2*B.t)+
+    (B.t>0.17?0.8*Math.exp(-3.2*(B.t-0.17)):0);
+  B.dome.rotation.z=0.38*env*Math.sin(B.t*46);
+  B.dome.rotation.x=0.26*env*Math.cos(B.t*39);
+  var s=1+0.16*env*Math.sin(B.t*46+1.2);
+  B.dome.scale.set(s,0.62*(2-s)*0.5+0.31,s);
+  B.rings.forEach(function(r,i){
+    var rt=(B.t-i*0.17)/0.95;
+    if(rt<0||rt>1){r.material.opacity=0;return;}
+    var rad=0.05+rt*0.55;
+    r.scale.set(rad,rad,1);
+    r.material.opacity=0.85*(1-rt);
+    if(typeof camera!=='undefined')r.lookAt(camera.position);});
+  if(B.t>=1.3){
+    B.state='idle';B.t=0;
+    if(B.dome.parent)scene.remove(B.dome);
+    B.rings.forEach(function(r){
+      if(r.parent)scene.remove(r);});
+    B.dome.rotation.set(0,0,0);
+    B.dome.scale.set(1,0.62,1);}}
+window.__mama={drive:function(dt,f,r){
+  if(typeof riding!=='undefined'&&riding&&riding.v.mama)
+    updateDriving(dt,f,r);},
+  state:function(){
+  return (window.__mamaBikes||[]).map(function(v){
+    return {id:v.id,px:+v.px.toFixed(2),
+      py:+v.py.toFixed(2),
+      heading:+v.heading.toFixed(3),
+      speed:+v.speed.toFixed(2),
+      lean:+v.lean.toFixed(3),
+      driver:v.driverId,
+      stand:!!(v.standMesh&&v.standMesh.visible),
+      wheelRot:+v.spin[0].rotation.z.toFixed(2),
+      crankRot:+v.crank.rotation.z.toFixed(2)};});}};
+window.__bell124={state:function(){
+  return {state:BELL124.state,which:BELL124.which,
+    count:BELL124.count,combo:BELL124.combo,
+    dome:!!(BELL124.dome&&BELL124.dome.parent),
+    rings:BELL124.rings?BELL124.rings.filter(
+      function(r){return !!r.parent;}).length:0};}};
+
+/* ---- v0.10.125 signboard notice flip ----
+   Interaction-cycle round 3 (v0.10.124 candidate).
+   E in front of either v0.10.111 board flips its
+   notice page (3 announcements cycle, top-hinge
+   calendar flip with curl, paper rustle + creak,
+   nearby cat comments; page/count persist). Local
+   visual/sound only; judgement/chart/multiplayer/
+   collision/layout, cabinets/furniture, indoor
+   ~4000K + lights, NPC pool/tejun untouched;
+   awning/procedural v0.10.42/fur/tail not restored.
+   Paper overlay lazy-built, flap hidden when settled. */
+var SIGN125={boards:[
+  {name:'店前看板',cx:-13.2,cz:15.6,ry:0.25,gy:0.12,
+   head:'#0d4d5c',page:0,seen:false},
+  {name:'停車場看板',cx:13.4,cz:28.9,ry:2.85,gy:0.02,
+   head:'#14264d',page:0,seen:false}],
+  pages:[
+   {t:'今日推薦曲',lines:[
+     'PANDORA PARADOXXX（白譜）',
+     'Xaleid◆scopiX（白譜）',
+     '紫譜白譜任你挑，Yu 也會偷看']},
+   {t:'營業小提醒',lines:[
+     '飲料販賣機在門口，投幣出貨',
+     '自行車鈴鐺可以按，叮鈴～',
+     '廁所門要自己開喔，不會自動']} ,
+   {t:'海島散步',lines:[
+     '燈塔晚上會亮，光束慢慢轉',
+     '海邊礁石小心滑，慢慢走',
+     '路人貓可能陪你打一首']}],
+  state:'idle',t:0,which:0,count:0,catCd:0,tex:{}};
+SIGN125.boards.forEach(function(b){
+  b.px=50+b.cx/SX;b.py=50+b.cz/SZ;});
+try{var _s125=JSON.parse(localStorage.getItem('sign125')||'{}');
+  SIGN125.count=_s125.n||0;
+  (_s125.p||[]).forEach(function(p,i){
+    if(SIGN125.boards[i]){SIGN125.boards[i].page=p%3;
+      SIGN125.boards[i].seen=true;}});}catch(e){}
+function sign125Nearest(){
+  var best=0,bd=1e9;
+  SIGN125.boards.forEach(function(b,i){
+    var d=distM(player.px,player.py,b.px,b.py);
+    if(d<bd){bd=d;best=i;}});
+  return {i:best,d:bd};}
+function sign125Label(){
+  var b=SIGN125.boards[sign125Nearest().i];
+  if(SIGN125.state!=='idle')return '📋 翻頁中…';
+  return b.seen?('📋 翻下一頁公告（E）・第 '+(b.page+1)+'/3 頁')
+    :'📋 看看板公告（E）';}
+function sign125Tex(bi,pi){
+  var key=bi+'_'+pi;
+  if(SIGN125.tex[key])return SIGN125.tex[key];
+  var b=SIGN125.boards[bi],p=SIGN125.pages[pi];
+  var c=document.createElement('canvas');
+  c.width=768;c.height=489;
+  var g=c.getContext('2d');
+  g.fillStyle='#f2eddc';g.fillRect(0,0,768,489);
+  g.fillStyle='rgba(120,100,60,0.10)';
+  for(var i=0;i<40;i++)g.fillRect((i*97)%768,(i*57)%489,39,5);
+  g.fillStyle=b.head;g.fillRect(0,0,768,96);
+  g.fillStyle='#f2eddc';
+  g.font='bold 51px sans-serif';g.textBaseline='middle';
+  g.fillText('靜音堂一號店',36,51);
+  g.fillStyle='#c22a1c';
+  g.beginPath();g.arc(693,48,30,0,6.29);g.fill();
+  g.fillStyle='#f2eddc';
+  g.beginPath();g.arc(693,48,15,0,6.29);g.fill();
+  g.fillStyle='#173a42';g.font='bold 66px sans-serif';
+  g.fillText(p.t,36,156);
+  g.fillStyle='#c22a1c';g.fillRect(36,198,225,9);
+  g.fillStyle='#333a3d';g.font='40px sans-serif';
+  p.lines.forEach(function(ln,i){
+    g.fillStyle=i%2?'rgba(13,77,92,0.08)':'rgba(13,77,92,0.16)';
+    g.fillRect(24,228+i*63,720,57);
+    g.fillStyle='#2c3438';g.fillText('・'+ln,39,258+i*63);});
+  g.fillStyle='#b32318';g.fillRect(0,438,768,51);
+  g.fillStyle='#f2eddc';g.font='bold 32px sans-serif';
+  g.fillText('公告第 '+(pi+1)+' / 3 頁　→　按 E 翻下一頁',36,465);
+  var tx=new THREE.CanvasTexture(c);
+  tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;
+  SIGN125.tex[key]=tx;return tx;}
+function sign125Build(bi){
+  var b=SIGN125.boards[bi];
+  if(b.group)return;
+  b.group=new THREE.Group();
+  b.group.position.set(b.cx,b.gy,b.cz);
+  b.group.rotation.y=b.ry;
+  b.base=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.40,0.89),
+    new THREE.MeshStandardMaterial({roughness:0.85,
+      metalness:0,map:sign125Tex(bi,b.page)}));
+  b.base.position.set(0,1.55,0.052);
+  b.base.receiveShadow=true;
+  b.group.add(b.base);
+  b.pivot=new THREE.Group();
+  b.pivot.position.set(0,1.55+0.445,0.058);
+  var fg=new THREE.PlaneGeometry(1.40,0.89,1,12);
+  fg.translate(0,-0.445,0);
+  b.flapBase=fg.attributes.position.array.slice();
+  b.flap=new THREE.Mesh(fg,
+    new THREE.MeshStandardMaterial({roughness:0.85,
+      metalness:0,side:THREE.DoubleSide,
+      map:sign125Tex(bi,b.page)}));
+  b.flap.castShadow=true;b.flap.visible=false;
+  b.pivot.add(b.flap);b.group.add(b.pivot);
+  scene.add(b.group);}
+function sign125CatReact(pi){
+  var now=performance.now();
+  if(now<SIGN125.catCd)return;
+  if(typeof catNpcs==='undefined')return;
+  var b=SIGN125.boards[SIGN125.which];
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'))return;
+    var d=distM(n.px,n.py,b.px,b.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>9||Math.random()<0.35)return;
+  SIGN125.catCd=now+14000;
+  best.hopT=0;best.interactUntil=now+1500;
+  npcSay(best,[
+    ['今日推薦我都打過了喵！','白譜…我先看看就好'],
+    ['鈴鐺真的可以按，我按過！','販賣機的葡萄汽水好喝'],
+    ['晚上燈塔亮起來超漂亮','礁石真的滑，我滑過喵']][pi],
+    3200);}
+function sign125Press(){
+  var S=SIGN125;
+  if(S.state!=='idle')return true;
+  S.which=sign125Nearest().i;
+  var b=S.boards[S.which];
+  sign125Build(S.which);
+  S.from=b.page;
+  S.to=b.seen?(b.page+1)%3:b.page;
+  b.base.material.map=sign125Tex(S.which,S.to);
+  b.base.material.needsUpdate=true;
+  b.flap.material.map=sign125Tex(S.which,S.from);
+  b.flap.material.needsUpdate=true;
+  b.flap.visible=true;
+  b.pivot.rotation.set(0,0,0);
+  S.state=b.seen?'flipping':'revealing';S.t=0;
+  /* paper rustle + post creak */
+  vend123Noise(0.38,'bandpass',900,2600,1.1,0.10,0);
+  vend123Noise(0.30,'bandpass',2400,1100,1.1,0.07,0.30);
+  vend123Tone('sawtooth',96,68,0.42,0.018,0.02);
+  vend123Noise(0.09,'lowpass',420,180,0.8,0.10,0.78);
+  S.count++;
+  b.page=S.to;b.seen=true;
+  try{localStorage.setItem('sign125',JSON.stringify(
+    {n:S.count,p:S.boards.map(function(x){return x.page;})}));
+  }catch(e){}
+  sign125CatReact(S.to);
+  updateRidePrompt();
+  return true;}
+function sign125Update(dt){
+  var S=SIGN125;
+  if(S.state==='idle')return;
+  S.t+=dt;
+  var b=S.boards[S.which];
+  var dur=S.state==='flipping'?0.92:0.62;
+  var k=Math.min(1,S.t/dur);
+  var e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  if(S.state==='flipping'){
+    b.pivot.rotation.x=-Math.PI*e;
+  }else{
+    b.pivot.rotation.x=-0.38*Math.sin(Math.PI*e);
+  }
+  b.pivot.rotation.z=0.012*Math.sin(S.t*22)*
+    Math.exp(-2.4*S.t);
+  /* paper curl: middle bulges toward viewer mid-flip */
+  var pos=b.flap.geometry.attributes.position;
+  var curl=0.16*Math.sin(Math.PI*k);
+  for(var i=0;i<pos.count;i++){
+    var y0=b.flapBase[i*3+1];
+    pos.array[i*3+2]=curl*Math.sin(Math.PI*(-y0/0.89));}
+  pos.needsUpdate=true;
+  if(k>=1){
+    S.state='idle';S.t=0;
+    b.flap.visible=false;
+    b.pivot.rotation.set(0,0,0);
+    for(var j=0;j<pos.count;j++)pos.array[j*3+2]=0;
+    pos.needsUpdate=true;
+    updateRidePrompt();}}
+window.__sign125={state:function(){
+  return {state:SIGN125.state,which:SIGN125.which,
+    count:SIGN125.count,
+    pages:SIGN125.boards.map(function(b){return b.page;}),
+    built:SIGN125.boards.map(function(b){return !!b.group;}),
+    flap:SIGN125.boards.map(function(b){
+      return !!(b.flap&&b.flap.visible);})};}};
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -24225,6 +25051,13 @@ function nearInteract(){
       var d2=distM(player.px,player.py,o.px,o.py);
       if(d2<2.1)consider('vanity',{o:o,i:i},d2,'洗手（E）');
     }});
+  var vd=distM(player.px,player.py,VEND123.px,VEND123.py);
+  if(vd<1.9)consider('vend',null,vd,vend123Label());
+  /* v0.10.126: E beside a bike now mounts it (nearVehicle
+     path); the bell moved to F / the bell button, and
+     E while riding rings it. No 'bell' candidate here. */
+  var sg=sign125Nearest();
+  if(sg.d<2.1)consider('sign',null,sg.d,sign125Label());
   return best;
 }
 function doInteract(it){
@@ -24275,6 +25108,9 @@ function doInteract(it){
     openYuMenu();
     return true;
   }
+  if(it.kind==='vend')return vend123Press();
+  if(it.kind==='bell')return bell124Press();
+  if(it.kind==='sign')return sign125Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -24852,8 +25688,12 @@ function interactE(){
     stopPlay();return;}
   var wd=nearWCDoor();
   if(wd){toggleWCDoor(wd);return;}
+  /* v0.10.123: machine front strip beats the parked car */
+  var itV=nearInteract();
+  if(itV&&itV.kind==='vend'){doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
-  var it=nearInteract(),nc=nearCabinetInfo();
+  /* v0.10.124 optimisation: reuse the scan above */
+  var it=itV,nc=nearCabinetInfo();
   if(it&&(!nc||it.dist<nc.dist)){doInteract(it);return;}
   togglePlay();
 }
@@ -24868,7 +25708,60 @@ function vehicleCollides(v,px,py,heading){
 }
 function updateDriving(dt,f,r){
   var v=riding.v;
-  if(riding.seat==='driver'){
+  if(riding.seat==='driver'&&v.mama){
+    /* v0.10.126 pedalling: W/joystick-up pedals (Shift
+       = stand up and push), coast drag, S brakes then
+       pushes back slowly, Space = both brakes. */
+    var boost=(keys.ShiftLeft||keys.ShiftRight||
+      touchRunHeld)?1.45:1;
+    if(keys.Space){
+      v.speed-=Math.sign(v.speed)*
+        Math.min(Math.abs(v.speed),9*dt);
+    }else if(f>0.05){
+      v.speed+=f*3.1*boost*
+        Math.max(0.12,1-v.speed/(v.maxSpeed*boost))*dt;
+      v.speed-=v.speed*0.10*dt;
+    }else if(f<-0.05){
+      if(v.speed>0.15)v.speed+=f*6.5*dt; /* brake */
+      else v.speed=Math.max(-1.3,v.speed+f*1.6*dt);
+    }else{
+      v.speed-=v.speed*0.32*dt; /* coast */
+      if(Math.abs(v.speed)<0.12)v.speed=0;
+    }
+    v.speed=Math.max(-1.3,Math.min(9.5,v.speed));
+    v.steer+=(r-v.steer)*Math.min(1,dt*6);
+    var nh=v.heading+v.steer*
+      Math.max(0.65,Math.min(1,Math.abs(v.speed)/2.0))*1.80*dt*
+      Math.sign(v.speed||1);
+    var fx=Math.sin(nh),fy=-Math.cos(nh);
+    var nx=v.px+fx*v.speed*dt/SX,
+        ny=v.py+fy*v.speed*dt/SZ;
+    if(vehicleCollides(v,nx,ny,nh)){
+      if(Math.abs(v.speed)>1.5&&
+         typeof vend123Noise==='function')
+        vend123Noise(0.08,'lowpass',500,200,0.7,0.08,0);
+      v.speed=0;}
+    else{v.px=nx;v.py=ny;v.heading=nh;}
+    /* lean into the turn, wobble at walking pace */
+    var leanT=-v.steer*Math.min(1,Math.abs(v.speed)/5)*0.30+
+      (Math.abs(v.speed)>0.2&&Math.abs(v.speed)<1.4?
+        Math.sin(performance.now()/180)*0.02:0);
+    v.lean+=(leanT-v.lean)*Math.min(1,dt*5);
+    var spin=-v.speed*dt/(v.wheelR||0.36);
+    v.spin.forEach(function(p){p.rotation.z+=spin;});
+    v.pedal+=v.speed*dt*1.85;
+    if(v.crank)v.crank.rotation.z=-v.pedal;
+    /* freewheel ratchet ticks while coasting */
+    if(f<=0.05&&v.speed>1.2){
+      v._tick=(v._tick||0)+v.speed*dt;
+      if(v._tick>0.55){v._tick=0;
+        if(typeof vend123Noise==='function')
+          vend123Noise(0.015,'highpass',4200,4200,1,
+            0.012,0);}}
+    syncVehicleMesh(v);
+    if(Math.abs(v.speed)>1.2&&!dragging)
+      camYaw=angleLerp(camYaw,v.heading,Math.min(1,dt*1.6));
+  }else if(riding.seat==='driver'){
     var brake=keys.Space;
     if(brake)v.speed-=Math.sign(v.speed)*Math.min(Math.abs(v.speed),14*dt);
     else{
@@ -24895,12 +25788,44 @@ function updateDriving(dt,f,r){
   v._prevSpeed=v.speed;
   localAvatar.rideDyn={steer:v.steer||0,speed:v.speed,
     accel:Math.max(-8,Math.min(8,acc))};
+  if(v.mama){ /* saddle height follows the ground */
+    var sp2=seatPlanPos(v,riding.seat);
+    player.px=sp2.px;player.py=sp2.py;
+    player.y=platformHeightAt(v.px,v.py)+sp2.y;
+    player.heading=v.heading;
+    player.speedSm=Math.abs(v.speed);
+    return;}
   var sp=seatPlanPos(v,riding.seat);
   player.px=sp.px;player.py=sp.py;player.y=sp.y;
   player.heading=v.heading;
   player.speedSm=Math.abs(v.speed);
 }
+/* v0.10.126 bell button: touch path for the bell now
+   that E beside a bike mounts it. Shown beside a
+   mamachari or while riding one. */
+var bellBtn=document.createElement('button');
+bellBtn.id='bellBtn';bellBtn.type='button';
+bellBtn.textContent='🔔';
+bellBtn.style.cssText='position:fixed;z-index:22;'+
+  'right:18px;bottom:calc(84px + '+
+  'max(env(safe-area-inset-bottom,0px),'+
+  'var(--bottom-padding,0px)));display:none;'+
+  'width:54px;height:54px;border-radius:50%;'+
+  'border:1.5px solid rgba(255,220,140,.8);'+
+  'background:rgba(34,26,8,.92);font-size:24px;'+
+  'cursor:pointer;font-family:inherit';
+document.body.appendChild(bellBtn);
+bellBtn.addEventListener('click',function(){
+  bell124Press();});
+function bellBtnSync(){
+  var show=false;
+  if(typeof riding!=='undefined'&&riding&&riding.v.mama)
+    show=true;
+  else if(!riding&&!playing&&window.__mamaBikes&&
+      bell124Nearest().d<2.2)show=true;
+  bellBtn.style.display=show?'block':'none';}
 function updateRidePrompt(){
+  bellBtnSync();
   if(sitting){
     rideBtn.style.display='block';
     rideBtn.textContent='起身（E）';return;}
@@ -24914,7 +25839,9 @@ function updateRidePrompt(){
   }
   if(riding){
     rideBtn.style.display='block';
-    rideBtn.textContent='下車（E）';
+    rideBtn.textContent=riding.v.mama?
+      '下車（E）・按鈴（F）':'下車（E）';
+    bellBtnSync();
     return;
   }
   var wd=nearWCDoor();
@@ -24924,13 +25851,23 @@ function updateRidePrompt(){
     return;
   }
   var v=nearVehicle();
-  if(v&&freeSeat(v)){
+  var itVp=nearInteract();
+  /* v0.10.125 optimisation: cabinet scan shared by the
+     prompt branch and the mai-mode/coin buttons below
+     (was two OBJECTS scans per 10Hz refresh) */
+  var ncShared=nearCabinetInfo();
+  if(itVp&&itVp.kind==='vend'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(v&&freeSeat(v)){
     rideBtn.style.display='block';
     rideBtn.textContent=(freeSeat(v)==='driver'?
-      (v.id==='car'?'上車開車':'騎機車'):'坐乘客位')+'（E）';
+      (v.id==='car'?'上車開車':
+       (v.mama?'騎'+v.label+'（F 按鈴）':'騎機車')):
+      '坐乘客位')+'（E）';
   }else{
-    var n=nearCabinetInfo();
-    var it2=nearInteract();
+    var n=ncShared;
+    var it2=itVp; /* v0.10.124: one scan per refresh */
     if(it2&&(!n||it2.dist<n.dist)){
       rideBtn.style.display='block';
       rideBtn.textContent=it2.label;
@@ -24966,13 +25903,18 @@ function updateRidePrompt(){
   /* v0.10.14 secondary coin button: keep banking while a道 is
      ready to start (E starts, F / this button inserts) */
   var mb=document.getElementById('maiModeBtns');
-  var ncM=(!playing&&!riding&&!sitting)?nearCabinetInfo():null;
+  /* v0.10.123 optimisation: one cabinet scan shared by
+     the mai-mode and coin buttons (was two extra OBJECTS
+     scans per 10Hz prompt refresh) */
+  var ncAll=(!playing&&!riding&&!sitting)
+    ?ncShared:null;
+  var ncM=ncAll;
   if(mb)mb.style.display=(ncM&&
     PLAY_TYPES[ncM.o.model]==='maimai'&&!ncM.o.maiMode&&
     !npcMaiOccupied(ncM.o))?
     'flex':'none';
   var cb=document.getElementById('coinBtn');
-  var nc2=(!playing&&!riding&&!sitting)?nearCabinetInfo():null;
+  var nc2=ncAll;
   if(cb&&nc2&&PLAY_TYPES[nc2.o.model]==='maimai'&&
      !npcMaiOccupied(nc2.o)&&
      !maiModeLocked(nc2.o,nc2.side)&&
@@ -25185,6 +26127,9 @@ function frame(now){
   if(washing&&(Math.abs(f)>0.08||Math.abs(r)>0.08)){
     washing=null;localAvatar.washPose=false;washFxStop();}
   updateWash(dt);
+  vend123Update(dt); /* v0.10.123 */
+  bell124Update(dt); /* v0.10.124 */
+  sign125Update(dt); /* v0.10.125 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -25270,7 +26215,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.120',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.126',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
