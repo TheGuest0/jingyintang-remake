@@ -1617,7 +1617,19 @@ scene.add(seaMesh);
       '#include <map_fragment>\n'
       +'{vec2 sp=vSandW.xz;'
       +'float grain=sandNoise(sp*14.0)*0.6+sandNoise(sp*3.1)*0.4;'
-      +'diffuseColor.rgb*=0.86+grain*0.28;'
+      /* v0.10.120: skirt read as a pale uniform band --
+         large mottle, wind ripples, dark pebble speckle,
+         warmer/darker dry sand (wet/foam bands below kept) */
+      +'float mottle=sandNoise(sp*0.35)*0.6'
+      +'  +sandNoise(sp*1.4+3.0)*0.4;'
+      +'diffuseColor.rgb*=(0.74+grain*0.32)'
+      +'  *(0.80+0.36*mottle)*vec3(1.04,0.98,0.89);'
+      +'float srip=sin(dot(sp,vec2(0.83,0.55))*7.5'
+      +'  +(mottle-0.5)*8.0);'
+      +'diffuseColor.rgb*=1.0+srip*0.05;'
+      +'float peb=smoothstep(0.92,0.99,sandNoise(sp*17.0+11.0));'
+      +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+      +'  diffuseColor.rgb*0.42,peb*0.55);'
       +'float shell=smoothstep(0.93,0.99,sandNoise(sp*22.0+7.0));'
       +'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.90,0.84),shell*0.5);'
       +'vec2 sq=abs(sp-vec2(0.0,7.75))-vec2(17.0,23.25);'
@@ -1762,25 +1774,8 @@ scene.add(seaMesh);
     apron.receiveShadow=true;scene.add(apron);
     window.__edge67={tris:idx.length/3,perim:NP,
       prof:NQ};})();
-  /* scattered shore rocks, one instanced draw */
-  var rockGeo=new THREE.DodecahedronGeometry(0.55,0);
-  var rocks=new THREE.InstancedMesh(rockGeo,rock,72);
-  var dummy=new THREE.Object3D(),ri=0;
-  for(var i=0;i<72;i++){
-    var t=i/72,px,pz;
-    if(t<0.3){px=ISLE.x0+t/0.3*W;pz=ISLE.z1+2.6;}
-    else if(t<0.5){px=ISLE.x1+2.6;pz=ISLE.z1-(t-0.3)/0.2*D;}
-    else if(t<0.8){px=ISLE.x1-(t-0.5)/0.3*W;pz=ISLE.z0-2.6;}
-    else{px=ISLE.x0-2.6;pz=ISLE.z0+(t-0.8)/0.2*D;}
-    dummy.position.set(px+(wxHash(i*3)-0.5)*1.6,
-      -0.34+wxHash(i*11)*0.22,
-      pz+(wxHash(i*7)-0.5)*1.6);
-    dummy.rotation.set(wxHash(i)*3,wxHash(i*2)*3,0);
-    var s=0.6+wxHash(i*5)*1.3;
-    dummy.scale.set(s,s*0.7,s);
-    dummy.updateMatrix();rocks.setMatrixAt(ri++,dummy.matrix);}
-  rocks.instanceMatrix.needsUpdate=true;
-  scene.add(rocks);
+  /* v0.10.119: instanced dodecahedron shore rocks
+     removed, rebuilt as shore119 kit below */
   /* v0.10.56 lighthouse realism (loop: next fakest named
      in v0.10.55 README). Audit: flat-topped truncated
      cylinder + red band on a perfect cone saucer, no lamp
@@ -5535,6 +5530,95 @@ function fac49Trim(){
     }
   })();
   window.__sign114={frames:1,lamps:7,kit:'fac49trim'};
+  /* v0.10.116 storefront mullion bays (loop: v0.10.115
+     README candidate). Audit: thirteen identical
+     facade_soft GLB bay frames (432 tris each) -- one
+     flat charcoal post + four flat rails per 1.5m bay,
+     no front cap, glazing bead, gasket shadow gap,
+     sill/head flashing, weeps, screws or per-bay fade;
+     the grid read as a printed pattern on the charcoal
+     wall. Rebuilt in this merged trim kit (GLB collect
+     removed, no new layer), same thirteen bay starts,
+     same 1.5m spans, same y0.12-3.22 / face z~13.91,
+     door span still clear: post with proud front cap
+     and rubber gasket beads, three transoms with bead
+     + gasket lines + dirt on top, sloped sill flashing
+     with weep slots, head rail + flashing under the
+     v0.10.114 sign frame, closing post at x=12, joint
+     screws with rust weeps, kick scuffs and paint chips
+     low on the posts, per-bay sun-fade tint. Weathering:
+     fac49 mode-4 shader (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.49-115
+     recipe family). Optimisation: 13 GLB collects
+     (5,616 tris) and the now-empty 'metal' hi-bucket
+     mesh removed (-1 draw), rebuild is thin boxes in
+     the existing kit (0 new draws). Cabinets/furniture
+     untouched, judgement/chart/multiplayer/collision/
+     layout untouched (same spans/face, proud <=0.06m
+     over the old face), indoor ~4000K and lights
+     untouched, awning/procedural v0.10.42/fur/tail not
+     restored, NPC tejun untouched. */
+  (function(){
+    var FRAME=[0.175,0.21,0.245],FRAMED=[0.10,0.125,0.15],
+        CAP=[0.27,0.31,0.35],RUBBER=[0.055,0.055,0.06],
+        STEEL=[0.50,0.52,0.54],GALV=[0.36,0.40,0.44],
+        DARK=[0.06,0.065,0.07],RUST=[0.36,0.21,0.12],
+        DIRT=[0.24,0.21,0.16],CHIP=[0.55,0.56,0.54],
+        SCUFF=[0.42,0.43,0.44];
+    function tint(b,f){return [b[0]*f,b[1]*f,b[2]*f];}
+    function B(w,h,d,x,y,z,c,rx){
+      var g=new THREE.BoxGeometry(w,h,d);
+      if(rx)g.rotateX(rx);
+      g.translate(x,y,z);paint(g,c[0],c[1],c[2]);}
+    var FZ=13.87;
+    var BAYS=[-12,-10.5,-9,-7.5,-6,0,1.5,3,4.5,6,7.5,9,10.5];
+    BAYS.forEach(function(mx,bi){
+      var fade=[1.0,0.95,1.04,0.97,1.02,0.93,1.0,0.96,
+        1.05,0.98,1.01,0.94,1.0][bi];
+      var fr=tint(FRAME,fade),cx=mx+0.75;
+      /* post + front cap + gasket beads */
+      B(0.075,3.10,0.10,mx,1.67,FZ,fr);
+      B(0.045,3.10,0.018,mx,1.67,FZ+0.055,tint(CAP,fade));
+      B(0.016,3.10,0.02,mx-0.052,1.67,FZ+0.04,RUBBER);
+      B(0.016,3.10,0.02,mx+0.052,1.67,FZ+0.04,RUBBER);
+      /* transoms: rail + bead + gaskets + dirt top */
+      [0.67,1.67,2.67].forEach(function(ty,ti){
+        B(1.44,0.07,0.09,cx,ty,FZ,tint(fr,0.96));
+        B(1.44,0.028,0.016,cx,ty,FZ+0.052,tint(CAP,fade*0.92));
+        B(1.44,0.014,0.014,cx,ty+0.046,FZ+0.04,RUBBER);
+        B(1.44,0.014,0.014,cx,ty-0.046,FZ+0.04,RUBBER);
+        B(1.40,0.010,0.06,cx,ty+0.040,FZ+0.01,
+          tint(DIRT,0.8+0.1*((bi+ti)%3)));
+        /* joint screws + occasional rust weep */
+        B(0.016,0.016,0.012,mx,ty,FZ+0.068,STEEL);
+        if((bi+ti)%3===0)
+          B(0.02,0.09,0.006,mx+0.03,ty-0.09,FZ+0.048,
+            tint(RUST,0.75));});
+      /* sill: rail + sloped flashing + weep slots */
+      B(1.44,0.09,0.10,cx,0.165,FZ,tint(FRAMED,fade));
+      B(1.48,0.024,0.16,cx,0.115,FZ+0.03,
+        tint(GALV,0.5*fade),-0.16);
+      [-0.45,0.45].forEach(function(wx){
+        B(0.09,0.016,0.01,cx+wx,0.145,FZ+0.055,DARK);});
+      B(1.40,0.012,0.05,cx,0.215,FZ+0.02,tint(DIRT,0.9));
+      /* head rail + flashing under sign frame */
+      B(1.44,0.08,0.10,cx,3.18,FZ,tint(fr,0.94));
+      B(1.48,0.022,0.15,cx,3.235,FZ+0.02,
+        tint(GALV,0.58*fade),0.14);
+      B(0.016,0.016,0.012,mx,3.18,FZ+0.058,STEEL);
+      /* kick scuffs + paint chip low on the post */
+      B(0.05,0.10,0.008,mx,0.42,FZ+0.066,
+        tint(SCUFF,0.8+0.1*(bi%2)));
+      if(bi%2===0)
+        B(0.018,0.07,0.008,mx+0.02,0.95+0.13*(bi%3),
+          FZ+0.066,CHIP);
+    });
+    /* closing post at the east end of the last bay */
+    B(0.075,3.10,0.10,12,1.67,FZ,FRAME);
+    B(0.045,3.10,0.018,12,1.67,FZ+0.055,CAP);
+    B(0.016,3.10,0.02,11.948,1.67,FZ+0.04,RUBBER);
+  })();
+  window.__mull116={bays:13,kit:'fac49trim'};
   var merged=THREE.BufferGeometryUtils.mergeGeometries(geos,false);
   var mat=new THREE.MeshStandardMaterial({vertexColors:true,
     roughness:0.84,metalness:0.05,envMapIntensity:0.30});
@@ -10125,6 +10209,603 @@ function outdoorApplyDetail(){
         +'totalEmissiveRadiance+=uSunCol*diffuseColor.rgb'
         +'*back*1.35*(1.0-uSnow*0.7);}');};}
 
+  /* v0.10.117 bush row + flowerbeds (loop: v0.10.116
+     README candidate). Audit: five identical GLB bush
+     clones (2,878 tris each) read as dark green lumps
+     sitting straight on concrete -- no branches, no
+     mulch/soil ring, no per-bush variation; four
+     identical flowerbed clones (5,258 tris each) are a
+     brown soil box + stone row + dark green slab with
+     no visible flowers at all. Rebuilt as one merged
+     kit (GLB collects removed, no new layer), same five
+     bush spots / four bed spots, same footprints and
+     heights, entrance gap kept: mulch ring + bark chips
+     + fanning branches + dark inner core + bent leaf
+     cards layered deep-to-sunlit (one bush yellowing,
+     heights/widths vary); beds get individual edging
+     stones (some mossy), soil mound + clumps, leaf-card
+     plant clumps and real flower heads on stems, a
+     different palette per bed. Foliage uses the v0.10.78
+     leaf texture/shader (wind, wet, snow, dusk
+     backlight); solid parts get decay mottle + wet/snow
+     (decay quoted from norio/tokyo-platform patina.ts
+     MIT, v0.10.44-116 recipe family). Optimisation:
+     35,422 GLB tris replaced by 21,468 merged tris,
+     2 draws replacing the 2 hi-bucket draws (0 new),
+     hi-detail gating kept. Cabinets/furniture
+     untouched, judgement/chart/multiplayer/collision/
+     layout untouched, indoor ~4000K and lights
+     untouched, awning/procedural v0.10.42/fur/tail not
+     restored, NPC tejun untouched. WebGPU copy synced;
+     onBeforeCompile is WebGL-only, no TSL mirror. */
+  (function(){
+    var seed=117117;
+    function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    function rr(a,b){return a+rng()*(b-a);}
+    var solid=[],leaf=[];
+    function paint(geo,c,jit,topBoost){
+      var pos=geo.attributes.position,n=pos.count;
+      var col=new Float32Array(n*3);
+      var minY=1e9,maxY=-1e9;
+      for(var i=0;i<n;i++){var y=pos.getY(i);
+        if(y<minY)minY=y;if(y>maxY)maxY=y;}
+      for(var i=0;i<n;i++){
+        var t=maxY>minY?(pos.getY(i)-minY)/(maxY-minY):0.5;
+        var f=(1-jit/2+rng()*jit)*(1+(topBoost||0)*(t-0.5));
+        col[i*3]=c[0]*f;col[i*3+1]=c[1]*f;col[i*3+2]=c[2]*f;}
+      geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+      if(geo.attributes.uv)geo.deleteAttribute('uv');
+      return geo;}
+    function S(geo,c,jit,topBoost,xf){
+      paint(geo,c,jit==null?0.16:jit,topBoost||0);
+      if(xf)geo.applyMatrix4(xf);
+      solid.push(geo.index?geo.toNonIndexed():geo);}
+    function card(x,y,z,w,h,rx,ry,rz,c,xf){
+      var g=new THREE.PlaneGeometry(w,h,2,1);
+      var pos=g.attributes.position;
+      for(var i=0;i<pos.count;i++)
+        if(Math.abs(pos.getX(i))<0.01)pos.setZ(i,0.045);
+      g.computeVertexNormals();
+      var n=pos.count,col=new Float32Array(n*3);
+      for(var i=0;i<n;i++){
+        var t=pos.getY(i)/h+0.5,f=0.68+0.55*t;
+        col[i*3]=c[0]*f;col[i*3+1]=c[1]*f;col[i*3+2]=c[2]*f;}
+      g.setAttribute('color',new THREE.BufferAttribute(col,3));
+      g.rotateX(rx);g.rotateZ(rz);g.rotateY(ry);
+      g.translate(x,y,z);
+      if(xf)g.applyMatrix4(xf);
+      leaf.push(g);}
+    function mixc(a,b,t){return [a[0]+(b[0]-a[0])*t,
+      a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];}
+    var DEEP=[0.13,0.26,0.09],MID=[0.22,0.40,0.13],
+        SUN=[0.42,0.58,0.20],YEL=[0.48,0.44,0.15],
+        CORE=[0.06,0.12,0.045],BARK=[0.23,0.18,0.13],
+        MULCH=[0.17,0.12,0.075],SOIL=[0.19,0.13,0.085];
+    /* ---- bushes: same spots, entrance gap kept ---- */
+    var BUSH=[[-12,1.18,0.86,0],[-8,1.30,0.95,0.15],
+      [4,1.12,0.80,0.55],[8,1.34,0.92,0.05],[12,1.20,0.84,0.3]];
+    BUSH.forEach(function(bp,bi){
+      var cx=bp[0],cz=14.75,w=bp[1],h=bp[2],yellow=bp[3];
+      var xf=new THREE.Matrix4().makeTranslation(cx,0,cz);
+      var mulch=new THREE.CylinderGeometry(0.76,0.83,0.055,14);
+      mulch.scale(1,1,0.88);mulch.translate(0,0.028,0);
+      S(mulch,MULCH,0.30,0,xf);
+      var soil=new THREE.CylinderGeometry(0.56,0.62,0.075,12);
+      soil.scale(1,1,0.88);soil.translate(0,0.045,0);
+      S(soil,SOIL,0.28,0,xf);
+      for(var i=0;i<16;i++){ /* bark chips */
+        var a=rng()*6.283,rad=rr(0.30,0.72);
+        var chip=new THREE.BoxGeometry(rr(0.06,0.13),0.016,0.032);
+        chip.rotateY(rng()*3.14);
+        chip.translate(Math.cos(a)*rad,0.062,Math.sin(a)*rad*0.88);
+        S(chip,mixc(MULCH,[0.34,0.24,0.15],rng()),0.3,0,xf);}
+      for(var i=0;i<7;i++){ /* fanning branches */
+        var ba=i/7*6.283+rr(-0.3,0.3),len=h*rr(0.55,0.8);
+        var br=new THREE.CylinderGeometry(0.011,0.027,len,5);
+        br.translate(0,len/2,0);
+        br.rotateX(rr(0.25,0.55));br.rotateY(ba);
+        br.translate(rr(-0.05,0.05),0.05,rr(-0.05,0.05));
+        S(br,BARK,0.25,0,xf);}
+      var core=new THREE.IcosahedronGeometry(0.5,1);
+      core.scale(w*0.90,h*0.80,w*0.82);
+      core.translate(0,h*0.52,0);
+      S(core,CORE,0.35,0.5,xf);
+      for(var i=0;i<115;i++){ /* layered leaf cards */
+        var th=rng()*6.283,y01=Math.pow(rng(),0.72);
+        var ph=Math.acos(1-y01*1.55); /* upper-biased shell */
+        var sp=Math.sin(ph),rad=rr(0.90,1.10);
+        var px=Math.cos(th)*sp*(w/2)*rad,
+            py=h*0.52+Math.cos(ph)*(h/2)*rad,
+            pz=Math.sin(th)*sp*(w/2)*0.92*rad;
+        if(py<0.13)py=0.13+rng()*0.08;
+        var c=mixc(DEEP,MID,rng());
+        c=mixc(c,SUN,Math.max(0,(py/h-0.45))*1.4*rng());
+        if(rng()<yellow*0.5)c=mixc(c,YEL,rr(0.3,0.8));
+        card(px,py,pz,rr(0.34,0.52),rr(0.28,0.42),
+          rr(-0.85,0.35),th+rr(-0.7,0.7),rr(-0.5,0.5),c,xf);}
+    });
+    /* ---- flowerbeds: same spots/orientations ---- */
+    var BEDS=[[-8.6,15.05,0,[[0.72,0.16,0.18],[0.85,0.42,0.48],
+        [0.92,0.88,0.80]]],
+      [6.4,15.05,0,[[0.92,0.68,0.14],[0.90,0.45,0.12],
+        [0.94,0.90,0.82]]],
+      [-14.9,22,Math.PI/2,[[0.45,0.30,0.68],[0.85,0.42,0.48],
+        [0.92,0.88,0.80]]],
+      [14.9,24,-Math.PI/2,[[0.90,0.45,0.12],[0.72,0.16,0.18],
+        [0.92,0.68,0.14]]]];
+    BEDS.forEach(function(bd){
+      var xf=new THREE.Matrix4().compose(
+        new THREE.Vector3(bd[0],0,bd[1]),
+        new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(0,1,0),bd[2]),
+        new THREE.Vector3(1,1,1));
+      var pal=bd[3];
+      var soil=new THREE.BoxGeometry(2.34,0.20,0.94);
+      soil.translate(0,0.10,0);S(soil,SOIL,0.26,0,xf);
+      var top=new THREE.BoxGeometry(2.20,0.06,0.82);
+      top.translate(0,0.215,0);S(top,MULCH,0.30,0,xf);
+      for(var i=0;i<20;i++){ /* soil clumps */
+        var cl=new THREE.IcosahedronGeometry(rr(0.03,0.06),0);
+        cl.scale(1,0.6,1);
+        cl.translate(rr(-1.05,1.05),0.245,rr(-0.36,0.36));
+        S(cl,mixc(SOIL,MULCH,rng()),0.35,0,xf);}
+      /* individual edging stones, some mossy */
+      var edge=[];
+      for(var x=-1.16;x<=1.17;x+=0.21){edge.push([x,0.52]);
+        edge.push([x,-0.52]);}
+      for(var z=-0.32;z<=0.33;z+=0.21){edge.push([1.26,z]);
+        edge.push([-1.26,z]);}
+      edge.forEach(function(ep){
+        var st=new THREE.IcosahedronGeometry(rr(0.11,0.14),0);
+        st.scale(rr(0.9,1.25),0.72,rr(0.8,1.0));
+        st.rotateY(rng()*3.14);
+        st.translate(ep[0]+rr(-0.02,0.02),0.085,ep[1]+rr(-0.02,0.02));
+        var g=rr(0.36,0.52);
+        var c=rng()<0.28?[g*0.72,g*0.86,g*0.55]:[g,g*0.99,g*0.94];
+        S(st,c,0.22,0.15,xf);});
+      var core=new THREE.SphereGeometry(0.5,10,7);
+      core.scale(2.15,0.52,0.66);core.translate(0,0.40,0);
+      S(core,CORE,0.35,0.5,xf);
+      for(var i=0;i<15;i++){ /* plant clumps */
+        var px=-1.02+(i%5)*0.51+rr(-0.09,0.09),
+            pz=-0.27+Math.floor(i/5)*0.27+rr(-0.05,0.05);
+        for(var k=0;k<9;k++){
+          var c=mixc(DEEP,MID,rng());
+          if(rng()<0.22)c=mixc(c,SUN,rr(0.4,0.9));
+          if(rng()<0.10)c=mixc(c,[0.62,0.68,0.42],0.6);
+          card(px+rr(-0.13,0.13),rr(0.34,0.60),pz+rr(-0.10,0.10),
+            rr(0.30,0.44),rr(0.26,0.38),rr(-0.8,0.3),
+            rng()*6.283,rr(-0.5,0.5),c,xf);}}
+      for(var i=0;i<42;i++){ /* flowers on stems */
+        var fx=rr(-1.08,1.08),fz=rr(-0.32,0.32),
+            fh=rr(0.46,0.72);
+        var stem=new THREE.CylinderGeometry(0.006,0.009,fh-0.22,4);
+        stem.translate(fx,0.22+(fh-0.22)/2,fz);
+        S(stem,[0.16,0.30,0.11],0.2,0,xf);
+        var head=new THREE.IcosahedronGeometry(rr(0.032,0.045),0);
+        head.scale(1,0.78,1);head.translate(fx,fh,fz);
+        S(head,pal[Math.floor(rng()*3)],0.18,0.2,xf);
+        if(rng()<0.6){
+          var dot=new THREE.IcosahedronGeometry(0.016,0);
+          dot.translate(fx,fh+0.028,fz);
+          S(dot,[0.95,0.78,0.25],0.15,0,xf);}}
+      for(var i=0;i<6;i++){ /* tall accent spikes */
+        var sx=rr(-1.0,1.0),sz=rr(-0.30,0.05);
+        var stem2=new THREE.CylinderGeometry(0.007,0.010,0.55,4);
+        stem2.translate(sx,0.48,sz);
+        S(stem2,[0.16,0.30,0.11],0.2,0,xf);
+        for(var k=0;k<3;k++){
+          var hd=new THREE.IcosahedronGeometry(0.030-k*0.006,0);
+          hd.translate(sx+rr(-0.015,0.015),0.72+k*0.075,sz);
+          S(hd,pal[i%3],0.18,0.2,xf);}}
+    });
+    var solidGeo=THREE.BufferGeometryUtils
+      .mergeGeometries(solid,false);
+    var leafGeo=THREE.BufferGeometryUtils
+      .mergeGeometries(leaf,false);
+    var solidMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.96,metalness:0.0,
+      envMapIntensity:0.18});
+    solidMat.customProgramCacheKey=function(){return 'bush117';};
+    solidMat.onBeforeCompile=function(sh){
+      sh.uniforms.uBushDecay={value:__decayTex};
+      sh.uniforms.uWet=leafUni.uWet;
+      sh.uniforms.uSnow=leafUni.uSnow;
+      sh.vertexShader=('varying vec3 vBushW;varying vec3 vBushN;\n')
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vBushW=position;vBushN=normal;');
+      sh.fragmentShader=('uniform sampler2D uBushDecay;'
+        +'uniform float uWet;uniform float uSnow;'
+        +'varying vec3 vBushW;varying vec3 vBushN;\n')
+        +sh.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{float bm=texture2D(uBushDecay,vBushW.xz*1.7'
+        +'+vBushW.y*0.4).r;'
+        +'diffuseColor.rgb*=0.88+0.24*bm;'
+        +'diffuseColor.rgb*=1.0-0.30*uWet;'
+        +'float bsnow=smoothstep(0.45,0.9,normalize(vBushN).y)'
+        +'*uSnow;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.95,1.0),bsnow*0.85);}');};
+    var leafMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.97,metalness:0.0});
+    leafInject(leafMat);
+    var grp=new THREE.Group();
+    var m1=new THREE.Mesh(solidGeo,solidMat);
+    var m2=new THREE.Mesh(leafGeo,leafMat);
+    m2.customDepthMaterial=new THREE.MeshDepthMaterial({
+      depthPacking:THREE.RGBADepthPacking,map:__leafTex,
+      alphaTest:0.42});
+    [m1,m2].forEach(function(m){
+      m.castShadow=true;m.receiveShadow=true;
+      m.frustumCulled=false;m.matrixAutoUpdate=false;
+      grp.add(m);});
+    outdoorHiGroup.add(grp);
+    function tris(g){return Math.round((g.index?g.index.count
+      :g.attributes.position.count)/3);}
+    window.__bush117={bushes:5,beds:4,draws:2,
+      solidTris:tris(solidGeo),leafTris:tris(leafGeo),
+      tris:tris(solidGeo)+tris(leafGeo)};
+  })();
+
+  /* v0.10.119 shore rocks (loop audit; v0.10.118 README
+     candidate bicycle/guardrail were already done in
+     v0.10.110/v0.10.68, so this round took the next
+     fakest system found in the audit shots). Audit:
+     TWO rock systems sat on the same ring -- 64 GLB
+     rock_a/b/c collects (1,700 tris each = 108,800)
+     plus 72 instanced dodecahedrons -- overlapping
+     into uniform grey/orange faceted blobs with no
+     strata, lichen or per-rock variation. Replaced
+     (both removed, no new layer on top) by one merged
+     kit on the same ring lines: noise-displaced
+     fractured variants (detail2 large / detail1 mid /
+     detail0 pebbles), per-rock tint + strata bands,
+     wet band + algae below the waterline, pale
+     barnacle/lichen speckle, clustered spacing with
+     gaps, satellite pebbles at the waterline. Decay
+     mottle + wet/snow (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.44-118
+     recipe family). Optimisation: ~111k tris of GLB +
+     instanced rocks become ~15k kit tris in 1 draw
+     (instanced draw and the rock53 core bucket both
+     go away). Cabinets/furniture untouched, judgement/
+     chart/multiplayer/collision/layout untouched
+     (ring stays outside the walkable island), indoor
+     ~4000K and lights untouched, awning/procedural
+     v0.10.42/fur/tail not restored, NPC tejun untouched.
+     WebGPU copy synced; onBeforeCompile is WebGL-only,
+     no TSL mirror. */
+  (function(){
+    var seed=119119;
+    function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    function rr(a,b){return a+rng()*(b-a);}
+    function hash3(x,y,z){var s=Math.sin(x*127.1+y*311.7
+      +z*74.7)*43758.5453;return s-Math.floor(s);}
+    /* fractured variants: displacement is a pure function
+       of direction, so duplicated polyhedron vertices
+       move together and faces stay welded */
+    function variant(detail,sd){
+      var g=new THREE.IcosahedronGeometry(1,detail);
+      var pos=g.attributes.position;
+      for(var i=0;i<pos.count;i++){
+        var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        var d=Math.hypot(x,y,z)||1;
+        var nx=x/d,ny=y/d,nz=z/d;
+        var f=1+0.27*Math.sin(nx*3.1+sd)*Math.sin(ny*2.3+sd*1.7)
+          +0.19*Math.sin(nz*4.3+sd*2.9)*Math.sin(nx*2.7+sd)
+          +0.09*Math.sin((nx+ny+nz)*6.1+sd*4.3)
+          +(hash3(Math.round(nx*7),Math.round(ny*7),
+            Math.round(nz*7)+sd)-0.5)*0.22;
+        var strata=1+0.05*Math.sin(ny*7.0+sd*3.0);
+        var yy=ny*f*0.68;
+        if(yy<-0.42)yy=-0.42+(yy+0.42)*0.35; /* flat base */
+        pos.setXYZ(i,nx*f*strata,yy,nz*f*strata);}
+      if(g.attributes.uv)g.deleteAttribute('uv');
+      g.computeVertexNormals();
+      return g.index?g.toNonIndexed():g;}
+    var VAR_L=[variant(2,1.3),variant(2,4.1),variant(2,7.7)];
+    var VAR_M=[variant(1,2.2),variant(1,5.5),variant(1,9.1)];
+    var VAR_S=[variant(0,3.3),variant(0,6.6)];
+    var TINTS=[[0.185,0.175,0.16],[0.21,0.19,0.16],
+      [0.165,0.175,0.19],[0.225,0.205,0.18],
+      [0.18,0.165,0.15]];
+    var geos=[],nRock=0,nPeb=0;
+    function paintRock(geo,tint,phase){
+      var pos=geo.attributes.position,n=pos.count;
+      var col=new Float32Array(n*3);
+      for(var i=0;i<n;i++){
+        var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        var m=0.82+hash3(Math.round(x*5),Math.round(y*5),
+          Math.round(z*5))*0.36;
+        var band=0.88+0.20*Math.sin(y*6.5+phase
+          +Math.sin(x*0.8+z*0.6)*1.2);
+        var c=[tint[0]*m*band,tint[1]*m*band,
+          tint[2]*m*band];
+        var wet=Math.max(0,Math.min(1,(-0.02-y)/0.30));
+        c=[c[0]*(1-wet*0.42),c[1]*(1-wet*0.40),
+          c[2]*(1-wet*0.36)];
+        var alg=Math.max(0,Math.min(1,(-0.26-y)/0.26));
+        c=[c[0]+(0.20-c[0])*alg*0.55,
+           c[1]+(0.30-c[1])*alg*0.55,
+           c[2]+(0.19-c[2])*alg*0.55];
+        var sp=hash3(Math.round(x*11),Math.round(y*11),
+          Math.round(z*11));
+        if(sp>0.90&&y>-0.22){ /* barnacle / pale lichen */
+          c=[c[0]+(0.78-c[0])*0.55,c[1]+(0.76-c[1])*0.55,
+             c[2]+(0.68-c[2])*0.55];}
+        else if(sp<0.035&&y>0.18){ /* orange lichen, tops */
+          c=[c[0]+(0.62-c[0])*0.5,c[1]+(0.36-c[1])*0.5,
+             c[2]+(0.16-c[2])*0.5];}
+        col[i*3]=c[0];col[i*3+1]=c[1];col[i*3+2]=c[2];}
+      geo.setAttribute('color',
+        new THREE.BufferAttribute(col,3));
+      return geo;}
+    function rock(x,z,s,large){
+      var src=large?VAR_L[Math.floor(rng()*3)]
+        :VAR_M[Math.floor(rng()*3)];
+      var g=src.clone();
+      var m=new THREE.Matrix4().compose(
+        new THREE.Vector3(x,-0.30+s*0.10,z),
+        new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(rr(-0.10,0.10),rng()*6.283,
+            rr(-0.10,0.10))),
+        new THREE.Vector3(s*rr(0.85,1.30),s*rr(0.75,1.05),
+          s*rr(0.85,1.20)));
+      g.applyMatrix4(m);
+      g.computeVertexNormals();
+      paintRock(g,TINTS[Math.floor(rng()*TINTS.length)],
+        rng()*6.28);
+      geos.push(g);nRock++;
+      var np=large?2:(rng()<0.6?1:0);
+      for(var i=0;i<np;i++){ /* satellite pebbles */
+        var a=rng()*6.283,d=s*rr(0.95,1.45);
+        var pg=VAR_S[Math.floor(rng()*2)].clone();
+        var ps=rr(0.16,0.34);
+        pg.applyMatrix4(new THREE.Matrix4().compose(
+          new THREE.Vector3(x+Math.cos(a)*d,-0.34+ps*0.2,
+            z+Math.sin(a)*d),
+          new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(0,rng()*6.283,0)),
+          new THREE.Vector3(ps,ps*0.8,ps)));
+        pg.computeVertexNormals();
+        paintRock(pg,TINTS[Math.floor(rng()*TINTS.length)],
+          rng()*6.28);
+        geos.push(pg);nPeb++;}}
+    /* same ring lines as the two removed systems, walked
+       with clustered spacing so gaps of open water/sand
+       break the uniform necklace */
+    var SEGS=[[-17,33.6,17,33.6],[19.6,31,19.6,-15.5],
+      [17,-18.1,-17,-18.1],[-19.6,-15.5,-19.6,31]];
+    SEGS.forEach(function(sg){
+      var len=Math.hypot(sg[2]-sg[0],sg[3]-sg[1]);
+      var ux=(sg[2]-sg[0])/len,uz=(sg[3]-sg[1])/len;
+      var d=rr(0.5,2.0);
+      while(d<len-0.5){
+        var clump=0.5+0.5*Math.sin(d*0.16+sg[0]*0.7+sg[1]);
+        var large=rng()<0.45;
+        var s=large?rr(1.45,2.15):rr(0.60,1.30);
+        if(rng()<0.88){ /* occasional open gap */
+          var jx=(rng()-0.5)*1.7,jz=(rng()-0.5)*1.7;
+          rock(sg[0]+ux*d+jx,sg[1]+uz*d+jz,s,large);}
+        d+=s*rr(0.95,1.55)+(clump<0.35?rr(1.0,3.2):rr(0,0.8));}});
+    var geo=THREE.BufferGeometryUtils.mergeGeometries(geos,
+      false);
+    var mat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.96,metalness:0.0,
+      envMapIntensity:0.14,flatShading:true});
+    mat.customProgramCacheKey=function(){return 'shore119';};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uShoreDecay={value:__decayTex};
+      sh.uniforms.uWet=leafUni.uWet;
+      sh.uniforms.uSnow=leafUni.uSnow;
+      sh.vertexShader=('varying vec3 vShoreW;'
+        +'varying vec3 vShoreN;\n')
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vShoreW=position;vShoreN=normal;');
+      sh.fragmentShader=('uniform sampler2D uShoreDecay;'
+        +'uniform float uWet;uniform float uSnow;'
+        +'varying vec3 vShoreW;varying vec3 vShoreN;\n')
+        +sh.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{float sm=texture2D(uShoreDecay,vShoreW.xz*0.9'
+        +'+vShoreW.y*0.55).r;'
+        +'diffuseColor.rgb*=0.84+0.32*sm;'
+        +'diffuseColor.rgb*=1.0-0.30*uWet;'
+        +'float ssnow=smoothstep(0.5,0.92,normalize(vShoreN).y)'
+        +'*uSnow;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.95,1.0),ssnow*0.8);}');};
+    var mesh=new THREE.Mesh(geo,mat);
+    mesh.castShadow=true;mesh.receiveShadow=true;
+    mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
+    scene.add(mesh);
+    window.__shore119={rocks:nRock,pebbles:nPeb,draws:1,
+      tris:Math.round(geo.attributes.position.count/3)};
+  })();
+
+  /* v0.10.118 tree/palm trunk bases (loop: v0.10.117
+     README candidate). Audit: all eight tree trunks and
+     four palm trunks run straight into the lawn/sand --
+     no root flare, no mulch/soil pit, no leaf litter,
+     so every trunk reads as a pole planted in turf.
+     One merged kit at the same twelve spots (placements,
+     collision, layout unchanged): irregular mulch disc +
+     dark soil centre, six tapered surface roots diving
+     into the mulch, bark chips, fallen-leaf litter in
+     olive/yellow/brown, a few stones; palms get a sand-
+     mulch disc, ring of old frond-base stubs, one fallen
+     frond and coconut husks. Solid parts get decay
+     mottle + wet/snow (decay quoted from
+     norio/tokyo-platform patina.ts MIT, v0.10.44-117
+     recipe family). Optimisation: kit is one hi-gated
+     draw (touch low pays nothing); desktop grass scatter
+     1600 -> 1500 tufts pays its triangles back several
+     times over (same bands/avoidance, -6% density).
+     Cabinets/furniture untouched, judgement/chart/
+     multiplayer/collision/layout untouched, indoor
+     ~4000K and lights untouched, awning/procedural
+     v0.10.42/fur/tail not restored, NPC tejun untouched.
+     WebGPU copy synced; onBeforeCompile is WebGL-only,
+     no TSL mirror. */
+  (function(){
+    var seed=118118;
+    function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;}
+    function rr(a,b){return a+rng()*(b-a);}
+    var solid=[];
+    function paint(geo,c,jit){
+      var pos=geo.attributes.position,n=pos.count;
+      var col=new Float32Array(n*3);
+      for(var i=0;i<n;i++){
+        var f=1-jit/2+rng()*jit;
+        col[i*3]=c[0]*f;col[i*3+1]=c[1]*f;col[i*3+2]=c[2]*f;}
+      geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+      if(geo.attributes.uv)geo.deleteAttribute('uv');
+      return geo;}
+    function S(geo,c,jit,xf){
+      paint(geo,c,jit==null?0.18:jit);
+      if(xf)geo.applyMatrix4(xf);
+      solid.push(geo.index?geo.toNonIndexed():geo);}
+    function mixc(a,b,t){return [a[0]+(b[0]-a[0])*t,
+      a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];}
+    var MULCH=[0.105,0.075,0.045],SOIL=[0.085,0.062,0.04],
+        BARK=[0.20,0.155,0.11],SAND=[0.42,0.36,0.25],
+        STONE=[0.38,0.37,0.34];
+    var LITTER=[[0.34,0.32,0.13],[0.45,0.36,0.14],
+      [0.30,0.20,0.10],[0.22,0.28,0.11]];
+    function disc(r,h,c,xf,jit){
+      var g=new THREE.CylinderGeometry(r*0.92,r,h,13);
+      var pos=g.attributes.position;
+      for(var i=0;i<pos.count;i++){
+        var x=pos.getX(i),z=pos.getZ(i);
+        var d=Math.hypot(x,z);
+        if(d>r*0.5){var f=1+(rng()-0.5)*0.16;
+          pos.setX(i,x*f);pos.setZ(i,z*f);}}
+      g.computeVertexNormals();
+      g.translate(0,h/2-0.025,0);
+      S(g,c,jit==null?0.30:jit,xf);}
+    function litter(xf,rad,n,y){
+      for(var i=0;i<n;i++){
+        var a=rng()*6.283,d=rr(0.35,rad);
+        var lf=new THREE.PlaneGeometry(rr(0.12,0.19),
+          rr(0.08,0.13));
+        lf.rotateX(-Math.PI/2+rr(-0.22,0.22));
+        lf.rotateY(rng()*3.14);
+        lf.translate(Math.cos(a)*d,y+rng()*0.012,
+          Math.sin(a)*d);
+        S(lf,LITTER[Math.floor(rng()*4)],0.35,xf);}}
+    function chips(xf,rad,n,y){
+      for(var i=0;i<n;i++){
+        var a=rng()*6.283,d=rr(0.25,rad);
+        var ch=new THREE.BoxGeometry(rr(0.06,0.13),0.018,0.034);
+        ch.rotateY(rng()*3.14);
+        ch.translate(Math.cos(a)*d,y,Math.sin(a)*d);
+        S(ch,mixc(MULCH,[0.36,0.25,0.15],rng()),0.3,xf);}}
+    function stones(xf,rad,n){
+      for(var i=0;i<n;i++){
+        var a=rng()*6.283,d=rr(rad*0.7,rad);
+        var st=new THREE.IcosahedronGeometry(rr(0.05,0.09),0);
+        st.scale(1,0.55,0.85);st.rotateY(rng()*3.14);
+        st.translate(Math.cos(a)*d,0.035,Math.sin(a)*d);
+        var c=rng()<0.3?mixc(STONE,[0.25,0.36,0.18],0.5):STONE;
+        S(st,c,0.25,xf);}}
+    /* ---- eight trees: same spots/scales as collect() ---- */
+    var TREES=[[-16.1,-8,0.90],[16.0,-5,0.92],[-16.2,5,0.84],
+      [16.0,9,0.86],[-16.3,32.3,0.92],[16.3,32.3,0.94],
+      [-16.1,-13.5,0.88],[16.0,-13.2,0.82]];
+    TREES.forEach(function(tp){
+      var s=tp[2];
+      var xf=new THREE.Matrix4().makeTranslation(tp[0],0,tp[1]);
+      disc(1.18*s,0.085,MULCH,xf);
+      disc(0.72*s,0.105,SOIL,xf);
+      var collar=new THREE.CylinderGeometry(0.24*s,0.40*s,
+        0.30,9);
+      collar.translate(0,0.10,0);
+      S(collar,BARK,0.28,xf);
+      for(var i=0;i<6;i++){ /* surface roots */
+        var a=i/6*6.283+rr(-0.35,0.35),len=rr(0.65,0.95)*s;
+        var rt=new THREE.CylinderGeometry(0.045,0.13*s,
+          len,5);
+        rt.translate(0,len/2,0);
+        rt.rotateX(Math.PI/2+rr(0.10,0.22));
+        rt.rotateY(a);
+        rt.translate(0,0.15,0);
+        S(rt,mixc(BARK,[0.30,0.23,0.16],rng()),0.3,xf);}
+      chips(xf,1.05*s,18,0.068);
+      litter(xf,1.45*s,24,0.062);
+      stones(xf,1.15*s,9);});
+    /* ---- four palms: same spots as collect() ---- */
+    var PALMS=[[-17.6,18],[17.6,20],[-17.6,25.5],[17.6,12.5]];
+    PALMS.forEach(function(pp){
+      var xf=new THREE.Matrix4().makeTranslation(pp[0],0,pp[1]);
+      disc(0.88,0.075,mixc(SAND,MULCH,0.72),xf,0.26);
+      disc(0.55,0.095,SOIL,xf);
+      for(var i=0;i<9;i++){ /* old frond-base stubs */
+        var a=i/9*6.283+rr(-0.2,0.2);
+        var stub=new THREE.BoxGeometry(0.09,0.16,0.05);
+        stub.rotateX(rr(0.5,0.8));stub.rotateY(a);
+        stub.translate(Math.sin(a)*0.20,0.13,
+          Math.cos(a)*0.20);
+        S(stub,mixc(BARK,[0.38,0.30,0.18],rng()),0.3,xf);}
+      var fa=rng()*6.283; /* one fallen frond */
+      for(var k=0;k<5;k++){
+        var seg=new THREE.BoxGeometry(0.16-k*0.02,0.016,0.34);
+        seg.rotateY(fa+rr(-0.14,0.14));
+        var d=0.45+k*0.30;
+        seg.translate(Math.sin(fa)*d,0.055-k*0.006,
+          Math.cos(fa)*d);
+        S(seg,mixc([0.36,0.34,0.15],[0.24,0.30,0.12],
+          k/5),0.3,xf);}
+      for(var j=0;j<3;j++){ /* coconut husks */
+        var a2=rng()*6.283,d2=rr(0.45,0.85);
+        var husk=new THREE.IcosahedronGeometry(0.075,0);
+        husk.scale(1,0.8,1);
+        husk.translate(Math.cos(a2)*d2,0.055,
+          Math.sin(a2)*d2);
+        S(husk,[0.30,0.24,0.13],0.3,xf);}
+      litter(xf,1.15,12,0.055);
+      stones(xf,0.95,3);});
+    var geo=THREE.BufferGeometryUtils.mergeGeometries(solid,
+      false);
+    var mat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.97,metalness:0.0,
+      envMapIntensity:0.16,side:THREE.DoubleSide});
+    mat.customProgramCacheKey=function(){return 'tree118';};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uTreeDecay={value:__decayTex};
+      sh.uniforms.uWet=leafUni.uWet;
+      sh.uniforms.uSnow=leafUni.uSnow;
+      sh.vertexShader=('varying vec3 vTreeW;varying vec3 vTreeN;\n')
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vTreeW=position;vTreeN=normal;');
+      sh.fragmentShader=('uniform sampler2D uTreeDecay;'
+        +'uniform float uWet;uniform float uSnow;'
+        +'varying vec3 vTreeW;varying vec3 vTreeN;\n')
+        +sh.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        +'{float tm=texture2D(uTreeDecay,vTreeW.xz*1.9'
+        +'+vTreeW.y*0.4).r;'
+        +'diffuseColor.rgb*=0.86+0.28*tm;'
+        +'diffuseColor.rgb*=1.0-0.32*uWet;'
+        +'float tsnow=smoothstep(0.45,0.9,normalize(vTreeN).y)'
+        +'*uSnow;'
+        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
+        +'vec3(0.92,0.95,1.0),tsnow*0.85);}');};
+    var mesh=new THREE.Mesh(geo,mat);
+    mesh.castShadow=true;mesh.receiveShadow=true;
+    mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
+    outdoorHiGroup.add(mesh);
+    window.__tree118={trees:8,palms:4,draws:1,
+      tris:Math.round((geo.index?geo.index.count
+        :geo.attributes.position.count)/3)};
+  })();
+
   /* v0.10.80 palm-frond realism (loop: next fakest named in
      v0.10.78 README (v0.10.79 was MSAA in the main chat)). Audit: palms read as spidery umbrellas --
      22 fronds whose leaflets are wide quad cards sampling the
@@ -10490,6 +11171,121 @@ function outdoorApplyDetail(){
      and procedural v0.10.42 not restored. WebGPU copy:
      onBeforeCompile is WebGL-only (same as v0.10.50/72),
      logic synced, no TSL mirror. */
+  /* v0.10.120 island ground surface (loop audit; v0.10.119
+     README candidate "side lawn band + beach skirt").
+     Audit: the terrain vertex-colour zones read as flat
+     colour bands -- saturated uniform green strips beside
+     the building, pale uniform sand ring, ruler-straight
+     grass/sand boundary, no wear where feet actually go.
+     This round only touches that system: world-space
+     shader on the terrain material (lawn47) -- grass
+     shifted olive/desaturated with large patchiness, dry
+     straw patches, worn dirt trample line down each side
+     strip / back / front verge, mossy darkening in damp
+     hollows; sand zones get grain, wind ripple bands,
+     shell speckle, wet band + algae by world height;
+     grass/sand boundary dithered by noise so the straight
+     vertex-colour edge breaks up. All transforms relative
+     to the authored diffuse so map/vertex detail survives.
+     Decay mottle quoted from norio/tokyo-platform
+     patina.ts (MIT), v0.10.44-119 recipe family.
+     Optimisation same round: terrain triangles fully
+     below y=-0.55 (sea plane -0.38, swell trough ~-0.49,
+     sea opaque) are culled at load -- ~9.8k of 31.5k tris
+     never rasterise, zero visual change. Cabinets/
+     furniture untouched, judgement/chart/multiplayer/
+     collision/layout untouched, indoor ~4000K and lights
+     untouched, awning/procedural v0.10.42/fur/tail not
+     restored, NPC tejun untouched. WebGPU copy synced;
+     onBeforeCompile is WebGL-only, no TSL mirror. */
+  function ground120Inject(mat){
+    if(mat.userData.ground120)return;
+    mat.userData.ground120=true;
+    mat.customProgramCacheKey=function(){return 'ground120';};
+    mat.onBeforeCompile=function(sh){
+      sh.uniforms.uGndDecay={value:__decayTex};
+      sh.uniforms.uGndWet=asp50Uni.uWet;
+      sh.uniforms.uGndSnow=asp50Uni.uSnow;
+      sh.vertexShader='varying vec3 vGndW;\n'
+        +sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        +'vGndW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      sh.fragmentShader=('uniform sampler2D uGndDecay;\n'
+        +'uniform float uGndWet;uniform float uGndSnow;\n'
+        +'varying vec3 vGndW;float gGndRough=0.0;\n')
+        +sh.fragmentShader
+        .replace('#include <color_fragment>',
+        '#include <color_fragment>\n'
+        +'{vec2 q=vGndW.xz;'
+        +'float large=texture2D(uGndDecay,q*0.028+0.19).r;'
+        +'float mid=texture2D(uGndDecay,q*0.13+0.47).r;'
+        +'vec3 fine=texture2D(uGndDecay,q*0.85+0.71).rgb;'
+        +'float grain=texture2D(uGndDecay,q*3.4+0.33).b;'
+        /* classify by authored hue, noise-dithered so the
+           straight grass/sand vertex-colour edge speckles */
+        +'vec3 dc=diffuseColor.rgb;'
+        +'float gr=dc.g/(dc.r+dc.b+0.0004);'
+        +'float grassF=smoothstep(1.05,1.85,'
+        +'  gr+(mid-0.5)*0.85+(fine.r-0.5)*0.35);'
+        /* shared large/mid value breakup: no flat bands */
+        +'dc*=0.72+0.44*large+0.18*mid;'
+        +'dc*=0.93+0.14*fine.g;'
+        /* --- grass: olive shift + desaturate --- */
+        +'vec3 gcol=dc*vec3(1.62,0.84,1.12);'
+        +'float lum=dot(gcol,vec3(0.333));'
+        +'gcol=mix(gcol,vec3(lum)*vec3(0.72,0.92,0.55),0.30);'
+        /* dry straw patches where large+mid run high */
+        +'float dry=smoothstep(0.50,0.80,large*0.62+mid*0.38);'
+        +'gcol=mix(gcol,gcol*vec3(2.35,1.78,0.82),dry*0.72);'
+        /* mossy damp hollows where large runs low */
+        +'float moss=smoothstep(0.42,0.16,large)'
+        +'*(0.45+0.55*mid);'
+        +'gcol=mix(gcol,gcol*vec3(0.55,0.82,0.62),moss*0.55);'
+        /* worn trample line: side strips, back, front verge */
+        +'float side=exp(-pow((abs(q.x)-16.0)/0.58,2.0))'
+        +'  *smoothstep(-15.2,-13.8,q.y)*smoothstep(14.6,13.2,q.y);'
+        +'float back=exp(-pow((q.y+15.95)/0.45,2.0))'
+        +'  *smoothstep(17.2,15.8,abs(q.x));'
+        +'float front=exp(-pow((q.y-31.95)/0.45,2.0))'
+        +'  *smoothstep(17.2,15.8,abs(q.x));'
+        +'float worn=max(side,max(back,front))'
+        +'  *(0.30+0.70*smoothstep(0.30,0.75,mid));'
+        +'gcol=mix(gcol,gcol*vec3(1.85,1.22,0.80)*0.72,'
+        +'  worn*0.70);'
+        /* bare dirt flecks in the sward */
+        +'float bare=smoothstep(0.74,0.92,'
+        +'  mid*0.55+fine.r*0.45)*0.5;'
+        +'gcol=mix(gcol,gcol*vec3(1.70,1.18,0.78)*0.66,bare);'
+        +'gcol*=1.0-0.20*uGndWet;'
+        /* --- sand / rock zones --- */
+        +'vec3 scol=dc;'
+        +'scol*=0.90+0.20*grain;'
+        /* wind ripples, warped so they are not ruled lines */
+        +'float rip=sin(dot(q,vec2(0.83,0.55))*7.5'
+        +'  +(mid-0.5)*9.0+(large-0.5)*5.0);'
+        +'scol*=1.0+rip*0.045;'
+        /* shell / pale pebble speckle */
+        +'float shell=smoothstep(0.90,0.985,'
+        +'  texture2D(uGndDecay,q*2.1+0.57).b);'
+        +'scol=mix(scol,scol*1.75+vec3(0.012),shell*0.55);'
+        /* damp then wet band down to the waterline */
+        +'float damp=smoothstep(0.05,-0.16,vGndW.y);'
+        +'scol*=1.0-damp*0.30;'
+        +'scol=mix(scol,scol*vec3(0.82,0.90,0.98),damp*0.5);'
+        +'float algae=smoothstep(-0.24,-0.46,vGndW.y);'
+        +'scol=mix(scol,scol*vec3(0.52,0.85,0.58),algae*0.6);'
+        +'scol*=1.0-0.16*uGndWet;'
+        +'dc=mix(scol,gcol,grassF);'
+        /* patchy snow instead of a uniform white lerp */
+        +'dc*=1.0-uGndSnow*(1.0-smoothstep(0.25,0.75,'
+        +'  large*0.6+mid*0.4))*0.38;'
+        +'diffuseColor.rgb=dc;'
+        +'gGndRough=-damp*(1.0-grassF)*0.42'
+        +'  -uGndWet*0.10+uGndSnow*0.06;}')
+        .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n'
+        +'roughnessFactor=clamp(roughnessFactor+gGndRough,'
+        +'0.05,1.0);');};}
   function conc74Inject(mat,mode){
     if(mat.userData.conc74!=null)return;
     mat.userData.conc74=mode;
@@ -11180,27 +11976,34 @@ function vend89Build(root){
               mat.envMapIntensity=0.18;
               if(mat.map){mat.map.anisotropy=4;
                 mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;}
-              if(mat.normalScale)mat.normalScale.set(0.7,0.7);}
+              if(mat.normalScale)mat.normalScale.set(0.7,0.7);
+              ground120Inject(mat);}
             mat.userData.wxBase={rough:mat.roughness,
               env:mat.envMapIntensity||0.4,
               wetRough:mat.name==='lawn47'?0.18:undefined,
               wetEnv:mat.name==='lawn47'?0.03:undefined,
               color:mat.color.clone()};
             WX_GROUND.push(mat);});
+          /* v0.10.120 optimisation: cull terrain tris
+             fully below y=-0.55 (under the opaque sea,
+             swell trough ~-0.49) -- never visible */
+          if(o.geometry&&o.geometry.index
+            &&o.geometry.attributes.position){
+            var pp=o.geometry.attributes.position,
+                ia=o.geometry.index.array,keep=[];
+            for(var ti=0;ti<ia.length;ti+=3){
+              if(pp.getY(ia[ti])>=-0.55
+                ||pp.getY(ia[ti+1])>=-0.55
+                ||pp.getY(ia[ti+2])>=-0.55)
+                keep.push(ia[ti],ia[ti+1],ia[ti+2]);}
+            window.__ground120={culledTris:
+              (ia.length-keep.length)/3,
+              keptTris:keep.length/3};
+            o.geometry.setIndex(keep);}
           o.receiveShadow=true;o.castShadow=false;});
         scene.add(terr);}}
-    /* shore rocks ring (instanced placements, merged) */
-    var rockNames=['rock_a','rock_b','rock_c'];
-    for(var i=0;i<64;i++){
-      var t=i/64,px,pz;
-      if(t<0.30){px=-17+t/0.30*34;pz=33.6;}
-      else if(t<0.52){px=19.6;pz=31-(t-0.30)/0.22*46.5;}
-      else if(t<0.80){px=17-(t-0.52)/0.28*34;pz=-18.1;}
-      else{px=-19.6;pz=-15.5+(t-0.80)/0.20*46.5;}
-      collect('core','terrain',rockNames[i%3],
-        px+(wxHash(i*3)-0.5)*2.2,-0.34+wxHash(i*7)*0.22,
-        pz+(wxHash(i*5)-0.5)*2.2,wxHash(i)*6.28,
-        0.55+wxHash(i*11)*1.5);}
+    /* v0.10.119: GLB rock_a/b/c collects removed,
+       rebuilt as shore119 kit (same ring lines) */
     /* vegetation */
     /* v0.10.47 tree redesign: broadleaf tree_a / conical
        evergreen tree_b / umbrella pine tree_c mixed at the same
@@ -11216,13 +12019,9 @@ function vend89Build(root){
      ['palm',-17.6,25.5,4.4],['palm',17.6,12.5,1.8] /* v0.10.45.1 trunks out of the asphalt */
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
-    for(var bx=-12;bx<=12;bx+=4){
-      if(bx>-6&&bx<2)continue; /* entrance clear */
-      collect('hi','vegetation','bush',bx,0,14.75,wxHash(bx)*3,0.95);}
-    collect('hi','vegetation','flowerbed',-8.6,0,15.05,0,1);
-    collect('hi','vegetation','flowerbed',6.4,0,15.05,0,1);
-    collect('hi','vegetation','flowerbed',-14.9,0,22,Math.PI/2,1);
-    collect('hi','vegetation','flowerbed',14.9,0,24,-Math.PI/2,1);
+    /* v0.10.117: bush/flowerbed GLB collects removed,
+       rebuilt as bush117 kit (same spots/footprints,
+       entrance gap kept, hi-detail gating kept) */
     /* grass tufts: side yards, back strip, shore verge.
        v0.10.45.1 user: 「草地穿進柏油路看起來像破圖」 --
        scatter now avoids every paved envelope (parking/road/
@@ -11251,7 +12050,7 @@ function vend89Build(root){
        (shore) / grass_c flowering; denser scatter, every 6th tuft
        in grasscore so outdoor detail low keeps a sparse lawn
        layer instead of none (near-dense / far-sparse LOD). */
-    var grassN=IS_TOUCH?650:1600;
+    var grassN=IS_TOUCH?650:1500; /* v0.10.118: -100 tufts pays for tree118 kit */
     for(var gi=0;gi<grassN;gi++){
       var gx,gz,zone=wxHash(gi*13);
       if(zone<0.42){var sd=wxHash(gi*3)<0.5?-1:1;
@@ -11301,9 +12100,9 @@ function vend89Build(root){
        y=4.02 removed -- they sat inside the hollow shell
        (roof slab 8.20) invisible; real roof kit is
        roof59Kit() on the shell roof. */
-    for(var mx=-12;mx<12;mx+=1.5){
-      if(mx>-5.2&&mx<-0.2)continue; /* door clear */
-      collect('hi','facade_soft','mullion',mx,0.12,13.86,0,1);}
+    /* v0.10.116: facade_soft mullion collects removed,
+       bay frames rebuilt as mull116 in fac49Trim()
+       (same thirteen bay starts/spans, door clear) */
     /* street props */
     /* v0.10.113: sculta street_lamp collects removed,
        rebuilt as lamp113 pole/arm/head in fac49Trim() */
@@ -24749,7 +25548,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.115',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.120',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
