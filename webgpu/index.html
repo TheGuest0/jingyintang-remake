@@ -21,6 +21,26 @@
   #fullmapCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#141519}
   #mapLoad{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2;background:rgba(8,10,16,.82);border:1px solid rgba(140,200,255,.5);color:#eaf4ff;border-radius:999px;padding:5px 14px;font-size:12.5px;white-space:nowrap;display:none;pointer-events:none}
   #mapLoad.err{background:rgba(91,20,20,.92);border-color:rgba(255,140,140,.6);white-space:normal;max-width:88%;text-align:center}
+
+  /* v0.10.156 loading gate: fullscreen overlay until every
+     core model is in; DOM/CSS only, zero draw calls */
+  #loadGate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#2b3a67 0%,#7a4a72 42%,#e08a4e 72%,#f7c873 100%);transition:opacity .55s ease;font-family:inherit}
+  #loadGate.gone{opacity:0;pointer-events:none}
+  #loadGate .lgSea{position:absolute;left:0;right:0;bottom:0;height:26%;background:linear-gradient(180deg,rgba(247,200,115,.55),rgba(38,84,124,.92) 38%,#173a5e);pointer-events:none}
+  #loadGate .lgCard{position:relative;text-align:center;width:min(88vw,460px);padding:26px 26px 22px;box-sizing:border-box;background:rgba(10,16,34,.72);border:1.5px solid rgba(255,214,170,.55);border-radius:24px;box-shadow:0 22px 60px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
+  #loadGate .lgDisc{width:86px;height:86px;margin:0 auto 8px;border-radius:50%;border:5px solid #ffd7ec;background:radial-gradient(circle at 50% 42%,#fff 0 26%,#ffe3f1 27% 46%,#ff9fd8 47% 62%,#7a4a72 63% 100%);display:flex;align-items:center;justify-content:center;font-size:40px;animation:lgBob 2.2s ease-in-out infinite}
+  @keyframes lgBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+  #loadGate h1{margin:2px 0 2px;font-size:34px;letter-spacing:6px;font-weight:900;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.45)}
+  #loadGate .lgSub{font-size:14px;color:#ffd9ae;letter-spacing:2px;margin-bottom:18px}
+  #loadGate .lgBarWrap{height:16px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);overflow:hidden}
+  #loadGate .lgBar{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#54e0e8,#ff9fd8,#ffd166);transition:width .25s ease}
+  #loadGate .lgPct{font-size:26px;font-weight:900;color:#fff;margin:10px 0 2px}
+  #loadGate .lgNow{font-size:14px;color:#dbe9ff;min-height:20px}
+  #loadGate .lgCount{font-size:12.5px;color:#a9c2e0;margin-top:2px}
+  #loadGate .lgFail{display:none;font-size:14px;color:#ffb3b3;line-height:1.6;margin-top:8px;white-space:pre-line}
+  #loadGate button{display:none;margin:16px auto 2px;min-height:52px;padding:12px 38px;border-radius:999px;border:2px solid #ffd7ec;background:rgba(255,95,168,.92);color:#fff;font-size:19px;font-weight:900;letter-spacing:2px;cursor:pointer;font-family:inherit;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+  #loadGate button:active{transform:scale(.97)}
+  #loadGate .lgHint{font-size:12px;color:#93a9c9;margin-top:12px}
   #clockBox{position:absolute;z-index:5;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:rgba(8,12,26,.88);border:1.5px solid rgba(140,200,255,.45);border-radius:14px;padding:9px 13px;text-align:center;backdrop-filter:blur(6px);box-shadow:0 8px 26px rgba(0,0,0,.5)}
   #clockTime{font-size:26px;font-weight:800;letter-spacing:1px;line-height:1.1}
   #clockPhase{font-size:12.5px;color:#ffd7ec;margin:1px 0 6px}
@@ -360,6 +380,17 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="loadGate" role="dialog" aria-label="載入中"><div class="lgSea"></div><div class="lgCard">
+<div class="lgDisc">🐱</div><h1>靜音堂</h1><div class="lgSub">海島音遊機廳・一號店</div>
+<div class="lgBarWrap"><div class="lgBar" id="lgBar"></div></div>
+<div class="lgPct" id="lgPct">0%</div>
+<div class="lgNow" id="lgNow">正在準備模型…</div>
+<div class="lgCount" id="lgCount"></div>
+<div class="lgFail" id="lgFail"></div>
+<button id="lgEnter" type="button">進入靜音堂</button>
+<button id="lgReload" type="button">重新載入</button>
+<div class="lgHint">模型全部載入好才能進遊戲・海上列車等你進場才會開</div>
+</div></div>
 <div class="hud" id="minimapWrap"><canvas id="minimap" width="280" height="280"></canvas><span id="mpBadge"></span></div>
 <div id="joy"><div id="joyKnob"></div></div>
 <div id="fullmap">
@@ -536,6 +567,174 @@ globalThis.THREE=THREE;
 "use strict";
 var errBox=document.getElementById('err');
 window.addEventListener('error',function(e){errBox.style.display='block';errBox.textContent='載入錯誤：'+(e.message||e.type);});
+
+/* ============ v0.10.156 LOADING GATE ============
+   User 2026-12-28: 「做一個載入畫面 等模型都載入好
+   才能進遊戲」. Every core model already funnels
+   through fetchGlb (cabinets/furniture 16, outdoor kits
+   7, vehicles 2, storefront, WC door, hero cat, clerk
+   Yu, station, sea train = 31 GLBs); the 3 embedded
+   HDRI skies are tracked too (optional: failure keeps
+   the procedural sky, as before). Total is declared up
+   front below, progress is real done/total (no fake
+   animation), an unexpected extra file grows the
+   denominator. While the gate is up the overlay eats
+   all pointer input, the main key handler ignores
+   game keys, and frame() runs with dt=0 so the clock,
+   weather, NPCs and the first sea train all stand by
+   (v0.10.149 opening: cats arrive on the first train
+   after you enter, not during loading). Multiplayer
+   only connects when the map panel opens, which the
+   overlay blocks, so nothing half-loaded is synced.
+   Lazy assets stay lazy and do not block entry: song
+   audio/demo/charts (loaded on select), interaction
+   lazy meshes (built on approach), puddle-step wav.
+   ?gate=0 bypasses (headless probes). */
+var LOAD156=(function(){
+  var bypass=/[?&]gate=0(&|$)/.test(location.search);
+  var noHdri=/[?&]sky=proc(&|$)/.test(location.search);
+  var items={},order=[],done=0,failed=[],entered=bypass,
+      ready=false,framesAfterDone=0,compiled=false,lastRender=0;
+  function add(key,label,optional){
+    if(items[key])return items[key];
+    var it={key:key,label:label,optional:!!optional,
+      state:'wait'};
+    items[key]=it;order.push(it);return it;}
+  if(!noHdri){add('hdri-dusk','黃昏天空',1);
+    add('hdri-noon','正午天空',1);
+    add('hdri-night','夜晚天空',1);}
+  [['hatchback-car.glb','汽車'],['retro-scooter.glb','機車'],
+   ['storefront.glb','店面外觀'],
+   ['terrain.glb','島嶼地形'],['vegetation.glb','樹木植被'],
+   ['facade_soft.glb','店面細節'],['sculta.glb','街道道具'],
+   ['vending.glb','販賣機'],['parking.glb','停車場'],
+   ['apron.glb','前庭鋪面'],['interior-door.glb','廁所門'],
+   ['maimai.glb','miamia 機台'],['chunithm.glb','chunisum 機台'],
+   ['taiko.glb','太鼓機台'],
+   ['acrylic-partition.glb','透明隔音板'],
+   ['ddr.glb','跳舞機台'],
+   ['dancewalk-stepdoom.glb','dancewalk 機台'],
+   ['motadora-guitar.glb','吉他機台'],
+   ['motadora-drum.glb','鼓機台'],['sdvx.glb','sdvx 機台'],
+   ['chubeat.glb','chubeat 機台'],
+   ['dodu-music.glb','dodu 機台'],
+   ['pc-workstation.glb','電腦工作站'],
+   ['plastic-stool.glb','塑膠椅凳'],
+   ['folding-table.glb','摺疊桌'],
+   ['bathroom-vanity.glb','洗手台'],
+   ['reception-counter.glb','實木櫃檯'],
+   ['cat-v2.glb','玩家角色'],['cat-clerk-v2.glb','店員 Yu'],
+   ['station134.glb','東岸月台'],
+   ['levtrain147.glb','海上列車']
+  ].forEach(function(p){add(p[0],p[1],0);});
+  var el={};['loadGate','lgBar','lgPct','lgNow','lgCount',
+    'lgFail','lgEnter','lgReload'].forEach(function(id){
+      el[id]=document.getElementById(id);});
+  function base(file){return String(file).split('/').pop();}
+  function paint(nowLabel){
+    if(!el.loadGate)return;
+    var total=order.length;
+    var pct=total?Math.floor(done/total*100):0;
+    el.lgBar.style.width=pct+'%';
+    el.lgPct.textContent=pct+'%';
+    el.lgCount.textContent='已載入 '+done+' / '+total+' 項';
+    if(failed.length){
+      el.lgNow.textContent='有模型載入失敗，進不了遊戲';
+      el.lgFail.style.display='block';
+      el.lgFail.textContent=failed.map(function(f){
+        return '✕ '+f.label+'（'+f.key+'）';}).join('\n')
+        +'\n網路可能不穩，請重新載入再試。';
+      el.lgReload.style.display='block';
+      el.lgEnter.style.display='none';
+    }else if(ready){
+      el.lgNow.textContent='全部模型載入完成，海上列車準備進站';
+      el.lgEnter.style.display='block';
+    }else if(nowLabel){
+      el.lgNow.textContent='正在載入：'+nowLabel;
+    }}
+  function checkReady(){
+    if(ready||failed.length)return;
+    if(done<order.length)return;
+    /* all in: compile shaders + let two real frames
+       render behind the overlay before offering entry,
+       so entering is not a black frame / big hitch */
+    if(!compiled){compiled=true;
+      try{if(typeof renderer!=='undefined'&&renderer&&
+        renderer.compile&&typeof scene!=='undefined'&&
+        typeof camera!=='undefined')
+        renderer.compile(scene,camera);}catch(e){}}
+    if(framesAfterDone>=2){ready=true;paint();}
+    else paint('場景預熱中…');}
+  function markDone(key){
+    var it=items[key];if(!it||it.state==='done')return;
+    it.state='done';done++;paint(it.label);checkReady();}
+  function markFail(key,err){
+    var it=items[key]||add(key,key,0);
+    if(it.state==='done'||it.state==='fail')return;
+    if(it.optional){markDone(key);return;}
+    it.state='fail';it.err=String((err&&err.message)||err||'');
+    failed.push(it);paint();}
+  function track(file,promise){
+    var key=base(file);
+    var it=items[key]||add(key,key,0);
+    if(it.state!=='wait')return promise;
+    it.state='loading';paint(it.label);
+    promise.then(function(){markDone(key);},
+      function(err){markFail(key,err);});
+    return promise;}
+  function enter(){
+    if(entered||!ready)return false;
+    entered=true;
+    try{if(typeof wxAudioInit==='function')wxAudioInit();}
+    catch(e){}
+    if(el.loadGate){el.loadGate.classList.add('gone');
+      setTimeout(function(){
+        if(el.loadGate&&el.loadGate.parentNode)
+          el.loadGate.parentNode.removeChild(el.loadGate);
+      },650);}
+    return true;}
+  if(el.lgEnter)el.lgEnter.addEventListener('click',enter);
+  if(el.lgReload)el.lgReload.addEventListener('click',
+    function(){location.reload();});
+  if(bypass&&el.loadGate&&el.loadGate.parentNode)
+    el.loadGate.parentNode.removeChild(el.loadGate);
+  paint();
+  return {
+    track:track,
+    doneKey:function(k){markDone(k);},
+    failKey:function(k,e){markFail(k,e);},
+    entered:function(){return entered;},
+    ready:function(){return ready;},
+    enter:enter,
+    renderWanted:function(now){
+      /* optimisation: the overlay covers the scene, so
+         rendering it at full rate only steals CPU/GPU
+         from fetch+parse+merge; render ~1.4fps behind
+         the gate, full rate for the 2 warmup frames */
+      if(entered)return true;
+      if(done>=order.length&&!failed.length&&!ready)
+        return true;
+      if(now-lastRender>700){lastRender=now;return true;}
+      return false;},
+    frame:function(){
+      if(entered||ready)return;
+      if(done>=order.length&&!failed.length){
+        framesAfterDone++;checkReady();}},
+    state:function(){
+      return {done:done,total:order.length,
+        pct:order.length?Math.floor(done/order.length*100):0,
+        ready:ready,entered:entered,bypass:bypass,
+        failed:failed.map(function(f){return f.key;}),
+        pending:order.filter(function(i){
+          return i.state!=='done';}).map(function(i){
+          return i.key+':'+i.state;})};}};
+})();
+function loadGateTrack(file,p){return LOAD156.track(file,p);}
+function loadGateEntered(){return LOAD156.entered();}
+function loadGateFrame(){LOAD156.frame();}
+function loadGateRenderWanted(now){return LOAD156.renderWanted(now);}
+function loadGateState(){return LOAD156.state();}
+function loadGateEnter(){return LOAD156.enter();}
 window.addEventListener('unhandledrejection',function(e){
   errBox.style.display='block';
   errBox.textContent='WebGPU 錯誤：'+
@@ -996,9 +1195,9 @@ var skyTexLoaded=0,skyEnvTex={},skyEnvKey='';
   var texOf={dusk:skyTexD,noon:skyTexN,night:skyTexT};
   ['dusk','noon','night'].forEach(function(k){
     var img=new Image();
-    img.onerror=function(){/* v0.10.41.1 HDRI failure must
+    img.onerror=function(){LOAD156.failKey('hdri-'+k);/* v0.10.41.1 HDRI failure must
       never block models: stay on procedural sky */};
-    img.onload=function(){try{
+    img.onload=function(){LOAD156.doneKey('hdri-'+k);try{
       var t=texOf[k];t.image=img;t.needsUpdate=true;
       skyTexLoaded++;
       if(GFX.env&&THREE.PMREMGenerator){
@@ -2933,7 +3132,7 @@ function applyShadowFlags(root){
    with backoff, independent of HDRI/env setup. */
 function fetchGlb(file,attempt){
   attempt=attempt||0;
-  return fetch(file).then(function(r){
+  var _gateP=fetch(file).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.arrayBuffer();
   }).then(function(buf){
@@ -2944,7 +3143,9 @@ function fetchGlb(file,attempt){
     return new Promise(function(res){
       setTimeout(res,700*Math.pow(2,attempt));
     }).then(function(){return fetchGlb(file,attempt+1);});
-  });}
+  });
+  if(!attempt)loadGateTrack(file,_gateP);
+  return _gateP;}
 function idleLoad(fn){
   if(window.requestIdleCallback)
     requestIdleCallback(fn,{timeout:2500});
@@ -9162,7 +9363,6 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
    No collision added: walls/glass colliders unchanged. */
 
 (function loadStorefront(){
-  idleLoad(function(){
   fetchGlb('assets/storefront.glb').then(function(gltf){
     var inner=gltf.scene;var bladeIcons91=[];
     var iconMeshes92=[];
@@ -9313,7 +9513,6 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
     el.textContent='店面外觀模型載入失敗（assets/storefront.glb）'+
       ((err&&err.message)||err)+'。沒有放替代模型，重新整理可再試。';
   });
-  });
 })();
 /* ============ v0.10.42 BLENDER OUTDOOR + PUDDLE STEPS ============
    User: 「室外場景更真實 面數更高」「用blender捏」
@@ -9372,6 +9571,7 @@ function outdoorApplyDetail(){
       for(var i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
       new THREE.GLTFLoader().parse(buf.buffer,'',resolve,reject);
     }):fetchGlb(file);
+    loadGateTrack(file,load);
     load.then(function(gltf){
       kits[name]=gltf.scene;
       if(--pending===0)build();
@@ -16539,6 +16739,11 @@ function maiMenuKey(e){
   maiBtn8Press(aux);
   return true;}
 window.addEventListener('keydown',function(e){
+  if(!loadGateEntered()){
+    if((e.code==='Enter'||e.code==='Space')&&loadGateEnter())
+      e.preventDefault();
+    else if(e.code==='Space')e.preventDefault();
+    return;}
   var tag=(e.target&&e.target.tagName)||'';
   if(tag==='INPUT'||tag==='TEXTAREA')return; /* typing in the multiplayer panel */
   if(typeof maiMenuKey==='function'&&maiMenuKey(e))return;
@@ -16788,7 +16993,6 @@ var MAP149_MARKERS=[
   [-13.5,29.2,null,'#ffb7d5',0,0],[-9.8,30.2,null,'#ffb7d5',0,0],
   [-6.2,29,null,'#ffb7d5',0,0],[7.8,29,null,'#ffb7d5',0,0],
   [11.4,29.8,null,'#ffb7d5',0,0],[14.6,28.6,null,'#ffb7d5',0,0],
-  [-8.2,12.9,'📌 留言板','#ffd166',-16,-12],
   [-2.2,11.6,'🐚 貝殼罐','#ffb7d5',-22,14],
   [6.8,12.1,'☀ 晴天娃娃','#ffe9b8',14,14],
   [14.9,27.4,'☕ 小賣部','#ffc98a',-4,18],
@@ -16797,6 +17001,9 @@ var MAP149_MARKERS=[
   [3.8,12.2,'🎙 雨聲錄音機','#9fd8ff',-10,-14],
   [0.4,29.6,'🏰 堆沙堡','#e8d09a',0,18],
   [-17.6,6.4,'🔥 烤魚架','#ffb35c',-14,16],
+  [9.2,30.3,'🎠 海邊鞦韆','#ffb7d5',10,16],
+  [-6.5,27.6,'🪁 放風箏','#f27059',-10,16],
+  [3.2,30.9,'🪨 打水漂','#7fd4ff',14,16],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -29850,349 +30057,6 @@ window.__photo142state=function(){
     strip:P.strip?P.strip.visible:false};};
 
 
-/* ---- v0.10.143 indoor message board ---- */
-/* Interaction loop round (v0.10.142 candidate: 店內
-   留言板,寫一句話貼上去、路人貓留言輪替): a
-   freestanding cork board at the north end of the
-   east entrance lobby beside the photo wall (the
-   west side is a cabinet row -- r1 shot; no cabinet/
-   furniture moved). E pins a sticky note -- the next
-   phrase is previewed in the prompt and rotates
-   through eight lines, swapped for a moment line in
-   rain/snow/dusk/night or while the sea train
-   dwells; the note flies from your hand to its slot,
-   pin pops, sparkles, paper rustle. Every fifth
-   note (and the first) a passerby cat answers with
-   its own note pinned beside yours, and may say so.
-   Notes (12 slots, oldest rolls off) and counts
-   persist in localStorage; board canvas redraws only
-   on a pin. Purely local visual/sound: judgement/
-   chart/multiplayer protocol/collision/layout,
-   cabinets/furniture, indoor ~4000K + lights, NPC
-   pool/tejun untouched. Optimisation: frame+legs+
-   shelf merged to one vertex-colour mesh (+board
-   canvas +sign +flying note +sparkle points = 5
-   draws, note/sparkles only mid-pin), lazy-built
-   and scene-removed away from the east lobby,
-   sparkle buffer preallocated, update early-returns
-   away, prompt scan gated to the lobby band. */
-var BOARD143={x:-8.20,z:12.90,px:0,py:0, /* v0.10.147 user: 「廁所不要有留言板」-- moved from east WC side to west entrance lobby, facing south */
-  count:0,catCount:0,notes:[],phase:0,t:0,
-  msg:'',msgT:0,catCd:0,pend:null,
-  body:null,board:null,boardCv:null,boardTex:null,
-  sign:null,note:null,noteCv:null,noteTex:null,
-  spark:null,sparkPos:null,sparkVel:null,
-  inScene:false,
-  mine:['今天也要全連喵','海風好舒服','新譜好難但好玩',
-    '靜音堂最高','下次帶朋友來','黃昏的海最美',
-    '練了三小時進步了','店員 Yu 辛苦了'],
-  cats:['我也全連了喵','海邊見喵','一起練喵',
-    '這裡是我的地盤喵','下次一起來喵','夕陽下打歌最棒喵',
-    '加油喵','Yu 店長最棒喵'],
-  cols:['#ffe58a','#ffb3d9','#a8e6ff','#b8f0c0',
-    '#ffd2a8','#e2c8ff']};
-BOARD143.px=50+BOARD143.x/SX;
-BOARD143.py=50+BOARD143.z/SZ;
-try{var _b143=JSON.parse(
-    localStorage.getItem('board143')||'{}');
-  BOARD143.count=_b143.n||0;
-  BOARD143.catCount=_b143.c||0;
-  BOARD143.notes=_b143.notes||[];}catch(e){}
-window.__board143=BOARD143;
-function board143Save(){
-  try{localStorage.setItem('board143',
-    JSON.stringify({n:BOARD143.count,
-      c:BOARD143.catCount,
-      notes:BOARD143.notes.slice(-12)}));}catch(e){}}
-function board143Phrase(){
-  var w=(typeof WX!=='undefined')?WX:null;
-  if(typeof TRAIN132!=='undefined'
-    &&TRAIN132.state==='dwell')
-    return '列車來了喵';
-  if(w&&w.snow>0.35)return '雪天的靜音堂好安靜';
-  if(w&&w.rain>0.35)return '雨天躲進來打歌';
-  var h=(typeof gameMinutes!=='undefined')
-    ?gameMinutes/60:12;
-  if(h>=17&&h<19.2)return '黃昏金光配音遊';
-  if(h>=19.2||h<5.5)return '夜間霓虹打歌中';
-  return BOARD143.mine[
-    BOARD143.count%BOARD143.mine.length];}
-function board143Label(){
-  var B=BOARD143;
-  if(B.phase!==0)return '📌 留言板・貼紙飛過去了…';
-  if(B.msgT>0)return B.msg;
-  return '📌 留言板（E）貼一張「'+board143Phrase()
-    +'」'+(B.count?'・已貼 '+B.count+' 張':'')
-    +(B.catCount?'・貓回覆 '+B.catCount:'');}
-function board143Slot(i){
-  /* world pos of slot i (4 cols x 3 rows, facing +z) */
-  var col=i%4,row=Math.floor(i/4);
-  return {x:BOARD143.x-0.511+col*0.348,
-    y:1.725-row*0.275,
-    z:BOARD143.z+0.10};}
-function board143Draw(){
-  var B=BOARD143;if(!B.boardCv)return;
-  var g=B.boardCv.getContext('2d');
-  g.fillStyle='#c89b62';g.fillRect(0,0,768,512);
-  for(var s=0;s<900;s++){
-    g.fillStyle='rgba(120,80,40,'+(0.05+
-      Math.random()*0.10)+')';
-    g.fillRect(Math.random()*768,
-      Math.random()*512,3,3);}
-  g.strokeStyle='#7a5230';g.lineWidth=14;
-  g.strokeRect(7,7,754,498);
-  g.fillStyle='#5a3a20';g.textAlign='center';
-  g.font='bold 46px sans-serif';
-  g.fillText('📌 靜音堂留言板',384,60);
-  var notes=B.notes.slice(-12);
-  for(var i=0;i<12;i++){
-    var cx=52+(i%4)*176,cy=84+Math.floor(i/4)*140;
-    var n=notes[i];
-    g.save();
-    g.translate(cx+74,cy+58);
-    g.rotate(((i*37)%7-3)*0.02);
-    if(n){
-      g.fillStyle='rgba(0,0,0,0.18)';
-      g.fillRect(-70,-50,148,116);
-      g.fillStyle=B.cols[n.c%B.cols.length];
-      g.fillRect(-74,-58,148,116);
-      g.fillStyle='#d94040';
-      g.beginPath();g.arc(0,-48,9,0,6.29);g.fill();
-      g.fillStyle='#4a3a2a';g.textAlign='center';
-      g.font='bold 27px sans-serif';
-      var t=n.t,mid=Math.ceil(t.length/2);
-      if(t.length>7){
-        g.fillText(t.slice(0,mid),0,-2);
-        g.fillText(t.slice(mid),0,34);
-      }else g.fillText(t,0,16);
-      g.font='22px sans-serif';g.fillStyle='#8a6a4a';
-      g.fillText(n.cat?'🐱 路人貓':'🐾 我',0,52);
-    }else{
-      g.strokeStyle='rgba(90,58,32,0.35)';
-      g.lineWidth=3;g.setLineDash([8,7]);
-      g.strokeRect(-74,-58,148,116);
-      g.setLineDash([]);
-      g.fillStyle='rgba(90,58,32,0.4)';
-      g.font='bold 36px sans-serif';g.textAlign='center';
-      g.fillText('？',0,14);}
-    g.restore();}
-  if(B.boardTex)B.boardTex.needsUpdate=true;}
-function board143DrawNote(n){
-  var B=BOARD143;if(!B.noteCv)return;
-  var g=B.noteCv.getContext('2d');
-  g.fillStyle=B.cols[n.c%B.cols.length];
-  g.fillRect(0,0,256,200);
-  g.fillStyle='#d94040';
-  g.beginPath();g.arc(128,24,14,0,6.29);g.fill();
-  g.fillStyle='#4a3a2a';g.textAlign='center';
-  g.font='bold 40px sans-serif';
-  var t=n.t,mid=Math.ceil(t.length/2);
-  if(t.length>7){
-    g.fillText(t.slice(0,mid),128,96);
-    g.fillText(t.slice(mid),128,146);
-  }else g.fillText(t,128,122);
-  if(B.noteTex)B.noteTex.needsUpdate=true;}
-function board143Build(){
-  var B=BOARD143;
-  if(B.body)return;
-  var x=12.00,z=5.70,parts=[]; /* built at old coords, B.grp maps to west lobby */
-  /* frame + cork backing + legs + feet + shelf */
-  parts.push(umb137Box(0.07,1.50,1.66,x,1.42,z,0x7a5230,0));
-  parts.push(umb137Box(0.05,1.36,1.52,x-0.03,1.42,z,0xc89b62,0));
-  parts.push(umb137Box(0.10,0.12,1.74,x,2.22,z,0x5f3f24,0));
-  [-0.70,0.70].forEach(function(dz){
-    parts.push(umb137Box(0.08,0.66,0.08,x,0.33,z+dz,0x6d5136,0));
-    parts.push(umb137Box(0.56,0.05,0.12,x-0.06,0.025,z+dz,0x6d5136,0));});
-  /* marker shelf with pin cup + markers */
-  parts.push(umb137Box(0.20,0.04,0.80,x-0.14,0.72,z,0x8a6238,0));
-  var cup=new THREE.CylinderGeometry(0.055,0.045,0.09,12);
-  cup.translate(x-0.14,0.785,z-0.26);
-  parts.push(umb137Paint(cup,0xd94040));
-  [-0.05,0.08,0.21].forEach(function(dz,i){
-    var mk=new THREE.CylinderGeometry(0.016,0.016,0.15,8);
-    mk.rotateX(Math.PI/2);
-    mk.translate(x-0.14,0.755,z+dz);
-    parts.push(umb137Paint(mk,
-      [0x2a6fd8,0xd94040,0x2a9e5f][i]));});
-  B.body=new THREE.Mesh(
-    THREE.BufferGeometryUtils.mergeGeometries(parts),
-    new THREE.MeshStandardMaterial({vertexColors:true,
-      roughness:0.72,metalness:0.02}));
-  B.body.castShadow=true;B.body.receiveShadow=true;
-  B.grp=new THREE.Group();
-  B.grp.rotation.y=Math.PI/2;
-  B.grp.position.set(-13.9,0,24.9);
-  /* board canvas, faces east (+x) */
-  B.boardCv=document.createElement('canvas');
-  B.boardCv.width=768;B.boardCv.height=512;
-  B.boardTex=new THREE.CanvasTexture(B.boardCv);
-  B.boardTex.colorSpace=THREE.SRGBColorSpace;
-  board143Draw();
-  B.board=new THREE.Mesh(
-    new THREE.PlaneGeometry(1.52,1.01),
-    new THREE.MeshStandardMaterial({map:B.boardTex,
-      roughness:0.85}));
-  B.board.rotation.y=-Math.PI/2;
-  B.board.position.set(x-0.062,1.50,z);
-  /* top sign, drawn once */
-  var cv=document.createElement('canvas');
-  cv.width=512;cv.height=96;
-  var g=cv.getContext('2d');
-  g.fillStyle='#7a5230';g.fillRect(0,0,512,96);
-  g.fillStyle='#ffe8c8';g.textAlign='center';
-  g.font='bold 52px sans-serif';
-  g.fillText('留言板 MESSAGE',256,64);
-  var tex=new THREE.CanvasTexture(cv);
-  tex.colorSpace=THREE.SRGBColorSpace;
-  B.sign=new THREE.Mesh(new THREE.PlaneGeometry(1.56,0.29),
-    new THREE.MeshStandardMaterial({map:tex,
-      roughness:0.6,emissive:0xffffff,
-      emissiveMap:tex,emissiveIntensity:0.18}));
-  B.sign.rotation.y=-Math.PI/2;
-  B.sign.position.set(x-0.07,2.22,z);
-  /* flying sticky note */
-  B.noteCv=document.createElement('canvas');
-  B.noteCv.width=256;B.noteCv.height=200;
-  B.noteTex=new THREE.CanvasTexture(B.noteCv);
-  B.noteTex.colorSpace=THREE.SRGBColorSpace;
-  B.note=new THREE.Mesh(new THREE.PlaneGeometry(0.34,0.265),
-    new THREE.MeshStandardMaterial({map:B.noteTex,
-      roughness:0.8,side:THREE.DoubleSide}));
-  B.note.visible=false;
-  /* sparkles (preallocated, pin only) */
-  var N=18;
-  B.sparkPos=new Float32Array(N*3);
-  B.sparkVel=new Float32Array(N*3);
-  var sg=new THREE.BufferGeometry();
-  sg.setAttribute('position',
-    new THREE.BufferAttribute(B.sparkPos,3));
-  B.spark=new THREE.Points(sg,
-    new THREE.PointsMaterial({color:0xffe58a,size:0.04,
-      transparent:true,opacity:0.95,depthWrite:false}));
-  B.spark.visible=false;B.spark.frustumCulled=false;}
-function board143Fly(n,fromCat){
-  var B=BOARD143;
-  B.pend=n;B.phase=fromCat?2:1;B.t=0;
-  board143DrawNote(n);
-  var px=X(player.px),pz=Z(player.py);
-  B.fx=fromCat?B.x+1.3:px;
-  B.fy=fromCat?0.9:1.25;
-  B.fz=fromCat?B.z+1.6:pz;
-  B.note.position.set(B.fx,B.fy,B.fz);
-  B.note.rotation.set(0,0,0);
-  if(!B.note.parent)scene.add(B.note);
-  B.note.visible=true;
-  vend123Noise(0.10,'bandpass',1800,900,1,0.05,0);
-  updateRidePrompt();}
-function board143Land(){
-  var B=BOARD143,n=B.pend;
-  B.notes.push(n);
-  if(B.notes.length>12)B.notes=B.notes.slice(-12);
-  if(n.cat)B.catCount++;else B.count++;
-  board143Save();board143Draw();
-  B.note.visible=false;
-  if(B.note.parent)scene.remove(B.note);
-  /* pin pop + chime + sparkles at the slot */
-  vend123Tone('square',1500,700,0.05,0.06,0);
-  vend123Tone('sine',1760,1760,0.22,0.035,0.05);
-  var slot=board143Slot(B.notes.length-1);
-  for(var i=0;i<18;i++){
-    B.sparkPos[i*3]=slot.x;
-    B.sparkPos[i*3+1]=slot.y;
-    B.sparkPos[i*3+2]=slot.z+0.06;
-    B.sparkVel[i*3]=(Math.random()-0.5)*0.7;
-    B.sparkVel[i*3+1]=(Math.random()-0.2)*0.7;
-    B.sparkVel[i*3+2]=0.25+Math.random()*0.5;}
-  B.spark.geometry.attributes.position.needsUpdate=true;
-  if(!B.spark.parent)scene.add(B.spark);
-  B.spark.visible=true;B.sparkT=0.7;
-  if(!n.cat&&(B.count===1||B.count%5===0)){
-    /* a passerby cat answers */
-    var reply={t:B.cats[(B.catCount)%B.cats.length],
-      c:(B.count+2)%B.cols.length,cat:true};
-    B.msg='📌 貼好了・好像有貓要回覆…';B.msgT=3.4;
-    B.phase=3;B.t=0;B.reply=reply;
-    var cat=(typeof photo142NearestCat==='function')
-      ?photo142NearestCat():null;
-    var now=performance.now();
-    if(cat&&now>=B.catCd){
-      B.catCd=now+30000;
-      cat.hopT=0;
-      if(typeof setFace==='function')
-        setFace(cat.av,'happy',3200);
-      npcSay(cat,['我也來留一張喵','看到你的留言了喵',
-        '留言板見喵'][Math.floor(Math.random()*3)],
-        3200);}
-  }else{
-    B.msg=n.cat?'🐱 路人貓回覆了一張留言'
-      :'📌 貼好了「'+n.t+'」・共 '+B.count+' 張';
-    B.msgT=3.6;B.phase=0;}
-  updateRidePrompt();}
-function board143Press(){
-  var B=BOARD143;
-  board143Build();
-  if(B.phase!==0)return true;
-  board143Fly({t:board143Phrase(),
-    c:B.count%B.cols.length,cat:false},false);
-  if(typeof setFace==='function')
-    setFace(localAvatar,'happy',2600);
-  return true;}
-function board143Update(dt){
-  var B=BOARD143;
-  if(B.msgT>0)B.msgT-=dt;
-  var px=X(player.px),pz=Z(player.py);
-  var near=px>-12.5&&px<-3.5&&pz>8.5&&pz<15.5;
-  if(!near){
-    if(B.inScene){
-      scene.remove(B.grp);
-      if(B.note&&B.note.parent)scene.remove(B.note);
-      if(B.spark&&B.spark.parent)scene.remove(B.spark);
-      B.inScene=false;
-      if(B.phase!==0){B.phase=0;B.note.visible=false;}}
-    return;}
-  board143Build();
-  if(!B.inScene){
-    B.grp.add(B.body);B.grp.add(B.board);
-    B.grp.add(B.sign);scene.add(B.grp);
-    B.inScene=true;}
-  if(B.spark&&B.spark.visible){
-    B.sparkT-=dt;
-    for(var j=0;j<18;j++){
-      B.sparkPos[j*3]+=B.sparkVel[j*3]*dt;
-      B.sparkPos[j*3+1]+=B.sparkVel[j*3+1]*dt;
-      B.sparkPos[j*3+2]+=B.sparkVel[j*3+2]*dt;
-      B.sparkVel[j*3+1]-=0.4*dt;}
-    B.spark.geometry.attributes.position
-      .needsUpdate=true;
-    if(B.sparkT<=0){
-      B.spark.visible=false;
-      if(B.spark.parent)scene.remove(B.spark);}}
-  if(B.phase===1||B.phase===2){
-    B.t+=dt;
-    var k=Math.min(1,B.t/0.75),
-        e=1-(1-k)*(1-k)*(1-k);
-    var slot=board143Slot(
-      Math.min(11,B.notes.length));
-    B.note.position.set(
-      B.fx+(slot.x-B.fx)*e,
-      B.fy+(slot.y-B.fy)*e+Math.sin(e*3.14)*0.22,
-      B.fz+(slot.z-B.fz)*e);
-    B.note.rotation.z=Math.sin(e*9)*0.35*(1-e);
-    B.note.rotation.y=Math.sin(e*7)*0.5*(1-e);
-    if(B.t>=0.8)board143Land();}
-  else if(B.phase===3){
-    B.t+=dt;
-    if(B.t>=0.65)board143Fly(B.reply,true);}}
-window.__board143state=function(){
-  var B=BOARD143;
-  return {count:B.count,catCount:B.catCount,
-    notes:B.notes.length,phase:B.phase,
-    phrase:board143Phrase(),
-    last:B.notes.length
-      ?B.notes[B.notes.length-1].t:'',
-    msg:B.msg,msgT:+B.msgT.toFixed(1),
-    inScene:B.inScene};};
-
 
 /* ---- v0.10.144 indoor jukebox ---- */
 /* Interaction loop round (v0.10.143 candidate: 店內
@@ -34664,6 +34528,1303 @@ window.__grill155state=function(){
     flamesVisible:F.flames?F.flames.visible:false,
     inScene:F.inScene,label:grill155Label()};};
 
+/* ---- v0.10.157 south-shore sea swing ---- */
+/* Interaction loop round (v0.10.155 candidate: 南岸
+   貝殼點旁海邊鞦韆,盪鞦韆看海、路人貓推你): a
+   wooden A-frame swing on the south shore east of the
+   sea benches (9.20,30.30) facing the sea. E sits
+   (reuses stool sitting/sitPose), E again pumps --
+   pressing near the bottom of the arc is a perfect
+   pump and adds more energy; movement stands up as
+   usual. A free passerby cat may walk behind and push
+   you at each back-swing. Amplitude tiers (微風/海風/
+   飛起來) collect into a localStorage atlas; empty
+   swing sways in the sea breeze, rain makes the seat
+   wet and creaky. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched (pusher
+   cat only borrows an idle slot, like the feeder).
+   Optimisation: frame+signpost merged to one vertex-
+   colour mesh (+sign canvas +seat/chains merged mesh
+   on the pivot = 3 draws idle, sparkle Points only
+   while swinging high), lazy-built and scene-removed
+   away from the south-shore band, sparkle buffer
+   preallocated, prompt scan gated to the shore band,
+   update early-returns inland with nobody seated. */
+var SWING157={x:9.20,z:30.30,gy:0.02,px:0,py:0,
+  L:1.80,theta:0,omega:0,seated:false,amp:0,
+  rides:0,perfects:0,pushes:0,seen:{},msg:'',msgT:0,
+  cat:null,inviteT:0,creakCd:0,pushCd:0,tier:0,
+  frame:null,sign:null,signCv:null,signTex:null,
+  pivot:null,spark:null,sparkPos:null,inScene:false,
+  tierNames:['微風','海風','飛起來']};
+SWING157.px=50+SWING157.x/SX;
+SWING157.py=50+SWING157.z/SZ;
+try{var _sw157=JSON.parse(
+    localStorage.getItem('swing157')||'{}');
+  SWING157.rides=_sw157.r||0;
+  SWING157.perfects=_sw157.p||0;
+  SWING157.pushes=_sw157.c||0;
+  SWING157.seen=_sw157.seen||{};}catch(e){}
+window.__swing157=SWING157;
+function swing157Save(){
+  try{localStorage.setItem('swing157',
+    JSON.stringify({r:SWING157.rides,
+      p:SWING157.perfects,c:SWING157.pushes,
+      seen:SWING157.seen}));}catch(e){}}
+function swing157N(){
+  return Object.keys(SWING157.seen).length;}
+function swing157Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function swing157Label(){
+  var F=SWING157;
+  if(F.msgT>0)return F.msg;
+  if(F.seated){
+    var h=F.tier?('・'+F.tierNames[F.tier-1]+'高度'):'';
+    return '🎠 盪鞦韆看海'+h
+      +(F.cat?'・路人貓在後面推你':'')
+      +'・(E)在最低點踩盪・移動下鞦韆';}
+  return '🎠 海邊鞦韆(E)坐上去盪看海'
+    +(swing157Rain()?'・座板濕濕的':'')
+    +(F.rides?'・盪過 '+F.rides+' 次・高度圖鑑 '
+      +swing157N()+'/3':'');}
+function swing157Sign(){
+  var F=SWING157;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.fillStyle='#fdf3df';g.fillRect(0,0,512,256);
+  g.strokeStyle='#8a5f3a';g.lineWidth=12;
+  g.strokeRect(12,12,488,232);
+  g.fillStyle='#5c3a30';g.textAlign='center';
+  g.font='bold 60px sans-serif';
+  g.fillText('🎠 海邊鞦韆',256,104);
+  g.font='bold 40px sans-serif';g.fillStyle='#9a6a44';
+  g.fillText('坐上去盪・看海',256,172);
+  g.font='bold 34px sans-serif';
+  g.fillText('最低點踩盪最有力',256,222);
+  F.signTex.needsUpdate=true;}
+function swing157Build(){
+  var F=SWING157;
+  if(F.frame)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function beam(x1,y1,z1,x2,y2,z2,r,col){
+    var dx=x2-x1,dy=y2-y1,dz=z2-z1;
+    var len=Math.hypot(dx,dy,dz);
+    var g=new THREE.CylinderGeometry(r,r,len,10);
+    var q=new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0,1,0),
+      new THREE.Vector3(dx/len,dy/len,dz/len));
+    g.applyQuaternion(q);
+    add(g,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,col);}
+  /* A-frame legs + top bar + cross braces */
+  [-1.08,1.08].forEach(function(sx){
+    beam(sx,0,-0.78,sx,2.38,0,0.055,0x8a5f3a);
+    beam(sx,0,0.78,sx,2.38,0,0.055,0x8a5f3a);
+    beam(sx,0.62,-0.55,sx,0.62,0.55,0.032,0x9a6a44);
+    add(new THREE.CylinderGeometry(0.16,0.20,0.10,12),
+      sx,0.05,-0.78,0xcbb98a);});
+  beam(-1.28,2.38,0,1.28,2.38,0,0.05,0x7a5230);
+  [-0.34,0.34].forEach(function(cx){
+    add(new THREE.TorusGeometry(0.075,0.02,8,16),
+      cx,2.38,0,0x5a5f66);});
+  /* sign post, west side facing north */
+  add(new THREE.BoxGeometry(0.06,0.78,0.06),
+    -1.55,0.39,-0.55,0x6e4a2c);
+  add(new THREE.BoxGeometry(0.72,0.38,0.04),
+    -1.55,0.82,-0.55,0x9a6a44);
+  F.frame=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02}));
+  F.frame.castShadow=true;F.frame.receiveShadow=true;
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=512;F.signCv.height=256;
+  F.signTex=new THREE.CanvasTexture(F.signCv);
+  F.signTex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.66,0.33),
+    new THREE.MeshStandardMaterial({map:F.signTex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:F.signTex,emissiveIntensity:0.15}));
+  F.sign.rotation.y=Math.PI;
+  F.sign.position.set(x-1.55,0.92+F.gy,z-0.575);
+  swing157Sign();
+  /* seat + chains on a pivot at the top bar */
+  var sp=[];
+  [-0.34,0.34].forEach(function(cx){
+    for(var i=0;i<9;i++){
+      var link=new THREE.TorusGeometry(0.035,0.011,6,10);
+      link.rotateY(i%2?Math.PI/2:0);
+      link.translate(cx,-0.16-i*0.185,0);
+      sp.push(umb137Paint(link,0x6a7078));}});
+  var seat=new THREE.BoxGeometry(0.86,0.06,0.34);
+  seat.translate(0,-F.L,0);
+  sp.push(umb137Paint(seat,0xc98d4b));
+  var cushion=new THREE.BoxGeometry(0.78,0.045,0.28);
+  cushion.translate(0,-F.L+0.052,0);
+  sp.push(umb137Paint(cushion,0xe87a9a));
+  var seatMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(sp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,metalness:0.15}));
+  seatMesh.castShadow=true;
+  F.pivot=new THREE.Group();
+  F.pivot.position.set(x,2.38+F.gy,z);
+  F.pivot.add(seatMesh);
+  /* sparkles while swinging high */
+  F.sparkPos=new Float32Array(26*3);
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xffe9a8,
+      size:0.055,transparent:true,opacity:0,
+      depthWrite:false}));
+  F.spark.frustumCulled=false;F.spark.visible=false;}
+function swing157SeatPos(){
+  var F=SWING157;
+  return {x:F.x,
+    y:2.38+F.gy-F.L*Math.cos(F.theta),
+    z:F.z-F.L*Math.sin(F.theta)};}
+function swing157Invite(){
+  var F=SWING157;
+  if(F.cat||typeof catNpcs==='undefined')return;
+  var cands=catNpcs.filter(function(n){
+    return !n.hidden&&!n.claim
+      &&(n.state==='idle'
+        ||(n.state==='walk'&&!n.act))
+      &&distM(n.px,n.py,F.px,F.py)<26;})
+    .sort(function(a,b){
+      return distM(a.px,a.py,F.px,F.py)
+        -distM(b.px,b.py,F.px,F.py);});
+  if(!cands.length)return;
+  var n=cands[0];
+  n.claim='swing157';
+  /* NPC path grid south edge is z~23.4, so the cat
+     pathfinds to a staging point on the south forecourt
+     and then walks the promenade directly (grill155
+     style), pushes, and walks back to release */
+  if(npcGoTo(n,50+8.50/SX,50+22.80/SZ,
+      {kind:'swing157',heading:Math.PI,
+       started:false,stage:1})){
+    F.cat=n;
+    npcSay(n,'我來推你喵!',3200);
+  }else n.claim=null;}
+function swing157ReleaseCat(){
+  var F=SWING157;
+  /* send the pusher back to the staging point first;
+     swing157CatUpdate releases it there */
+  if(F.cat&&F.cat.act&&F.cat.act.kind==='swing157'
+      &&F.cat.act.stage<4){
+    F.cat.act.stage=4;
+    F.cat.av.npcPose=null;
+    return;}
+  F.cat=null;}
+
+function swing157CatUpdate(dt){
+  var F=SWING157;
+  if(!F.cat)return;
+  var n=F.cat;
+  if(!n.act||n.act.kind!=='swing157'){F.cat=null;return;}
+  if(n.act.stage===1&&n.state==='act'){
+    n.act.stage=2;n.timer=60;n.av.npcPose=null;}
+  if(n.act.stage===2||n.act.stage===4){
+    n.interactUntil=performance.now()+600;
+    n.timer=60;
+    var gx=n.act.stage===2?F.x:8.50;
+    var gz=n.act.stage===2?(F.z-1.55):22.80;
+    var cx=X(n.px),cz=Z(n.py);
+    var dx=gx-cx,dz=gz-cz;
+    var dd=Math.hypot(dx,dz);
+    if(dd<0.20){
+      if(n.act.stage===2){
+        n.act.stage=3;n.heading=Math.PI;
+        n.av.npcPose={kind:'coin',
+          since:performance.now()};
+        setFace(n.av,'happy',30000);
+        npcSay(n,'推推推!飛高高喵',3400);}
+      else{
+        n.act=null;n.claim=null;n.path=null;
+        n.goal=null;n.state='idle';n.timer=1;
+        n.av.npcPose=null;F.cat=null;}}
+    else{
+      var step=Math.min(dd,2.3*dt);
+      n.px+=(dx/dd*step)/SX;
+      n.py+=(dz/dd*step)/SZ;
+      n.heading=Math.atan2(dx,-dz);}}
+  else if(n.act.stage===3){
+    n.interactUntil=performance.now()+600;
+    n.timer=60;
+    if(!F.seated){swing157ReleaseCat();return;}
+    F.pushCd-=dt;
+    /* push at the back extreme (theta max, seat
+       nearest the cat, starting forward) */
+    if(F.pushCd<=0&&F.theta>0.22&&F.omega<0){
+      F.pushCd=2.4;
+      F.omega-=0.38;F.pushes++;swing157Save();
+      vend123Noise(0.25,'bandpass',600,1100,
+        0.8,0.022,0);
+      if(F.pushes%3===1)
+        npcSay(n,'再高一點喵!',2800);}}}
+function swing157Press(){
+  var F=SWING157;
+  swing157Build();
+  if(F.seated){
+    /* pump: best near the bottom of the arc */
+    var perfect=Math.abs(F.theta)<0.20
+      &&Math.abs(F.omega)>0.25;
+    var dir=F.omega!==0?Math.sign(F.omega)
+      :(F.theta>0?-1:1);
+    F.omega+=dir*(perfect?0.62:0.32);
+    F.omega=Math.max(-2.05,Math.min(2.05,F.omega));
+    if(perfect){F.perfects++;swing157Save();
+      vend123Tone('triangle',1175,1175,0.28,0.022,0);
+      F.msg='🎠 完美踩盪!飛起來了';}
+    else{
+      vend123Noise(0.35,'bandpass',700,1300,0.8,
+        0.020,0);
+      F.msg='🎠 踩盪!在最低點按最有力';}
+    F.msgT=2.2;updateRidePrompt();return true;}
+  F.seated=true;F.tier=0;F.amp=0;
+  F.theta=0.10;F.omega=-0.55;
+  F.inviteT=4.0;
+  sitting={swing:true,i:null};
+  var sp=swing157SeatPos();
+  player.px=50+sp.x/SX;player.py=50+sp.z/SZ;
+  player.y=sp.y-0.48;player.groundY=F.gy;player.vy=0;
+  player.heading=Math.PI; /* face south, out to sea */
+  camYaw=player.heading;camPos=null;
+  localAvatar.sitPose=true;localAvatar.emoteId=0;
+  F.rides++;swing157Save();
+  vend123Tone('sawtooth',132,88,0.3,0.018,0.02);
+  vend123Noise(0.12,'lowpass',420,180,0.8,0.07,0.05);
+  if(typeof setFace==='function')
+    setFace(localAvatar,'happy',8000);
+  if(typeof mpPublish==='function')mpSendState();
+  F.msg='🎠 坐上鞦韆了・(E)在最低點踩盪'
+    +(swing157Rain()?'・座板濕濕的':'');
+  F.msgT=3.2;updateRidePrompt();return true;}
+function swing157Update(dt){
+  var F=SWING157;
+  if(F.msgT>0)F.msgT-=dt;
+  /* stood up (movement / other sitting) */
+  if(F.seated&&!(sitting&&sitting.swing)){
+    F.seated=false;swing157ReleaseCat();
+    F.msg='🎠 下鞦韆了・高度圖鑑 '+swing157N()+'/3';
+    F.msgT=2.6;updateRidePrompt();}
+  swing157CatUpdate(dt);
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>2&&px<17&&pz>24&&pz<37;
+  if(!near&&!F.seated&&!F.inScene)return;
+  if(near){
+    swing157Build();
+    if(!F.inScene){
+      scene.add(F.frame);scene.add(F.sign);
+      scene.add(F.pivot);F.inScene=true;}}
+  if(!near&&F.inScene&&!F.seated){
+    scene.remove(F.frame);scene.remove(F.sign);
+    scene.remove(F.pivot);
+    if(F.spark.parent)scene.remove(F.spark);
+    F.inScene=false;return;}
+  var t=performance.now()/1000;
+  if(F.seated){
+    var prevTheta=F.theta;
+    F.omega+=-(9.8/F.L)*Math.sin(F.theta)*dt;
+    F.omega*=Math.exp(-0.055*dt);
+    F.theta+=F.omega*dt;
+    F.amp=Math.max(F.amp*Math.exp(-0.10*dt),
+      Math.abs(F.theta));
+    /* creak at each direction change */
+    F.creakCd-=dt;
+    if(F.creakCd<=0
+        &&Math.sign(F.omega)!==Math.sign(prevTheta)
+        &&Math.abs(F.theta)>0.25){
+      F.creakCd=1.2;
+      vend123Tone('sawtooth',
+        swing157Rain()?96:118,72,0.26,0.012,0);}
+    /* height tiers */
+    var tier=F.amp>0.82?3:(F.amp>0.55?2:
+      (F.amp>0.30?1:0));
+    if(tier>F.tier){
+      F.tier=tier;
+      var fresh=!F.seen[tier-1];
+      F.seen[tier-1]=1;swing157Save();
+      F.msg='🎠 '+F.tierNames[tier-1]+'高度!'
+        +(fresh?'・新收集':'')+'・高度圖鑑 '
+        +swing157N()+'/3';
+      F.msgT=3.0;
+      [784,988,1175].forEach(function(fr,i){
+        vend123Tone('triangle',fr,fr,0.32,0.022,
+          i*0.11);});
+      updateRidePrompt();}
+    if(!F.cat){
+      F.inviteT-=dt;
+      if(F.inviteT<=0){F.inviteT=6;swing157Invite();}}
+    /* ride the seat */
+    var sp=swing157SeatPos();
+    player.px=50+sp.x/SX;player.py=50+sp.z/SZ;
+    player.y=sp.y-0.48;player.vy=0;
+    player.heading=Math.PI;
+  }else{
+    /* empty swing sways in the sea breeze */
+    F.theta+=(Math.sin(t*0.9)*0.055-F.theta)
+      *Math.min(1,dt*2);
+    F.omega=0;F.amp=0;}
+  if(F.pivot)F.pivot.rotation.x=F.theta;
+  /* sparkles while swinging high */
+  if(F.spark){
+    var show=F.seated&&F.amp>0.5&&F.inScene;
+    if(show){
+      if(!F.spark.parent)scene.add(F.spark);
+      F.spark.visible=true;
+      F.spark.material.opacity=0.9;
+      var sp2=swing157SeatPos();
+      for(var i=0;i<26;i++){
+        var ph=(t*0.7+i/26)%1;
+        F.sparkPos[i*3]=sp2.x
+          +Math.sin(i*2.9+ph*6)*(0.3+ph*0.5);
+        F.sparkPos[i*3+1]=sp2.y+0.3+ph*0.9;
+        F.sparkPos[i*3+2]=sp2.z
+          +Math.cos(i*2.1+ph*5)*(0.3+ph*0.5);}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+    else{F.spark.visible=false;
+      if(F.spark.parent)scene.remove(F.spark);}}}
+window.__swing157invite=swing157Invite;
+window.__swing157cats=function(){return catNpcs;};
+window.__swing157state=function(){
+  var F=SWING157;
+  return {seated:F.seated,
+    theta:+F.theta.toFixed(3),
+    omega:+F.omega.toFixed(3),
+    amp:+F.amp.toFixed(3),tier:F.tier,
+    rides:F.rides,perfects:F.perfects,
+    pushes:F.pushes,atlas:swing157N(),
+    cat:F.cat?(F.cat.state+'/'
+      +(F.cat.act?F.cat.act.kind:'-')):null,
+    sparkVisible:F.spark?F.spark.visible:false,
+    pivotRot:F.pivot?+F.pivot.rotation.x.toFixed(3):0,
+    inScene:F.inScene,label:swing157Label()};};
+
+
+/* ---- v0.10.158 south-shore kite flying ---- */
+/* Interaction loop round: a kite crate on the south
+   promenade west (-6.50,27.60) with spare kites and a
+   sign. E launches the cat-face kite on the sea breeze
+   (it drifts out over the south-east shore); E again
+   tugs the line -- every few seconds the wind dips and
+   the kite sinks, tugging during a dip is a perfect
+   tug and lets out much more line. Height tiers
+   (低空/海風層/雲端) collect into a localStorage
+   atlas; at full line E reels it back in. You can walk
+   the shore while flying (the kite follows your hand),
+   rain refuses / auto-reels, going indoors reels in.
+   An idle passerby cat comes to chase the kite's ground
+   shadow and pounces on it. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched (shadow
+   cat only borrows an idle slot, like the swing).
+   Optimisation: crate+spare kites+signpost merged to
+   one vertex-colour mesh (+sign canvas = 2 draws idle;
+   kite+tail+string+shadow add 4 only while flying),
+   lazy-built and scene-removed away from the south
+   band, string buffer preallocated, prompt scan gated,
+   update early-returns far away and not flying. */
+var KITE158={x:-6.50,z:27.60,gy:0.05,px:0,py:0,
+  state:'idle',line:0,kx:0,ky:0,kz:0,dip:0,dipT:0,
+  gustT:7,tier:0,flights:0,perfects:0,pounces:0,
+  seen:{},msg:'',msgT:0,cat:null,inviteT:0,pounceCd:0,
+  crate:null,sign:null,signCv:null,signTex:null,
+  kite:null,tail:null,string:null,strPos:null,
+  shadow:null,inScene:false,
+  tierNames:['低空','海風層','雲端']};
+KITE158.px=50+KITE158.x/SX;
+KITE158.py=50+KITE158.z/SZ;
+try{var _kt158=JSON.parse(
+    localStorage.getItem('kite158')||'{}');
+  KITE158.flights=_kt158.f||0;
+  KITE158.perfects=_kt158.p||0;
+  KITE158.pounces=_kt158.c||0;
+  KITE158.seen=_kt158.seen||{};}catch(e){}
+window.__kite158=KITE158;
+function kite158Save(){
+  try{localStorage.setItem('kite158',
+    JSON.stringify({f:KITE158.flights,
+      p:KITE158.perfects,c:KITE158.pounces,
+      seen:KITE158.seen}));}catch(e){}}
+function kite158N(){
+  return Object.keys(KITE158.seen).length;}
+function kite158Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function kite158Label(){
+  var F=KITE158;
+  if(F.msgT>0)return F.msg;
+  if(F.state==='fly'){
+    if(F.dip>0.30)
+      return '🪁 風弱了・風箏在掉・快(E)拉線!';
+    return '🪁 放風箏・高度 '+F.ky.toFixed(1)+'m'
+      +(F.cat?'・路人貓在追影子':'')
+      +(F.line>=17.6?'・線放滿了(E)收線':'・(E)拉線放高');}
+  if(F.state==='reel')return '🪁 收線中…';
+  return '🪁 海邊風箏(E)放飛'
+    +(kite158Rain()?'・雨天會濕掉,先不要':'')
+    +(F.flights?'・放過 '+F.flights+' 次・高度圖鑑 '
+      +kite158N()+'/3':'');}
+function kite158Sign(){
+  var F=KITE158;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.fillStyle='#fdf3df';g.fillRect(0,0,512,256);
+  g.strokeStyle='#8a5f3a';g.lineWidth=12;
+  g.strokeRect(12,12,488,232);
+  g.fillStyle='#5c3a30';g.textAlign='center';
+  g.font='bold 60px sans-serif';
+  g.fillText('🪁 海邊風箏',256,104);
+  g.font='bold 40px sans-serif';g.fillStyle='#9a6a44';
+  g.fillText('拿一隻・放上天',256,172);
+  g.font='bold 34px sans-serif';
+  g.fillText('風弱時拉線最有效',256,222);
+  F.signTex.needsUpdate=true;}
+function kite158Face(){
+  var cv=document.createElement('canvas');
+  cv.width=256;cv.height=320;
+  var g=cv.getContext('2d');
+  g.clearRect(0,0,256,320);
+  /* diamond sail, coral with cream belly */
+  g.beginPath();
+  g.moveTo(128,6);g.lineTo(246,118);
+  g.lineTo(128,314);g.lineTo(10,118);
+  g.closePath();
+  g.fillStyle='#f27059';g.fill();
+  g.save();g.clip();
+  g.fillStyle='#f7a072';
+  g.fillRect(0,118,256,202);
+  g.fillStyle='#fdf3df';
+  g.beginPath();g.ellipse(128,196,62,74,0,0,7);g.fill();
+  /* cat ears + face */
+  g.fillStyle='#5c3a30';
+  g.beginPath();g.moveTo(76,86);g.lineTo(88,44);
+  g.lineTo(112,78);g.closePath();g.fill();
+  g.beginPath();g.moveTo(180,86);g.lineTo(168,44);
+  g.lineTo(144,78);g.closePath();g.fill();
+  g.fillStyle='#fdf3df';
+  g.beginPath();g.ellipse(128,108,54,46,0,0,7);g.fill();
+  g.fillStyle='#33302e';
+  g.beginPath();g.ellipse(106,104,7,10,0,0,7);g.fill();
+  g.beginPath();g.ellipse(150,104,7,10,0,0,7);g.fill();
+  g.fillStyle='#e87a9a';
+  g.beginPath();g.moveTo(121,120);g.lineTo(135,120);
+  g.lineTo(128,129);g.closePath();g.fill();
+  g.strokeStyle='#33302e';g.lineWidth=4;
+  g.beginPath();g.arc(128,130,14,0.3,2.8);g.stroke();
+  g.restore();
+  g.strokeStyle='#c94f3d';g.lineWidth=8;
+  g.beginPath();
+  g.moveTo(128,6);g.lineTo(246,118);
+  g.lineTo(128,314);g.lineTo(10,118);
+  g.closePath();g.stroke();
+  var tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  return tex;}
+function kite158Build(){
+  var F=KITE158;
+  if(F.crate)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  /* wooden crate: slats + corner posts + rim */
+  for(var i=0;i<3;i++){
+    var y=0.14+i*0.20;
+    add(new THREE.BoxGeometry(0.92,0.15,0.05),0,y,0.31,0xa4743f);
+    add(new THREE.BoxGeometry(0.92,0.15,0.05),0,y,-0.31,0x9a6a44);
+    add(new THREE.BoxGeometry(0.05,0.15,0.58),0.44,y,0,0xa4743f);
+    add(new THREE.BoxGeometry(0.05,0.15,0.58),-0.44,y,0,0x9a6a44);}
+  [[-0.44,-0.31],[0.44,-0.31],[-0.44,0.31],[0.44,0.31]]
+  .forEach(function(c){
+    add(new THREE.BoxGeometry(0.07,0.66,0.07),
+      c[0],0.33,c[1],0x7a5230);});
+  add(new THREE.BoxGeometry(0.96,0.05,0.68),0,0.64,0,0x8a5f3a);
+  add(new THREE.BoxGeometry(0.86,0.04,0.56),0,0.05,0,0x6e4a2c);
+  /* spare kites leaning in the crate (thin diamonds) */
+  [[-0.24,0xe8b13c,0.30],[0.02,0x4fa8a0,0.16],
+   [0.27,0xe87a9a,0.42]].forEach(function(k){
+    var d=new THREE.BoxGeometry(0.52,0.72,0.02);
+    d.rotateZ(Math.PI/4);d.rotateX(-0.38);
+    add(d,k[0],0.78,-0.05,k[1]);
+    var spar=new THREE.BoxGeometry(0.03,0.86,0.03);
+    spar.rotateX(-0.38);
+    add(spar,k[0],0.78,-0.03,0x8a5f3a);});
+  /* line spools on the rim */
+  [[-0.32,0.20],[0.34,0.18]].forEach(function(s){
+    add(new THREE.CylinderGeometry(0.075,0.075,0.11,12),
+      s[0],0.72,s[1],0xfdf3df);
+    add(new THREE.CylinderGeometry(0.095,0.095,0.025,12),
+      s[0],0.665,s[1],0xc94f3d);
+    add(new THREE.CylinderGeometry(0.095,0.095,0.025,12),
+      s[0],0.775,s[1],0xc94f3d);});
+  /* sign post, west side facing north */
+  add(new THREE.BoxGeometry(0.06,0.78,0.06),
+    -0.85,0.39,-0.30,0x6e4a2c);
+  add(new THREE.BoxGeometry(0.72,0.38,0.04),
+    -0.85,0.82,-0.30,0x9a6a44);
+  F.crate=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02}));
+  F.crate.castShadow=true;F.crate.receiveShadow=true;
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=512;F.signCv.height=256;
+  F.signTex=new THREE.CanvasTexture(F.signCv);
+  F.signTex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.66,0.33),
+    new THREE.MeshStandardMaterial({map:F.signTex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:F.signTex,emissiveIntensity:0.15}));
+  F.sign.rotation.y=Math.PI;
+  F.sign.position.set(x-0.85,0.92+F.gy,z-0.325);
+  kite158Sign();
+  /* the flying kite: sail + spars + bow tail */
+  F.kite=new THREE.Group();
+  var sail=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.32,1.65),
+    new THREE.MeshStandardMaterial({map:kite158Face(),
+      transparent:true,alphaTest:0.45,side:THREE.DoubleSide,
+      roughness:0.65,metalness:0}));
+  sail.castShadow=true;
+  F.kite.add(sail);
+  var spars=[];
+  var sv=new THREE.BoxGeometry(0.025,1.40,0.025);
+  spars.push(umb137Paint(sv,0x8a5f3a));
+  var sh=new THREE.BoxGeometry(1.10,0.025,0.025);
+  sh.translate(0,0.18,0);
+  spars.push(umb137Paint(sh,0x8a5f3a));
+  var sparMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(spars),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8}));
+  sparMesh.position.z=-0.015;
+  F.kite.add(sparMesh);
+  var bows=[];
+  for(var b=0;b<7;b++){
+    var bow=new THREE.BoxGeometry(0.20,0.07,0.015);
+    bow.rotateZ(b%2?0.5:-0.5);
+    bow.translate(0,-0.85-b*0.24,0);
+    bows.push(umb137Paint(bow,
+      [0xe8b13c,0x4fa8a0,0xe87a9a][b%3]));}
+  var tailLine=new THREE.BoxGeometry(0.012,1.75,0.012);
+  tailLine.translate(0,-1.55,0);
+  bows.push(umb137Paint(tailLine,0xfdf3df));
+  F.tail=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bows),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,side:THREE.DoubleSide}));
+  F.tail.castShadow=true;
+  F.kite.add(F.tail);
+  F.kite.visible=false;
+  /* string: preallocated sagging line */
+  F.strPos=new Float32Array(24*3);
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(F.strPos,3));
+  F.string=new THREE.Line(sg,
+    new THREE.LineBasicMaterial({color:0xffffff,
+      transparent:true,opacity:0.75}));
+  F.string.frustumCulled=false;
+  F.string.visible=false;
+  /* ground shadow blob the cat chases */
+  F.shadow=new THREE.Mesh(
+    new THREE.CircleGeometry(0.55,20),
+    new THREE.MeshBasicMaterial({color:0x1a2430,
+      transparent:true,opacity:0.25,depthWrite:false}));
+  F.shadow.rotation.x=-Math.PI/2;
+  F.shadow.visible=false;}
+function kite158Invite(){
+  var F=KITE158;
+  if(F.cat||typeof catNpcs==='undefined')return;
+  var cands=catNpcs.filter(function(n){
+    return !n.hidden&&!n.claim
+      &&(n.state==='idle'
+        ||(n.state==='walk'&&!n.act))
+      &&distM(n.px,n.py,F.px,F.py)<26;})
+    .sort(function(a,b){
+      return distM(a.px,a.py,F.px,F.py)
+        -distM(b.px,b.py,F.px,F.py);});
+  if(!cands.length)return;
+  var n=cands[0];
+  n.claim='kite158';
+  /* NPC path grid south edge is z~23.4, so the cat
+     pathfinds to the south forecourt then chases the
+     shadow directly (swing157 style) */
+  if(npcGoTo(n,50+F.x/SX,50+22.80/SZ,
+      {kind:'kite158',heading:Math.PI,
+       started:false,stage:1})){
+    F.cat=n;
+    npcSay(n,'風箏的影子!我來抓喵',3200);
+  }else n.claim=null;}
+function kite158ReleaseCat(){
+  var F=KITE158;
+  if(F.cat&&F.cat.act&&F.cat.act.kind==='kite158'
+      &&F.cat.act.stage<4){
+    F.cat.act.stage=4;
+    F.cat.av.npcPose=null;
+    return;}
+  F.cat=null;}
+function kite158CatUpdate(dt){
+  var F=KITE158;
+  if(!F.cat)return;
+  var n=F.cat;
+  if(!n.act||n.act.kind!=='kite158'){F.cat=null;return;}
+  if(n.act.stage===1&&n.state==='act'){
+    n.act.stage=2;n.timer=60;n.av.npcPose=null;}
+  if(n.act.stage===2||n.act.stage===4){
+    n.interactUntil=performance.now()+600;
+    n.timer=60;
+    var gx,gz;
+    if(n.act.stage===2){
+      gx=Math.max(-16,Math.min(16,F.kx));
+      gz=Math.max(20,Math.min(30.8,F.kz));}
+    else{gx=F.x;gz=22.80;}
+    var cx=X(n.px),cz=Z(n.py);
+    var dx=gx-cx,dz=gz-cz;
+    var dd=Math.hypot(dx,dz);
+    if(n.act.stage===4&&dd<0.25){
+      n.act=null;n.claim=null;n.path=null;
+      n.goal=null;n.state='idle';n.timer=1;
+      n.av.npcPose=null;F.cat=null;return;}
+    if(n.act.stage===2&&F.state!=='fly'){
+      kite158ReleaseCat();return;}
+    F.pounceCd-=dt;
+    if(dd<0.55&&n.act.stage===2){
+      n.heading=Math.atan2(dx,-dz);
+      if(F.pounceCd<=0){
+        F.pounceCd=6;F.pounces++;kite158Save();
+        n.av.npcPose={kind:'coin',
+          since:performance.now()};
+        setFace(n.av,'happy',6000);
+        npcSay(n,'抓到影子了喵!',2800);
+        vend123Noise(0.14,'bandpass',900,500,1.0,
+          0.018,0);}
+    }else{
+      var step=Math.min(dd,2.7*dt);
+      n.px+=(dx/dd*step)/SX;
+      n.py+=(dz/dd*step)/SZ;
+      n.heading=Math.atan2(dx,-dz);}}}
+function kite158Land(why){
+  var F=KITE158;
+  if(F.state==='idle')return;
+  F.state='reel';
+  F.msg=why;F.msgT=3.0;
+  kite158ReleaseCat();
+  updateRidePrompt();}
+function kite158Press(){
+  var F=KITE158;
+  kite158Build();
+  if(F.state==='fly'){
+    if(F.line>=17.6){
+      kite158Land('🪁 線放滿了・收線・高度圖鑑 '
+        +kite158N()+'/3');
+      vend123Tone('triangle',660,440,0.3,0.02,0);
+      return true;}
+    if(F.dip>0.30){
+      F.perfects++;kite158Save();
+      F.line=Math.min(18,F.line+2.6);
+      F.dip=0;F.dipT=0;F.gustT=6+Math.random()*3;
+      F.msg='🪁 完美拉線!風箏衝上去了';
+      vend123Noise(0.4,'bandpass',700,1600,0.7,0.024,0);
+      vend123Tone('triangle',988,1319,0.3,0.02,0.05);
+    }else{
+      F.line=Math.min(18,F.line+1.1);
+      F.msg='🪁 拉線・風弱的時候拉最有效';
+      vend123Noise(0.25,'bandpass',600,1100,0.8,0.018,0);}
+    F.msgT=2.2;updateRidePrompt();return true;}
+  if(F.state==='reel')return true;
+  if(kite158Rain()){
+    F.msg='🪁 雨天風箏會濕掉・等雨停吧';
+    F.msgT=2.6;updateRidePrompt();return true;}
+  F.state='fly';F.line=5.5;F.tier=0;
+  F.dip=0;F.dipT=0;F.gustT=6.5;F.inviteT=5;
+  var px=X(player.px),pz=Z(player.py);
+  F.kx=px;F.ky=2.2;F.kz=pz;
+  F.flights++;kite158Save();
+  vend123Noise(0.7,'bandpass',400,1200,0.6,0.026,0);
+  if(typeof setFace==='function')
+    setFace(localAvatar,'happy',8000);
+  F.msg='🪁 放飛了!海風把貓臉風箏送上天・(E)拉線';
+  F.msgT=3.2;updateRidePrompt();return true;}
+function kite158Update(dt){
+  var F=KITE158;
+  if(F.msgT>0)F.msgT-=dt;
+  kite158CatUpdate(dt);
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>-14&&px<2&&pz>20&&pz<35;
+  var active=F.state!=='idle';
+  if(!near&&!active&&!F.inScene)return;
+  if(near||active){
+    kite158Build();
+    if(!F.inScene){
+      scene.add(F.crate);scene.add(F.sign);
+      scene.add(F.kite);scene.add(F.string);
+      scene.add(F.shadow);F.inScene=true;}}
+  if(!near&&!active&&F.inScene){
+    scene.remove(F.crate);scene.remove(F.sign);
+    scene.remove(F.kite);scene.remove(F.string);
+    scene.remove(F.shadow);
+    F.inScene=false;return;}
+  if(!active){
+    F.kite.visible=false;F.string.visible=false;
+    F.shadow.visible=false;return;}
+  var t=performance.now()/1000;
+  if(F.state==='fly'){
+    if(kite158Rain())
+      kite158Land('🪁 下雨了・趕快收線');
+    else if(typeof umb137Indoor==='function'
+        &&umb137Indoor())
+      kite158Land('🪁 屋簷下先收線');
+    else if((typeof playing!=='undefined'&&playing)
+        ||(typeof riding!=='undefined'&&riding))
+      kite158Land('🪁 先收線再玩');
+    /* wind dips: the kite sinks, tug to save it */
+    if(F.dipT>0){
+      F.dipT-=dt;
+      F.dip=Math.max(0,Math.sin(
+        Math.PI*(1-F.dipT/1.7)));}
+    else{
+      F.dip=Math.max(0,F.dip-dt*2);
+      F.gustT-=dt;
+      if(F.gustT<=0){F.dipT=1.7;
+        F.gustT=6+Math.random()*3.5;
+        vend123Noise(0.8,'bandpass',900,420,0.6,
+          0.016,0);}}
+    /* line slowly slips if you never tug */
+    F.line=Math.max(3.2,F.line-dt*0.10);
+    if(!F.cat){
+      F.inviteT-=dt;
+      if(F.inviteT<=0){F.inviteT=6;kite158Invite();}}
+  }else{ /* reel */
+    F.line-=dt*3.4;
+    F.dip=0;
+    if(Math.random()<dt*7)
+      vend123Tone('square',1400,1400,0.03,0.006,0);
+    if(F.line<=0.4){
+      F.line=0;F.state='idle';
+      F.kite.visible=false;F.string.visible=false;
+      F.shadow.visible=false;
+      if(F.msgT<=0){
+        F.msg='🪁 收好了・高度圖鑑 '+kite158N()+'/3'
+          +(F.pounces?'・貓抓影子 '+F.pounces+' 次':'');
+        F.msgT=3.0;}
+      updateRidePrompt();return;}}
+  /* kite target: downwind over the south-east shore,
+     swaying, sinking in a dip */
+  var wa=0.85+Math.sin(t*0.13)*0.22;
+  var wdx=Math.sin(wa),wdz=Math.cos(wa);
+  var hx=px,hz=pz,hy=1.35+(player.y||0);
+  var sway=Math.sin(t*0.9)*F.line*0.055
+    +Math.sin(t*2.3)*0.12;
+  var tx=hx+wdx*F.line*0.46-wdz*sway;
+  var tz=hz+wdz*F.line*0.46+wdx*sway;
+  var ty=hy+F.line*0.80-F.dip*1.7
+    +Math.sin(t*1.7)*0.18;
+  var k=Math.min(1,dt*1.6);
+  F.kx+=(tx-F.kx)*k;F.ky+=(ty-F.ky)*k;
+  F.kz+=(tz-F.kz)*k;
+  F.kite.visible=true;
+  F.kite.position.set(F.kx,F.ky,F.kz);
+  F.kite.rotation.set(-0.42+F.dip*0.35,
+    Math.atan2(-wdx,-wdz),
+    Math.sin(t*1.15)*0.16+F.dip*0.2);
+  F.tail.rotation.x=Math.sin(t*2.6)*0.22;
+  F.tail.rotation.z=Math.sin(t*1.9)*0.18;
+  /* height tiers */
+  if(F.state==='fly'){
+    var tier=F.ky>13?3:(F.ky>9.5?2:(F.ky>6?1:0));
+    if(tier>F.tier){
+      F.tier=tier;
+      var fresh=!F.seen[tier-1];
+      F.seen[tier-1]=1;kite158Save();
+      F.msg='🪁 '+F.tierNames[tier-1]+'高度!'
+        +(fresh?'・新收集':'')+'・高度圖鑑 '
+        +kite158N()+'/3';
+      F.msgT=3.0;
+      [784,988,1175].forEach(function(fr,i){
+        vend123Tone('triangle',fr,fr,0.32,0.022,
+          i*0.11);});
+      updateRidePrompt();}}
+  /* string with sag, hand to kite */
+  F.string.visible=true;
+  var sag=Math.hypot(F.kx-hx,F.ky-hy,F.kz-hz)
+    *0.07*(1-F.dip*0.55);
+  for(var i=0;i<24;i++){
+    var u=i/23;
+    F.strPos[i*3]=hx+(F.kx-hx)*u;
+    F.strPos[i*3+1]=hy+(F.ky-hy)*u
+      -Math.sin(u*Math.PI)*sag;
+    F.strPos[i*3+2]=hz+(F.kz-hz)*u;}
+  F.string.geometry.attributes.position.needsUpdate=true;
+  /* ground shadow */
+  F.shadow.visible=true;
+  F.shadow.position.set(F.kx,0.07,Math.min(F.kz,34.5));
+  var ss=0.7+F.ky*0.055;
+  F.shadow.scale.set(ss,ss,1);
+  F.shadow.material.opacity=Math.max(0.08,
+    0.34-F.ky*0.014);}
+window.__kite158invite=kite158Invite;
+window.__kite158state=function(){
+  var F=KITE158;
+  return {state:F.state,flying:F.state==='fly',
+    line:+F.line.toFixed(2),ky:+F.ky.toFixed(2),
+    kx:+F.kx.toFixed(2),kz:+F.kz.toFixed(2),
+    dip:+F.dip.toFixed(2),tier:F.tier,
+    flights:F.flights,perfects:F.perfects,
+    pounces:F.pounces,atlas:kite158N(),
+    cat:F.cat?(F.cat.state+'/'
+      +(F.cat.act?F.cat.act.kind:'-')):null,
+    kiteVisible:F.kite?F.kite.visible:false,
+    shadowVisible:F.shadow?F.shadow.visible:false,
+    inScene:F.inScene,label:kite158Label()};};
+
+
+/* ---- v0.10.160 south-shore stone skipping ---- */
+/* Interaction loop round (v0.10.158 candidate: 南岸鞦韆
+   東邊打水漂): a pile of flat stones and a sign on the
+   south promenade between the sandcastle and the east bench (3.20,30.90). E
+   picks up a flat stone and the charge meter starts
+   sweeping back and forth; E again throws it out over
+   the sea -- releasing in the sweet zone (marked on the
+   meter) is a perfect throw and skips far, too weak
+   plops after a couple of hops, too hard splashes big
+   and dies early. Each bounce rings a ripple, a plip
+   that rises in pitch, and a spray of droplets; bounce
+   tiers (3跳/5跳/8跳) collect into a localStorage
+   atlas with throws/best/perfects. An idle passerby cat
+   comes to the shore and counts the bounces aloud.
+   Rain roughens the surface and caps the skips.
+   Walking away mid-charge puts the stone back. Purely
+   local visual/sound: judgement/chart/multiplayer
+   protocol/collision/layout, cabinets/furniture,
+   indoor ~4000K + lights, NPC purple/white pool and
+   tejun untouched (counting cat only borrows an idle
+   slot, like the swing/kite). Optimisation: stone pile
+   + signpost merged to one vertex-colour mesh (+sign
+   canvas = 2 draws idle; stone + spray points + ripple
+   pool only while a throw is in the air), ripple/spray
+   buffers preallocated and pooled, lazy-built and
+   scene-removed away from the south band, prompt
+   scan gated, update early-returns far away and idle. */
+var SKIP160={x:3.20,z:30.90,gy:0.02,px:0,py:0,
+  state:'idle',power:0,pdir:1,chargeT:0,
+  sx:0,sy:0,sz:0,vx:0,vy:0,vz:0,bounces:0,target:0,
+  rest:0.6,quality:'',throws:0,best:0,perfects:0,
+  counted:0,seen:{},msg:'',msgT:0,cat:null,inviteT:0,
+  pile:null,sign:null,signCv:null,signTex:null,
+  stone:null,ripples:[],spray:null,sprayPos:null,
+  sprayVel:null,sprayLife:null,inScene:false,
+  tierNames:['3跳','5跳','8跳']};
+SKIP160.px=50+SKIP160.x/SX;
+SKIP160.py=50+SKIP160.z/SZ;
+try{var _sk160=JSON.parse(
+    localStorage.getItem('skip160')||'{}');
+  SKIP160.throws=_sk160.t||0;
+  SKIP160.best=_sk160.b||0;
+  SKIP160.perfects=_sk160.p||0;
+  SKIP160.counted=_sk160.c||0;
+  SKIP160.seen=_sk160.seen||{};}catch(e){}
+window.__skip160=SKIP160;
+function skip160Save(){
+  try{localStorage.setItem('skip160',
+    JSON.stringify({t:SKIP160.throws,
+      b:SKIP160.best,p:SKIP160.perfects,
+      c:SKIP160.counted,
+      seen:SKIP160.seen}));}catch(e){}}
+function skip160N(){
+  return Object.keys(SKIP160.seen).length;}
+function skip160Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function skip160Label(){
+  var F=SKIP160;
+  if(F.state==='charge'){
+    var cells='',i;
+    for(i=0;i<10;i++)
+      cells+=i<Math.round(F.power*10)?'▓':'░';
+    var sweet=F.power>=0.70&&F.power<=0.90;
+    return '🪨 蓄力 '+cells
+      +(sweet?'・✨甜蜜區!現在(E)出手'
+        :F.power>0.93?'・太用力會濺大水花'
+        :'・(E)出手・甜蜜區在右邊');}
+  if(F.state==='fly')
+    return '🪨 打水漂・已彈 '+F.bounces+' 跳'
+      +(F.cat&&F.cat.act&&F.cat.act.stage===2?'・路人貓在數':'')+'…';
+  if(F.msgT>0)return F.msg;
+  return '🪨 打水漂(E)撿扁石蓄力'
+    +(skip160Rain()?'・雨天水面粗,跳不遠':'')
+    +(F.throws?'・丟過 '+F.throws+' 次・最佳 '
+      +F.best+' 跳・圖鑑 '+skip160N()+'/3':'');}
+function skip160Sign(){
+  var F=SKIP160;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.fillStyle='#fdf3df';g.fillRect(0,0,512,256);
+  g.strokeStyle='#8a5f3a';g.lineWidth=12;
+  g.strokeRect(12,12,488,232);
+  g.fillStyle='#5c3a30';g.textAlign='center';
+  g.font='bold 60px sans-serif';
+  g.fillText('🪨 打水漂',256,104);
+  g.font='bold 40px sans-serif';g.fillStyle='#9a6a44';
+  g.fillText('撿扁石・蓄力出手',256,172);
+  g.font='bold 34px sans-serif';
+  g.fillText('甜蜜區出手跳最遠',256,222);
+  F.signTex.needsUpdate=true;}
+function skip160Build(){
+  var F=SKIP160;
+  if(F.pile)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  /* flat-stone pile: stacked discs, greys and tans */
+  var cols=[0x8d9299,0x7c8288,0xa8a29a,0x6e747c,0x9aa0a6];
+  var stack=[[0,0,0.30,0],[0.34,0.10,0.24,1],
+    [-0.32,0.12,0.22,2],[0.10,-0.30,0.20,3],
+    [-0.14,-0.26,0.18,4],[0.02,0.02,0.26,1],
+    [0.30,-0.14,0.17,0],[-0.28,-0.08,0.16,2],
+    [0.0,0.0,0.21,4],[0.06,0.10,0.15,3]];
+  stack.forEach(function(s,i){
+    var h=0.035+(i%3)*0.012;
+    var y=0.03+Math.floor(i/5)*0.085+(i%2)*0.02;
+    var d=new THREE.CylinderGeometry(s[2],s[2]*1.06,h,14);
+    d.rotateY(i*0.7);
+    add(d,s[0],y,s[1],cols[s[3]]);});
+  /* a few loose stones scattered toward the sea */
+  [[0.55,0.42,0.13],[-0.5,0.48,0.11],[0.15,0.62,0.09]]
+  .forEach(function(s,i){
+    add(new THREE.CylinderGeometry(s[2],s[2]*1.05,0.03,12),
+      s[0],0.02,s[1],cols[(i+1)%5]);});
+  /* small wooden bucket beside the pile */
+  add(new THREE.CylinderGeometry(0.17,0.14,0.26,12),
+    0.72,0.13,-0.18,0xa4743f);
+  add(new THREE.CylinderGeometry(0.175,0.175,0.035,12),
+    0.72,0.25,-0.18,0x7a5230);
+  add(new THREE.CylinderGeometry(0.12,0.12,0.03,12),
+    0.72,0.27,-0.18,0x8d9299);
+  /* sign post, west side facing north */
+  add(new THREE.BoxGeometry(0.06,0.78,0.06),
+    -0.85,0.39,-0.30,0x6e4a2c);
+  add(new THREE.BoxGeometry(0.72,0.38,0.04),
+    -0.85,0.82,-0.30,0x9a6a44);
+  F.pile=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.9,metalness:0.02}));
+  F.pile.castShadow=true;F.pile.receiveShadow=true;
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=512;F.signCv.height=256;
+  F.signTex=new THREE.CanvasTexture(F.signCv);
+  F.signTex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.66,0.33),
+    new THREE.MeshStandardMaterial({map:F.signTex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:F.signTex,emissiveIntensity:0.15}));
+  F.sign.rotation.y=Math.PI;
+  F.sign.position.set(x-0.85,0.92+F.gy,z-0.325);
+  skip160Sign();
+  /* the thrown stone */
+  F.stone=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.10,0.11,0.035,14),
+    new THREE.MeshStandardMaterial({color:0x7c8288,
+      roughness:0.85}));
+  F.stone.castShadow=true;
+  F.stone.visible=false;
+  /* ripple pool: shared geometry, own material each */
+  var rgeo=new THREE.RingGeometry(0.52,0.66,28);
+  rgeo.rotateX(-Math.PI/2);
+  for(var i=0;i<12;i++){
+    var rm=new THREE.Mesh(rgeo,
+      new THREE.MeshBasicMaterial({color:0xdff3ff,
+        transparent:true,opacity:0,depthWrite:false}));
+    rm.visible=false;rm.userData.t=9;
+    F.ripples.push(rm);}
+  /* spray droplets: preallocated points */
+  F.sprayPos=new Float32Array(60*3);
+  F.sprayVel=new Float32Array(60*3);
+  F.sprayLife=new Float32Array(60);
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(F.sprayPos,3));
+  F.spray=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xeaf7ff,size:0.09,
+      transparent:true,opacity:0.85,depthWrite:false}));
+  F.spray.frustumCulled=false;
+  F.spray.visible=false;}
+function skip160Ripple(x,z,big){
+  var F=SKIP160;
+  for(var i=0;i<F.ripples.length;i++){
+    var r=F.ripples[i];
+    if(r.userData.t>1.2){
+      r.userData.t=0;r.userData.big=big?1.9:1;
+      r.position.set(x,-0.34,z);
+      r.visible=true;return;}}}
+function skip160Spray(x,z,n,pow){
+  var F=SKIP160,done=0;
+  for(var i=0;i<60&&done<n;i++){
+    if(F.sprayLife[i]>0)continue;
+    F.sprayLife[i]=0.45+Math.random()*0.3;
+    F.sprayPos[i*3]=x;F.sprayPos[i*3+1]=-0.32;
+    F.sprayPos[i*3+2]=z;
+    F.sprayVel[i*3]=(Math.random()-0.5)*1.6*pow;
+    F.sprayVel[i*3+1]=(1.2+Math.random()*1.6)*pow;
+    F.sprayVel[i*3+2]=(Math.random()-0.5)*1.6*pow;
+    done++;}}
+function skip160Invite(){
+  var F=SKIP160;
+  if(F.cat||typeof catNpcs==='undefined')return;
+  var cands=catNpcs.filter(function(n){
+    return !n.hidden&&!n.claim
+      &&(n.state==='idle'
+        ||(n.state==='walk'&&!n.act))
+      &&distM(n.px,n.py,F.px,F.py)<26;})
+    .sort(function(a,b){
+      return distM(a.px,a.py,F.px,F.py)
+        -distM(b.px,b.py,F.px,F.py);});
+  if(!cands.length)return;
+  var n=cands[0];
+  n.claim='skip160';
+  /* NPC path grid south edge is z~23.4: pathfind to the
+     south forecourt, then walk the promenade to the
+     pile (swing157/kite158 style) */
+  if(npcGoTo(n,50+F.x/SX,50+22.80/SZ,
+      {kind:'skip160',heading:Math.PI,
+       started:false,stage:1})){
+    F.cat=n;
+    npcSay(n,'打水漂!我來數跳數喵',3200);
+  }else n.claim=null;}
+function skip160ReleaseCat(){
+  var F=SKIP160;
+  if(F.cat&&F.cat.act&&F.cat.act.kind==='skip160'
+      &&F.cat.act.stage<4){
+    F.cat.act.stage=4;
+    F.cat.av.npcPose=null;
+    return;}
+  F.cat=null;}
+function skip160CatUpdate(dt){
+  var F=SKIP160;
+  if(!F.cat)return;
+  var n=F.cat;
+  if(!n.act||n.act.kind!=='skip160'){F.cat=null;return;}
+  if(n.act.stage===1&&n.state==='act'){
+    n.act.stage=2;n.timer=60;n.av.npcPose=null;}
+  if(n.act.stage===2||n.act.stage===4){
+    n.interactUntil=performance.now()+600;
+    n.timer=60;
+    var gx=F.x-1.05,gz=F.z-0.9;
+    if(n.act.stage===4){gx=F.x;gz=22.80;}
+    var cx=X(n.px),cz=Z(n.py);
+    var dx=gx-cx,dz=gz-cz;
+    var dd=Math.hypot(dx,dz);
+    if(n.act.stage===4&&dd<0.25){
+      n.act=null;n.claim=null;n.path=null;
+      n.goal=null;n.state='idle';n.timer=1;
+      n.av.npcPose=null;F.cat=null;return;}
+    if(dd<0.18){
+      n.heading=Math.PI; /* face the sea */
+    }else{
+      var step=Math.min(dd,2.7*dt);
+      n.px+=(dx/dd*step)/SX;
+      n.py+=(dz/dd*step)/SZ;
+      n.heading=Math.atan2(dx,-dz);}}}
+function skip160Finish(){
+  var F=SKIP160;
+  F.state='idle';
+  F.stone.visible=false;
+  var tier=F.bounces>=8?3:(F.bounces>=5?2:
+    (F.bounces>=3?1:0));
+  var fresh=false;
+  for(var ti=0;ti<tier;ti++)
+    if(!F.seen[ti]){F.seen[ti]=1;fresh=true;}
+  if(F.bounces>F.best)F.best=F.bounces;
+  skip160Save();
+  F.msg='🪨 '+F.bounces+' 跳!'
+    +(F.quality==='perfect'?'・完美出手'
+      :F.quality==='over'?'・太用力了,水花好大'
+      :F.quality==='weak'?'・太輕了':'')
+    +(fresh?'・新收集 '+F.tierNames[tier-1]:'')
+    +'・最佳 '+F.best+' 跳・圖鑑 '+skip160N()+'/3';
+  F.msgT=3.6;
+  if(F.cat&&F.cat.act&&F.cat.act.stage===2){
+    F.counted++;skip160Save();
+    npcSay(F.cat,F.bounces>=5
+      ?F.bounces+'跳!好厲害喵!'
+      :F.bounces+'跳喵,再來一次!',3400);
+    if(F.bounces>=5){
+      F.cat.av.npcPose={kind:'coin',
+        since:performance.now()};
+      setFace(F.cat.av,'happy',6000);}
+    skip160ReleaseCat();}
+  if(F.bounces>=5)
+    [784,988,1175].forEach(function(fr,i){
+      vend123Tone('triangle',fr,fr,0.32,0.022,
+        i*0.11);});
+  updateRidePrompt();}
+function skip160Throw(){
+  var F=SKIP160,p=F.power;
+  var px=X(player.px),pz=Z(player.py);
+  F.throws++;
+  if(p>=0.70&&p<=0.90){
+    F.quality='perfect';F.perfects++;
+    F.target=8+Math.floor(Math.random()*2);
+    F.rest=0.68;}
+  else if(p>0.93){
+    F.quality='over';F.target=4;F.rest=0.50;}
+  else if(p>=0.50){
+    F.quality='good';
+    F.target=5+Math.floor(Math.random()*2);
+    F.rest=0.60;}
+  else{
+    F.quality='weak';
+    F.target=2+Math.floor(Math.random()*2);
+    F.rest=0.46;}
+  if(skip160Rain())
+    F.target=Math.min(F.target,5);
+  skip160Save();
+  /* out over the sea, south-west toward the lighthouse */
+  var sp=4.6+p*3.4;
+  F.sx=px+0.3;F.sy=1.30+(player.y||0);F.sz=pz+0.4;
+  F.vx=sp*-0.27;F.vz=sp*0.96;
+  F.vy=1.35+p*0.75;
+  F.bounces=0;
+  F.state='fly';
+  F.stone.visible=true;
+  F.spray.visible=true;
+  vend123Noise(0.35,'bandpass',900,1800,0.8,0.02,0);
+  if(typeof setFace==='function')
+    setFace(localAvatar,'happy',6000);
+  updateRidePrompt();return true;}
+function skip160Press(){
+  var F=SKIP160;
+  skip160Build();
+  if(F.state==='charge')return skip160Throw();
+  if(F.state==='fly')return true;
+  F.state='charge';F.power=0;F.pdir=1;F.chargeT=0;
+  F.inviteT=0.6;
+  vend123Noise(0.12,'bandpass',1400,900,1.0,0.014,0);
+  F.msg='🪨 撿起扁石・蓄力條在甜蜜區出手';
+  F.msgT=1.6;updateRidePrompt();return true;}
+function skip160Update(dt){
+  var F=SKIP160;
+  if(F.msgT>0)F.msgT-=dt;
+  skip160CatUpdate(dt);
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>-3&&px<10&&pz>23&&pz<36;
+  var active=F.state!=='idle';
+  if(!near&&!active&&!F.inScene)return;
+  if(near||active){
+    skip160Build();
+    if(!F.inScene){
+      scene.add(F.pile);scene.add(F.sign);
+      scene.add(F.stone);scene.add(F.spray);
+      F.ripples.forEach(function(r){scene.add(r);});
+      F.inScene=true;}}
+  if(!near&&!active&&F.inScene){
+    scene.remove(F.pile);scene.remove(F.sign);
+    scene.remove(F.stone);scene.remove(F.spray);
+    F.ripples.forEach(function(r){scene.remove(r);});
+    F.inScene=false;return;}
+  /* ripples expand and fade */
+  for(var i=0;i<F.ripples.length;i++){
+    var r=F.ripples[i];
+    if(r.userData.t>1.2){r.visible=false;continue;}
+    r.userData.t+=dt;
+    var u=Math.min(1,r.userData.t/1.2);
+    var sc=(0.6+u*3.4)*r.userData.big;
+    r.scale.set(sc,1,sc);
+    r.material.opacity=0.75*(1-u);}
+  /* spray droplets fall back */
+  var sprayAlive=false;
+  for(var j=0;j<60;j++){
+    if(F.sprayLife[j]<=0){
+      F.sprayPos[j*3+1]=-10;continue;}
+    sprayAlive=true;
+    F.sprayLife[j]-=dt;
+    F.sprayVel[j*3+1]-=7.5*dt;
+    F.sprayPos[j*3]+=F.sprayVel[j*3]*dt;
+    F.sprayPos[j*3+1]+=F.sprayVel[j*3+1]*dt;
+    F.sprayPos[j*3+2]+=F.sprayVel[j*3+2]*dt;}
+  if(F.spray.visible){
+    F.spray.geometry.attributes.position.needsUpdate=true;
+    if(!sprayAlive&&F.state!=='fly')
+      F.spray.visible=false;}
+  if(F.state==='charge'){
+    F.chargeT+=dt;
+    F.power+=F.pdir*dt*0.85;
+    if(F.power>=1){F.power=1;F.pdir=-1;}
+    if(F.power<=0){F.power=0;F.pdir=1;}
+    if(!F.cat){
+      F.inviteT-=dt;
+      if(F.inviteT<=0){F.inviteT=6;skip160Invite();}}
+    var dHome=Math.hypot(px-F.x,pz-F.z);
+    if(dHome>3.4||F.chargeT>14){
+      F.state='idle';
+      F.msg='🪨 先把扁石放回石堆';
+      F.msgT=2.2;skip160ReleaseCat();
+      updateRidePrompt();return;}
+    updateRidePrompt();return;}
+  if(F.state!=='fly')return;
+  if(!F.cat){
+    F.inviteT-=dt;
+    if(F.inviteT<=0){F.inviteT=6;skip160Invite();}}
+  /* stone flight with stylised gravity */
+  F.vy-=5.2*dt;
+  F.sx+=F.vx*dt;F.sy+=F.vy*dt;F.sz+=F.vz*dt;
+  F.stone.position.set(F.sx,F.sy,F.sz);
+  F.stone.rotation.y+=dt*14;
+  F.stone.rotation.x=Math.sin(
+    performance.now()/90)*0.18;
+  if(F.sy<=-0.34&&F.vy<0){
+    F.bounces++;
+    var big=F.quality==='over'&&F.bounces===1;
+    skip160Ripple(F.sx,F.sz,big);
+    skip160Spray(F.sx,F.sz,big?16:7,big?1.5:0.8);
+    vend123Tone('sine',480+F.bounces*95,
+      720+F.bounces*95,0.16,0.024,0);
+    vend123Noise(0.10,'bandpass',1600,900,0.9,
+      0.012,0);
+    if(F.cat&&F.cat.act&&F.cat.act.stage===2)
+      npcSay(F.cat,F.bounces+'跳喵!',1500);
+    updateRidePrompt();
+    if(F.bounces>=F.target){
+      skip160Ripple(F.sx,F.sz,true);
+      skip160Spray(F.sx,F.sz,14,1.1);
+      vend123Noise(0.3,'lowpass',900,300,0.7,
+        0.02,0);
+      skip160Finish();return;}
+    F.sy=-0.34;
+    F.vy=Math.max(0.42,-F.vy*F.rest);
+    F.vx*=0.74;F.vz*=0.74;}}
+window.__skip160invite=skip160Invite;
+window.__skip160state=function(){
+  var F=SKIP160;
+  return {state:F.state,
+    power:+F.power.toFixed(2),
+    bounces:F.bounces,target:F.target,
+    quality:F.quality,throws:F.throws,
+    best:F.best,perfects:F.perfects,
+    counted:F.counted,atlas:skip160N(),
+    sz:+F.sz.toFixed(1),
+    cat:F.cat?(F.cat.state+'/'
+      +(F.cat.act?F.cat.act.kind+'/'+F.cat.act.stage:'-')):null,
+    stoneVisible:F.stone?F.stone.visible:false,
+    ripples:F.ripples.filter(function(r){
+      return r.visible;}).length,
+    inScene:F.inScene,label:skip160Label()};};
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -34827,18 +35988,6 @@ function nearInteract(){
           -Math.cos(player.heading)*phfz)/phfl>-0.2)
         consider('photo',null,phd+0.25,
           photo142Label());}}
-  if(Z(player.py)>8.5&&Z(player.py)<15.5
-      &&X(player.px)>-12.5&&X(player.px)<-3.5){
-    var bdd=distM(player.px,player.py,
-      BOARD143.px,BOARD143.py);
-    if(bdd<2.1){
-      var bdfx=BOARD143.x-X(player.px),
-          bdfz=BOARD143.z-Z(player.py);
-      var bdfl=Math.hypot(bdfx,bdfz)||1;
-      if((Math.sin(player.heading)*bdfx
-          -Math.cos(player.heading)*bdfz)/bdfl>-0.2)
-        consider('board',null,bdd+0.25,
-          board143Label());}}
   if(Z(player.py)>8&&Z(player.py)<16
       &&X(player.px)>7.5){
     var jdd=distM(player.px,player.py,
@@ -34937,6 +36086,45 @@ function nearInteract(){
           ||SAND154.state!=='idle')
         consider('sandcastle',null,dsd2-0.35,
           sand154Label());}}
+  if(Z(player.py)>22&&Z(player.py)<33
+      &&X(player.px)>-12&&X(player.px)<-1){
+    var dkt2=distM(player.px,player.py,
+      KITE158.px,KITE158.py);
+    if(dkt2<2.6){
+      var dktx=KITE158.x-X(player.px),
+          dktz=KITE158.z-Z(player.py);
+      var dktl=Math.hypot(dktx,dktz)||1;
+      if((Math.sin(player.heading)*dktx
+          -Math.cos(player.heading)*dktz)/dktl>-0.2
+          ||KITE158.state!=='idle')
+        consider('kite',null,dkt2-0.35,
+          kite158Label());}}
+  if(Z(player.py)>25&&Z(player.py)<36
+      &&X(player.px)>0&&X(player.px)<7){
+    var dsk2=distM(player.px,player.py,
+      SKIP160.px,SKIP160.py);
+    if(dsk2<2.6){
+      var dskx=SKIP160.x-X(player.px),
+          dskz=SKIP160.z-Z(player.py);
+      var dskl=Math.hypot(dskx,dskz)||1;
+      if((Math.sin(player.heading)*dskx
+          -Math.cos(player.heading)*dskz)/dskl>-0.2
+          ||SKIP160.state!=='idle')
+        consider('skip',null,dsk2-0.35,
+          skip160Label());}}
+  if(Z(player.py)>25&&Z(player.py)<36
+      &&X(player.px)>4&&X(player.px)<15){
+    var dsw2=distM(player.px,player.py,
+      SWING157.px,SWING157.py);
+    if(dsw2<2.6){
+      var dswx=SWING157.x-X(player.px),
+          dswz=SWING157.z-Z(player.py);
+      var dswl=Math.hypot(dswx,dswz)||1;
+      if((Math.sin(player.heading)*dswx
+          -Math.cos(player.heading)*dswz)/dswl>-0.2
+          ||SWING157.seated)
+        consider('swing',null,dsw2-0.35,
+          swing157Label());}}
   if(Z(player.py)>8&&Z(player.py)<15
       &&X(player.px)>0&&X(player.px)<8){
     var drc2=distM(player.px,player.py,
@@ -35026,7 +36214,6 @@ function doInteract(it){
   if(it.kind==='recyc')return rec140Press();
   if(it.kind==='chime')return chime141Press();
   if(it.kind==='photo')return photo142Press();
-  if(it.kind==='board')return board143Press();
   if(it.kind==='juke')return juke144Press();
   if(it.kind==='wand')return wand145Press();
   if(it.kind==='jar')return jar146Press();
@@ -35037,6 +36224,9 @@ function doInteract(it){
   if(it.kind==='recorder')return rec153Press();
   if(it.kind==='sandcastle')return sand154Press();
   if(it.kind==='grill')return grill155Press();
+  if(it.kind==='swing')return swing157Press();
+  if(it.kind==='kite')return kite158Press();
+  if(it.kind==='skip')return skip160Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -35609,10 +36799,13 @@ function togglePlay(){
 /* E: ride first if near vehicle, else coin / start at cabinet */
 function interactE(){
   if(riding){exitVehicle();return;}
+  if(sitting&&sitting.swing){swing157Press();return;}
   if(sitting){standUp();return;}
   if(playing){
     if(maiSong&&maiSong.state==='result'){maiResultNext();return;}
     stopPlay();return;}
+  if(SKIP160.state!=='idle'){skip160Press();return;}
+  if(KITE158.state!=='idle'){kite158Press();return;}
   if(CAN129.state==='aim'){can129Press();return;}
   if(FLOWER130.state==='water')return;
   if(SHELL131.state==='show')return;
@@ -35839,6 +37032,12 @@ function updateRidePrompt(){
       '🚆 在車上・走出車門回月台':
       '🚆 列車行駛中・下一站 靜音堂';
     return;}
+  if(SKIP160.state!=='idle'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=skip160Label();return;}
+  if(KITE158.state!=='idle'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=kite158Label();return;}
   if(CAN129.state==='aim'){
     rideBtn.style.display='block';
     rideBtn.textContent=can129Label();return;}
@@ -35853,7 +37052,9 @@ function updateRidePrompt(){
     rideBtn.textContent=gacha133Label();return;}
   if(sitting){
     rideBtn.style.display='block';
-    rideBtn.textContent=(sitting.bench!=null
+    rideBtn.textContent=(sitting.swing
+      ?swing157Label()
+      :sitting.bench!=null
       ?'🪑 '+BENCH127.benches[sitting.bench].name
         +(BENCH127.catSeated?'・路人貓陪坐中':'')
         +'・起身（E）'
@@ -35937,6 +37138,15 @@ function updateRidePrompt(){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='sandcastle'&&itVp.dist<2.05){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='skip'&&itVp.dist<2.25){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='kite'&&itVp.dist<2.25){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='swing'&&itVp.dist<2.25){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='grill'&&itVp.dist<2.15){
@@ -36329,6 +37539,7 @@ function frame(now){
   if(typeof maiDiscUiUpdate==='function')maiDiscUiUpdate(now);
   var rawDt=Math.min(0.5,(now-prev)/1000);
   var dt=Math.min(0.05,rawDt);prev=now; /* NPC/Yu schedule uses real dt */
+  if(!loadGateEntered()){dt=0;rawDt=0;} /* v0.10.156 loading gate: clock/NPC/train stand by */
   if(ADAPTIVE){ /* 2s window: avg>20ms step down, <16.8 up */
     _adAcc+=rawDt*1000;_adN++;
     if(now-_adT0>=2000&&_adN>0){
@@ -36345,6 +37556,7 @@ function frame(now){
   if(keys.KeyD||keys.ArrowRight)r+=1;
   if(keys.KeyA||keys.ArrowLeft)r-=1;
   f+=-joyVec.y;r+=joyVec.x;
+  if(!loadGateEntered()){f=0;r=0;}
   var len=Math.hypot(f,r);if(len>1){f/=len;r/=len;}
   var speedM=(keys.ShiftLeft||keys.ShiftRight||touchRunHeld)?FAST_MS:WALK_MS;
   var sy=Math.sin(camYaw),cy=Math.cos(camYaw);
@@ -36374,7 +37586,6 @@ function frame(now){
   rec140Update(dt); /* v0.10.140 */
   chime141Update(dt); /* v0.10.141 */
   photo142Update(dt); /* v0.10.142 */
-  board143Update(dt); /* v0.10.143 */
   juke144Update(dt); /* v0.10.144 */
   wand145Update(dt); /* v0.10.145 */
   jar146Update(dt); /* v0.10.146 */
@@ -36385,6 +37596,9 @@ function frame(now){
   rec153Update(dt); /* v0.10.153 */
   sand154Update(dt); /* v0.10.154 */
   grill155Update(dt); /* v0.10.155 */
+  swing157Update(dt); /* v0.10.157 */
+  kite158Update(dt); /* v0.10.158 */
+  skip160Update(dt); /* v0.10.160 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -36481,14 +37695,16 @@ function frame(now){
      zoom/pan stays smooth (game logic above still runs) */
   if(typeof maiSoloApply==='function')maiSoloApply();
   updateWeatherFx(dt,modelsGone||mapOpen);
-  if(!mapOpen&&!modelsGone)renderScene(now);
+  if(loadGateRenderWanted(now)){
+    if(!mapOpen&&!modelsGone)renderScene(now);
+    loadGateFrame();}
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.155',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.160',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
-  get objectsFailed(){return objectsFailed;},
+  get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
   get camYaw(){return camYaw;},get camPitch(){return camPitch;},get camDist(){return camDist;},get camDistTarget(){return camDistTarget;},get catClerk(){return {loaded:catClerk.loaded,failed:catClerk.failed,visible:catClerk.group.visible,waveEnv:+catClerk.waveEnv.toFixed(2),px:+catClerk.px.toFixed(2),py:+catClerk.py.toFixed(2),mode:catClerk.mode,pressCount:catClerk.pressCount,heading:+catClerk.heading.toFixed(3),targetRot:catClerk.targetObj?catClerk.targetObj.rot:null,line:catClerk.line||'',bubbleVisible:!!(catClerk.bubble&&catClerk.bubble.visible)};},yuMenu:openYuMenu,yuDlgState:function(){return {locked:!!yuDlgLocked(),by:yuRemoteDlgBy,dlgKind:dlgKind};},dialogueState:function(){return {open:dlgOpen,shown:dlgShown,full:dlgFull,choices:dlgChoicesList.map(function(c){return c.zh;})};},yuPathProbe:function(x1,y1,x2,y2){var p=yuPathFind(x1,y1,x2,y2);return p?p.length:null;},startYuCoinTask:function(i){return startYuCoinTask(OBJECTS[i]);},maiBank:function(i){return maiBank(OBJECTS[i]);},get heroLoaded(){return !!heroTemplate;},get storefrontLoaded(){return storefrontLoaded;},get heroFailed(){return heroLoadFailed;},get mapState(){return {open:full.classList.contains('open'),zoom:mapView.scale/mapFitScale(),rot:mapView.rot,scale:mapView.scale,cx:mapView.cx,cy:mapView.cy,fit:mapFitScale()};},get camPosArr(){return camPos?[+camPos.x.toFixed(2),+camPos.y.toFixed(2),+camPos.z.toFixed(2)]:null;},setMap:function(z,r){mapView.scale=mapClampScale(mapFitScale()*Math.pow(2,(z==null?1:z)-1));if(r!=null)mapView.rot=r;drawFull();},
   setCam:function(yaw,pitch,dist){camYaw=yaw;if(pitch!=null)camPitch=pitch;if(dist){camDist=dist;camDistTarget=dist;}camPos=null;},
   teleport:function(px,py,heading){player.px=px;player.py=py;if(heading!=null)player.heading=heading;player.groundY=platformHeightAt(px,py);if(player.grounded)player.y=player.groundY;camPos=null;},
