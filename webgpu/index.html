@@ -17004,6 +17004,13 @@ var MAP149_MARKERS=[
   [9.2,30.3,'🎠 海邊鞦韆','#ffb7d5',10,16],
   [-6.5,27.6,'🪁 放風箏','#f27059',-10,16],
   [3.2,30.9,'🪨 打水漂','#7fd4ff',14,16],
+  [13.9,22.8,'📮 海上郵筒','#e85d4f',14,-14],
+  [14.2,18.6,'🪢 貓咪跳繩','#e85d8a',14,-14],
+  [18.4,24.6,'🔔 出發鈴','#d9a441',14,-14],
+  [6.35,14.9,'🧸 夾娃娃機','#e85d8a',16,16],
+  [17.55,19.6,'🗂 月台章','#159a8c',-16,-14],
+  [13.45,26.1,'🗂 小賣部章','#d97c1e',-18,14],
+  [-8.9,30.55,'🗂 燈塔章','#d23b2e',0,16],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -35825,6 +35832,1732 @@ window.__skip160state=function(){
     inScene:F.inScene,label:skip160Label()};};
 
 
+/* ---- v0.10.161 east-promenade sea mailbox ---- */
+/* Interaction loop round (new idea, not a repeat of the
+   v0.10.139 ticket stamps): a red sea mailbox on the
+   east promenade west of the station ramp (13.90,22.80),
+   front facing west toward the shop. E starts writing a
+   postcard: the card floats in front of the box and its
+   design cycles every ~1.1s （燈塔黃昏/海上列車/貓咪機廳）;
+   E again stamps and posts the design showing. The card
+   waits in the box, rides the next departing sea train
+   out (posting during a departure waits for the next
+   train), and a reply comes back on the next arriving
+   train -- the flag pops up, E collects and reads it.
+   Three reply designs collect into a localStorage atlas;
+   pending mail persists across reloads. A nearby idle
+   cat may comment. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched.
+   Optimisation: mailbox merged to one vertex-colour
+   mesh (+sign canvas +flag +card = 4 draws, card only
+   while writing/posting/collecting), lazy-built and
+   scene-removed away from the east band, prompt scan
+   gated, train-transition check is one string compare
+   per frame so mail still moves while you are away,
+   update early-returns far away and idle. */
+var MAIL161={x:13.90,z:22.80,gy:0.02,px:0,py:0,
+  state:'idle',pending:'',design:0,designT:0,t:0,
+  posts:0,sent:0,replies:0,seen:{},msg:'',msgT:0,
+  catCd:0,prevTrain:'',flagA:0,
+  body:null,sign:null,flag:null,card:null,
+  cardCv:null,cardTex:null,inScene:false,
+  designs:[
+   {n:'燈塔黃昏',icon:'🌅',
+    reply:'燈塔守望員回信：黃昏的光路替你留好了'},
+   {n:'海上列車',icon:'🚆',
+    reply:'列車長回信：下一班車窗邊位子幫你留著'},
+   {n:'貓咪機廳',icon:'🐱',
+    reply:'Yu 回信：明信片貼在櫃檯旁邊了喵'}]};
+MAIL161.px=50+MAIL161.x/SX;
+MAIL161.py=50+MAIL161.z/SZ;
+try{var _m161=JSON.parse(
+    localStorage.getItem('mail161')||'{}');
+  MAIL161.pending=_m161.p||'';
+  MAIL161.design=_m161.d||0;
+  MAIL161.posts=_m161.po||0;
+  MAIL161.sent=_m161.s||0;
+  MAIL161.replies=_m161.r||0;
+  MAIL161.seen=_m161.seen||{};}catch(e){}
+window.__mail161=MAIL161;
+function mail161Save(){
+  try{localStorage.setItem('mail161',
+    JSON.stringify({p:MAIL161.pending,
+      d:MAIL161.design,po:MAIL161.posts,
+      s:MAIL161.sent,r:MAIL161.replies,
+      seen:MAIL161.seen}));}catch(e){}}
+function mail161N(){
+  return Object.keys(MAIL161.seen).length;}
+function mail161Label(){
+  var F=MAIL161;
+  if(F.state==='write'){
+    var d=F.designs[F.design];
+    return '📮 寫明信片・'+d.icon+d.n
+      +'・圖案會換,(E)蓋章寄出這張';}
+  if(F.state==='posting')return '📮 蓋章…投進郵筒!';
+  if(F.state==='collect')return '📬 回信抽出來了…';
+  if(F.msgT>0)return F.msg;
+  if(F.pending==='reply')
+    return '📬 回信到了!(E)取信・回信圖鑑 '
+      +mail161N()+'/3';
+  if(F.pending==='outbox')
+    return '📮 明信片在郵筒裡・等列車載走'
+      +'（寄出 '+F.posts+' 張）';
+  if(F.pending==='sent')
+    return '🚆 明信片已隨列車出發・回信搭下一班來';
+  return '📮 海上郵筒(E)寫明信片寄給海的另一邊'
+    +'・回信圖鑑 '+mail161N()+'/3';}
+function mail161CardDraw(){
+  var F=MAIL161;
+  if(!F.cardCv)return;
+  var g=F.cardCv.getContext('2d'),d=F.design;
+  var grad=g.createLinearGradient(0,0,0,320);
+  if(d===0){grad.addColorStop(0,'#f7b267');
+    grad.addColorStop(1,'#c94f6d');}
+  else if(d===1){grad.addColorStop(0,'#aee3f5');
+    grad.addColorStop(1,'#3a7ca5');}
+  else{grad.addColorStop(0,'#fde2e4');
+    grad.addColorStop(1,'#f2a7bb');}
+  g.fillStyle=grad;g.fillRect(0,0,512,320);
+  g.textAlign='center';
+  if(d===0){
+    g.fillStyle='#fff3b0';
+    g.beginPath();g.arc(150,210,52,0,7);g.fill();
+    g.fillStyle='#5c3a4a';
+    g.fillRect(368,70,44,190);
+    g.fillStyle='#fdf3df';g.fillRect(368,120,44,34);
+    g.fillRect(368,190,44,34);
+    g.fillStyle='#5c3a4a';
+    g.beginPath();g.moveTo(356,70);g.lineTo(390,26);
+    g.lineTo(424,70);g.fill();
+    g.fillStyle='rgba(255,240,180,0.55)';
+    g.beginPath();g.moveTo(368,84);g.lineTo(120,150);
+    g.lineTo(368,120);g.fill();}
+  else if(d===1){
+    g.fillStyle='#fdf3df';
+    g.fillRect(60,150,392,86);
+    g.fillStyle='#2e6f6a';g.fillRect(60,150,392,26);
+    g.fillStyle='#33566b';
+    for(var i=0;i<6;i++)g.fillRect(84+i*62,190,44,32);
+    g.fillStyle='#e8f6ff';
+    g.beginPath();g.ellipse(256,268,220,26,0,0,7);
+    g.fill();}
+  else{
+    g.fillStyle='#fdf3df';
+    g.beginPath();g.arc(256,170,96,0,7);g.fill();
+    g.beginPath();g.moveTo(186,110);g.lineTo(170,34);
+    g.lineTo(238,78);g.fill();
+    g.beginPath();g.moveTo(326,110);g.lineTo(342,34);
+    g.lineTo(274,78);g.fill();
+    g.fillStyle='#5c3a30';
+    g.beginPath();g.arc(218,160,11,0,7);g.fill();
+    g.beginPath();g.arc(294,160,11,0,7);g.fill();
+    g.strokeStyle='#5c3a30';g.lineWidth=7;
+    g.beginPath();g.arc(256,196,26,0.15*Math.PI,
+      0.85*Math.PI);g.stroke();}
+  g.fillStyle='#fdf3df';
+  g.fillRect(428,18,66,80);
+  g.strokeStyle='#c94f4f';g.lineWidth=4;
+  g.strokeRect(428,18,66,80);
+  g.font='44px sans-serif';
+  g.fillText(F.designs[d].icon,461,74);
+  g.fillStyle='rgba(60,40,40,0.85)';
+  g.font='bold 40px sans-serif';
+  g.fillText(F.designs[d].n,256,300);
+  F.cardTex.needsUpdate=true;}
+function mail161Build(){
+  var F=MAIL161;
+  if(F.body)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col){
+    add(new THREE.BoxGeometry(w,h,d),dx,dy,dz,col);}
+  /* stone plinth + post */
+  box(0.86,0.10,0.86,0,0.05,0,0x9aa0a6);
+  box(0.72,0.06,0.72,0,0.13,0,0x8d9299);
+  box(0.14,0.62,0.14,0,0.47,0,0x6e4a2c);
+  box(0.30,0.06,0.30,0,0.80,0,0x7a5230);
+  /* red box body, front faces west (-x) */
+  box(0.52,0.62,0.78,0,1.14,0,0xc0392b);
+  var roof=new THREE.CylinderGeometry(
+    0.39,0.39,0.54,18,1,false,0,Math.PI);
+  roof.rotateZ(Math.PI/2);roof.rotateY(Math.PI/2);
+  add(roof,0,1.45,0,0xa93226);
+  box(0.04,0.50,0.66,-0.27,1.12,0,0xb03a2e);
+  /* slot + flap on the west face */
+  box(0.05,0.07,0.46,-0.29,1.34,0,0x2b2b2b);
+  box(0.03,0.12,0.50,-0.30,1.43,0,0xe8c547);
+  /* collection door outline + handle */
+  box(0.03,0.34,0.52,-0.29,0.98,0,0xa93226);
+  box(0.05,0.05,0.16,-0.31,0.98,0,0xe8c547);
+  /* sign posts rising from the roof */
+  box(0.04,0.62,0.04,-0.28,1.76,-0.24,0x6e4a2c);
+  box(0.04,0.62,0.04,-0.28,1.76,0.24,0x6e4a2c);
+  /* side rivets + a spare postcard stack on the plinth */
+  [[-0.18],[0.18]].forEach(function(p){
+    box(0.03,0.05,0.05,-0.29,1.30,p[0],0xe8c547);});
+  box(0.34,0.03,0.24,-0.10,0.18,0.52,0xfdf3df);
+  box(0.34,0.02,0.24,-0.08,0.21,0.53,0xf2a7bb);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.55,metalness:0.08}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  /* sign on the west face */
+  var cv=document.createElement('canvas');
+  cv.width=512;cv.height=160;
+  var g=cv.getContext('2d');
+  g.fillStyle='#fdf3df';g.fillRect(0,0,512,160);
+  g.strokeStyle='#c0392b';g.lineWidth=10;
+  g.strokeRect(8,8,496,144);
+  g.fillStyle='#5c3a30';g.textAlign='center';
+  g.font='bold 58px sans-serif';
+  g.fillText('📮 海上郵筒',256,72);
+  g.font='bold 36px sans-serif';g.fillStyle='#9a6a44';
+  g.fillText('明信片搭列車去旅行',256,128);
+  var tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.78,0.24),
+    new THREE.MeshStandardMaterial({map:tex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:tex,emissiveIntensity:0.15}));
+  F.sign.rotation.y=-Math.PI/2;
+  F.sign.position.set(x-0.30,1.99+F.gy,z);
+  /* reply flag on the south side, pivots up */
+  var flagGeo=new THREE.BoxGeometry(0.03,0.34,0.05);
+  flagGeo.translate(0,0.17,0);
+  var flagTip=new THREE.BoxGeometry(0.03,0.14,0.20);
+  flagTip.translate(0,0.30,-0.08);
+  F.flag=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(
+      [umb137Paint(flagGeo,0x8a8f96),
+       umb137Paint(flagTip,0xe8c547)]),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.5,metalness:0.2}));
+  F.flag.position.set(x+0.10,1.28+F.gy,z+0.42);
+  F.flag.rotation.x=2.4; /* down */
+  F.flag.castShadow=true;
+  /* the postcard itself */
+  F.cardCv=document.createElement('canvas');
+  F.cardCv.width=512;F.cardCv.height=320;
+  F.cardTex=new THREE.CanvasTexture(F.cardCv);
+  F.cardTex.colorSpace=THREE.SRGBColorSpace;
+  F.card=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.52,0.325),
+    new THREE.MeshStandardMaterial({map:F.cardTex,
+      roughness:0.6,side:THREE.DoubleSide,
+      emissive:0xffffff,emissiveMap:F.cardTex,
+      emissiveIntensity:0.18}));
+  F.card.castShadow=true;
+  F.card.visible=false;
+  mail161CardDraw();}
+function mail161Cat(line){
+  var F=MAIL161,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'
+        &&n.state!=='waitTrain'))return;
+    var d=distM(n.px,n.py,F.px,F.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+20000;
+  npcSay(best,line,3200);}
+function mail161Press(){
+  var F=MAIL161;
+  mail161Build();
+  if(F.state==='posting'||F.state==='collect')
+    return true;
+  if(F.state==='write'){
+    F.state='posting';F.t=0;
+    vend123Noise(0.08,'bandpass',900,500,1.2,0.03,0);
+    vend123Tone('sine',660,660,0.10,0.02,0.05);
+    updateRidePrompt();return true;}
+  if(F.pending==='reply'){
+    F.state='collect';F.t=0;
+    mail161CardDraw();
+    F.card.visible=true;
+    vend123Noise(0.16,'bandpass',1400,800,0.8,0.02,0);
+    updateRidePrompt();return true;}
+  if(F.pending){
+    F.msg=mail161Label();F.msgT=2.4;
+    updateRidePrompt();return true;}
+  F.state='write';F.designT=0;F.t=0;
+  mail161CardDraw();
+  F.card.visible=true;
+  vend123Noise(0.12,'bandpass',1800,1200,0.7,0.012,0);
+  updateRidePrompt();return true;}
+function mail161TrainStep(){
+  var F=MAIL161;
+  if(typeof TRAIN132==='undefined')return;
+  var st=TRAIN132.state;
+  if(st===F.prevTrain)return;
+  var prev=F.prevTrain;F.prevTrain=st;
+  if(F.pending==='outbox'&&st==='depart'){
+    F.pending='sent';F.sent++;mail161Save();
+    F.msg='🚆 列車載著明信片出發了!';
+    F.msgT=3.2;updateRidePrompt();
+    mail161Cat('明信片去旅行了喵～');}
+  else if(F.pending==='sent'&&st==='dwell'){
+    F.pending='reply';mail161Save();
+    F.msg='📬 回信搭列車回來了!郵筒旗子舉起來了';
+    F.msgT=3.6;updateRidePrompt();
+    vend123Tone('sine',880,880,0.14,0.022,0);
+    vend123Tone('sine',1175,1175,0.18,0.02,0.16);
+    mail161Cat('回信到了喵!旗子舉起來了');}}
+function mail161Update(dt){
+  var F=MAIL161;
+  mail161TrainStep();
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>5&&px<20&&pz>16&&pz<29;
+  var active=F.state!=='idle';
+  if(!near&&!active&&!F.inScene)return;
+  if(near||active){
+    mail161Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.flag);scene.add(F.card);
+      F.inScene=true;}}
+  if(!near&&!active&&F.inScene){
+    scene.remove(F.body);scene.remove(F.sign);
+    scene.remove(F.flag);scene.remove(F.card);
+    F.inScene=false;return;}
+  /* flag eases up when a reply waits, down otherwise */
+  var flagTarget=F.pending==='reply'?0.25:2.4;
+  F.flag.rotation.x+=(flagTarget-F.flag.rotation.x)
+    *Math.min(1,dt*5);
+  var dHome=Math.hypot(px-F.x,pz-F.z);
+  if(F.state==='write'){
+    F.t+=dt;F.designT+=dt;
+    if(F.designT>1.15){
+      F.designT=0;
+      F.design=(F.design+1)%3;
+      mail161CardDraw();
+      vend123Noise(0.05,'bandpass',2000,1500,0.8,
+        0.008,0);
+      updateRidePrompt();}
+    var bob=Math.sin(F.t*2.6)*0.035;
+    F.card.position.set(F.x-0.78,1.32+F.gy+bob,F.z);
+    F.card.rotation.set(-0.08,
+      -Math.PI/2+Math.sin(F.t*1.7)*0.16,0.04);
+    if(dHome>3.4||F.t>25){
+      F.state='idle';F.card.visible=false;
+      F.msg='📮 先把明信片收起來';F.msgT=2.2;
+      updateRidePrompt();}
+    return;}
+  if(F.state==='posting'){
+    F.t+=dt;
+    var k=Math.min(1,F.t/0.55);
+    var e=k*k;
+    F.card.position.set(
+      F.x-0.78+0.48*e,
+      1.32+F.gy+0.04*Math.sin(k*Math.PI),
+      F.z);
+    F.card.rotation.set(-0.08,-Math.PI/2,0.04*(1-k));
+    var sc=1-0.55*e;
+    F.card.scale.set(sc,sc,1);
+    if(k>=1){
+      F.card.visible=false;
+      F.card.scale.set(1,1,1);
+      F.state='idle';F.pending='outbox';
+      F.posts++;mail161Save();
+      vend123Noise(0.10,'lowpass',700,300,0.8,0.03,0);
+      F.msg='📮 投進去了!等下一班列車載走';
+      F.msgT=3.0;
+      mail161Cat('寫給誰的喵?');
+      updateRidePrompt();}
+    return;}
+  if(F.state==='collect'){
+    F.t+=dt;
+    var k2=Math.min(1,F.t/0.9);
+    var e2=1-Math.pow(1-k2,2);
+    F.card.position.set(
+      F.x-0.30-0.55*e2,
+      1.30+F.gy+0.16*Math.sin(k2*Math.PI),
+      F.z);
+    F.card.rotation.set(-0.08,
+      -Math.PI/2+0.3*Math.sin(k2*Math.PI),0.05);
+    if(k2>=1){
+      F.card.visible=false;
+      F.state='idle';
+      var d=F.designs[F.design];
+      var fresh=!F.seen[F.design];
+      F.seen[F.design]=1;F.replies++;
+      F.pending='';mail161Save();
+      F.msg='📬 '+d.reply
+        +(fresh?'・新回信圖鑑 '+mail161N()+'/3':'');
+      F.msgT=4.2;
+      vend123Tone('sine',784,784,0.14,0.02,0);
+      vend123Tone('sine',1047,1047,0.2,0.02,0.14);
+      mail161Cat('回信寫了什麼喵?');
+      updateRidePrompt();}
+    return;}}
+window.__mail161state=function(){
+  var F=MAIL161;
+  return {state:F.state,pending:F.pending,
+    design:F.design,posts:F.posts,sent:F.sent,
+    replies:F.replies,atlas:mail161N(),
+    flagX:F.flag?+F.flag.rotation.x.toFixed(2):null,
+    cardVisible:F.card?F.card.visible:false,
+    train:typeof TRAIN132!=='undefined'
+      ?TRAIN132.state:null,
+    inScene:F.inScene,label:mail161Label()};};
+
+
+/* ---- v0.10.162 east-promenade cat jump rope ---- */
+/* Interaction loop round (new idea): an automatic cat
+   jump-rope station on the east promenade (14.20,18.60)
+   north of the sea mailbox (r1 south-promenade spot
+   overlapped the west sea bench, moved)
+   -- two motor posts with paw cranks turn a long rope
+   around the painted circle. Stand in the circle and
+   press E: the rope starts turning (a beat of warning,
+   then it sweeps under your feet once per turn, a
+   little faster every jump). Jump with Space / the
+   touch jump button / tapping E again; clear the rope
+   as it passes the bottom to count, jump high for a
+   perfect, stay grounded and it catches your feet and
+   stops. Tiers 5/10/20 collect into a localStorage
+   atlas (best/perfects/sessions kept); walking out of
+   the circle stops the rope, rain makes the ground
+   slick so the rope turns slower. A nearby idle cat
+   counts along every five. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched, message
+   board stays removed.
+   Optimisation: posts+ring+crates merged to one
+   vertex-colour mesh (+sign canvas +rope = 3 draws),
+   rope tube positions in a preallocated buffer updated
+   only while spinning near the station, lazy-built and
+   scene-removed away from the east band, prompt scan
+   gated, update early-returns far away and idle. */
+var ROPE162={x:14.20,z:18.60,gy:0.02,px:0,py:0,
+  state:'idle',phase:Math.PI/2,count:0,perfects:0,
+  t:0,msg:'',msgT:0,catCd:0,
+  best:0,totalPerfect:0,sessions:0,seen:{},
+  body:null,sign:null,rope:null,ropePos:null,
+  inScene:false};
+ROPE162.px=50+ROPE162.x/SX;
+ROPE162.py=50+ROPE162.z/SZ;
+try{var _r162=JSON.parse(
+    localStorage.getItem('rope162')||'{}');
+  ROPE162.best=_r162.b||0;
+  ROPE162.totalPerfect=_r162.p||0;
+  ROPE162.sessions=_r162.s||0;
+  ROPE162.seen=_r162.seen||{};}catch(e){}
+window.__rope162=ROPE162;
+function rope162Save(){
+  try{localStorage.setItem('rope162',
+    JSON.stringify({b:ROPE162.best,
+      p:ROPE162.totalPerfect,s:ROPE162.sessions,
+      seen:ROPE162.seen}));}catch(e){}}
+function rope162N(){
+  return Object.keys(ROPE162.seen).length;}
+function rope162Period(){
+  var F=ROPE162;
+  var p=1.18-Math.min(0.38,F.count*0.012);
+  if(typeof WX!=='undefined'&&WX.rain>0.3)p+=0.15;
+  return p;}
+function rope162Label(){
+  var F=ROPE162;
+  if(F.state==='spin')
+    return '🪢 跳繩中・已跳 '+F.count
+      +' 下・繩子到腳邊時跳!(空白/跳躍鈕/E)';
+  if(F.state==='trip')return '🪢 絆到了…繩子停下來了';
+  if(F.msgT>0)return F.msg;
+  return '🪢 貓咪跳繩・站進圈圈(E)開始・連跳圖鑑 '
+    +rope162N()+'/3・最佳 '+F.best+' 下';}
+function rope162Build(){
+  var F=ROPE162;
+  if(F.body)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col){
+    add(new THREE.BoxGeometry(w,h,d),dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col){
+    add(new THREE.CylinderGeometry(rt,rb,h,seg),
+      dx,dy,dz,col);}
+  /* painted jumping circle + paw prints */
+  var ring=new THREE.RingGeometry(0.92,1.06,40);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.015,0,0xf2a7bb);
+  var disc=new THREE.CircleGeometry(0.92,40);
+  disc.rotateX(-Math.PI/2);
+  add(disc,0,0.010,0,0xfdf3df);
+  [[-0.35,-0.3],[0.35,0.3]].forEach(function(p){
+    var paw=new THREE.CircleGeometry(0.11,14);
+    paw.rotateX(-Math.PI/2);
+    add(paw,p[0],0.02,p[1],0xe88ca0);
+    [[-0.13,-0.13],[0,-0.17],[0.13,-0.13]]
+      .forEach(function(q){
+        var toe=new THREE.CircleGeometry(0.045,10);
+        toe.rotateX(-Math.PI/2);
+        add(toe,p[0]+q[0],0.02,p[1]+q[1],0xe88ca0);});});
+  /* two motor posts north/south, rope axis along z */
+  [-1.75,1.75].forEach(function(dz,idx){
+    box(0.62,0.10,0.62,0,0.05,dz,0x9aa0a6);
+    box(0.46,0.08,0.46,0,0.14,dz,0x8d9299);
+    cyl(0.09,0.11,1.30,12,0,0.83,dz,
+      idx?0x2e8b8b:0x35a3a3);
+    box(0.34,0.30,0.30,0,1.30,dz,0xf4b942);
+    box(0.38,0.07,0.34,0,1.49,dz,0xe07a3f);
+    /* paw crank disc facing the circle */
+    var crank=new THREE.CylinderGeometry(
+      0.17,0.17,0.06,18);
+    crank.rotateX(Math.PI/2);
+    add(crank,0,1.30,dz+(idx?-0.19:0.19),0xc0392b);
+    var knob=new THREE.SphereGeometry(0.055,10,8);
+    add(knob,0.12,1.42,dz+(idx?-0.24:0.24),0xfdf3df);
+    /* spare rope coil + water bottle at the base */
+    var coil=new THREE.TorusGeometry(0.20,0.045,8,20);
+    coil.rotateX(Math.PI/2);
+    add(coil,0.42,0.06,dz,0xe85d8a);
+    cyl(0.05,0.05,0.24,10,-0.40,0.12,dz,0x7fd4ff);
+    cyl(0.03,0.03,0.06,8,-0.40,0.27,dz,0x33566b);});
+  /* sign south-west of the circle, facing west
+     toward players coming from the shop */
+  box(0.05,1.55,0.05,-1.55,0.78,1.63,0x6e4a2c);
+  box(0.05,1.55,0.05,-1.55,0.78,2.47,0x6e4a2c);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,metalness:0.05}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  var cv=document.createElement('canvas');
+  cv.width=512;cv.height=192;
+  var g=cv.getContext('2d');
+  g.fillStyle='#fdf3df';g.fillRect(0,0,512,192);
+  g.strokeStyle='#e85d8a';g.lineWidth=10;
+  g.strokeRect(8,8,496,176);
+  g.fillStyle='#5c3a30';g.textAlign='center';
+  g.font='bold 60px sans-serif';
+  g.fillText('🪢 貓咪跳繩',256,82);
+  g.font='bold 36px sans-serif';g.fillStyle='#9a6a44';
+  g.fillText('繩子到腳邊・跳起來!',256,144);
+  var tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.05,0.39),
+    new THREE.MeshStandardMaterial({map:tex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:tex,emissiveIntensity:0.15}));
+  F.sign.rotation.y=-Math.PI/2;
+  F.sign.position.set(x-1.52,1.42+F.gy,z+2.05);
+  /* rope: preallocated tube, 28 length segs x 5 sides */
+  var LS=28,RS=5;
+  F.ropePos=new Float32Array((LS+1)*RS*3);
+  var idx=[];
+  for(var i=0;i<LS;i++)for(var j=0;j<RS;j++){
+    var a=i*RS+j,b=i*RS+(j+1)%RS,
+        c=(i+1)*RS+j,d=(i+1)*RS+(j+1)%RS;
+    idx.push(a,c,b,b,c,d);}
+  var rgeo=new THREE.BufferGeometry();
+  rgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.ropePos,3));
+  rgeo.setIndex(idx);
+  F.rope=new THREE.Mesh(rgeo,
+    new THREE.MeshStandardMaterial({color:0xe85d8a,
+      roughness:0.55,emissive:0xe85d8a,
+      emissiveIntensity:0.12}));
+  F.rope.castShadow=true;
+  F.rope.frustumCulled=false;
+  rope162RopeShape();}
+function rope162RopeShape(){
+  var F=ROPE162;
+  if(!F.ropePos)return;
+  var LS=28,RS=5,R=1.25,cy=1.30+F.gy;
+  var dx=Math.cos(F.phase),dy=Math.sin(F.phase);
+  for(var i=0;i<=LS;i++){
+    var s=i/LS*2-1;
+    var bulge=R*Math.sqrt(Math.max(0,1-s*s));
+    var cx=F.x+dx*bulge,cyy=cy+dy*bulge,
+        cz=F.z+s*1.56;
+    for(var j=0;j<RS;j++){
+      var a=j/RS*Math.PI*2;
+      var o=(i*RS+j)*3;
+      F.ropePos[o]=cx+Math.cos(a)*0.028;
+      F.ropePos[o+1]=cyy+Math.sin(a)*0.028;
+      F.ropePos[o+2]=cz;}}
+  F.rope.geometry.attributes.position.needsUpdate=true;
+  F.rope.geometry.computeVertexNormals();}
+function rope162Cat(line){
+  var F=ROPE162,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden||(n.state!=='idle'&&n.state!=='walk'
+        &&n.state!=='waitTrain'))return;
+    var d=distM(n.px,n.py,F.px,F.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+9000;
+  npcSay(best,line,3000);}
+function rope162Finish(why){
+  var F=ROPE162;
+  var fresh=[];
+  [5,10,20].forEach(function(tier){
+    if(F.count>=tier&&!F.seen[tier]){
+      F.seen[tier]=1;fresh.push(tier);}});
+  if(F.count>F.best)F.best=F.count;
+  rope162Save();
+  F.msg=why+'・這次 '+F.count+' 下'
+    +(F.perfects?'（完美 '+F.perfects+'）':'')
+    +'・最佳 '+F.best+' 下'
+    +(fresh.length?'・新圖鑑 '+rope162N()+'/3':'');
+  F.msgT=4.0;
+  updateRidePrompt();}
+function rope162Press(){
+  var F=ROPE162;
+  rope162Build();
+  if(F.state==='spin'){
+    /* E / prompt tap doubles as the jump button */
+    if(player.grounded&&!riding){
+      player.vy=5.0;player.grounded=false;}
+    return true;}
+  if(F.state==='trip')return true;
+  var d=Math.hypot(X(player.px)-F.x,Z(player.py)-F.z);
+  if(d>1.15){
+    F.msg='🪢 先站進粉紅圈圈裡再開始喵';
+    F.msgT=2.4;updateRidePrompt();return true;}
+  F.state='spin';F.count=0;F.perfects=0;F.t=0;
+  F.phase=Math.PI/2; /* rope overhead, one beat of warning */
+  F.sessions++;rope162Save();
+  vend123Tone('sine',660,660,0.10,0.02,0);
+  vend123Tone('sine',880,880,0.12,0.02,0.14);
+  F.msg='🪢 開始!繩子到腳邊時跳起來';
+  F.msgT=2.2;
+  rope162Cat('我數喵!一、二…');
+  updateRidePrompt();return true;}
+function rope162Update(dt){
+  var F=ROPE162;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>9&&px<19&&pz>13&&pz<25;
+  var active=F.state!=='idle';
+  if(!near&&!active&&!F.inScene)return;
+  if(near||active){
+    rope162Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.rope);F.inScene=true;}}
+  if(!near&&!active&&F.inScene){
+    scene.remove(F.body);scene.remove(F.sign);
+    scene.remove(F.rope);F.inScene=false;return;}
+  if(F.state==='trip'){
+    F.t+=dt;
+    /* rope settles slack at the bottom with a wobble */
+    F.phase+=((-Math.PI/2)-F.phase)*Math.min(1,dt*6)
+      +Math.sin(F.t*14)*0.002;
+    rope162RopeShape();
+    if(F.t>1.1){F.state='idle';updateRidePrompt();}
+    return;}
+  if(F.state!=='spin')return;
+  F.t+=dt;
+  var dHome=Math.hypot(px-F.x,pz-F.z);
+  if(dHome>1.35){
+    F.state='idle';F.phase=Math.PI/2;
+    rope162RopeShape();
+    rope162Finish('🪢 走出圈圈,繩子停了');
+    return;}
+  if(typeof playing!=='undefined'&&playing){
+    F.state='idle';F.phase=Math.PI/2;
+    rope162RopeShape();return;}
+  var prev=F.phase;
+  F.phase-=dt*Math.PI*2/rope162Period();
+  /* bottom crossing: phase passes -PI/2 (mod 2PI) */
+  var kPrev=Math.floor((prev+Math.PI/2)/(Math.PI*2));
+  var kNow=Math.floor((F.phase+Math.PI/2)/(Math.PI*2));
+  if(kNow<kPrev){
+    var air=player.y-player.groundY;
+    if(air>0.16){
+      F.count++;
+      var perfect=air>0.30;
+      if(perfect){F.perfects++;F.totalPerfect++;
+        rope162Save();}
+      vend123Noise(0.07,'bandpass',1600,900,0.8,
+        0.014,0);
+      vend123Tone('sine',
+        520+Math.min(560,F.count*28),
+        520+Math.min(560,F.count*28),0.09,
+        perfect?0.028:0.018,0.02);
+      if(F.count%5===0)
+        rope162Cat(F.count+' 下了喵!'+
+          (F.count>=10?'好厲害!':'繼續繼續!'));
+      updateRidePrompt();
+    }else{
+      F.state='trip';F.t=0;
+      vend123Noise(0.14,'lowpass',600,220,0.8,0.03,0);
+      vend123Tone('triangle',220,140,0.22,0.025,0.02);
+      rope162Cat('絆到了喵…再來一次!');
+      rope162Finish('🪢 絆到腳了');
+      rope162RopeShape();
+      return;}}
+  if(F.phase<-Math.PI)F.phase+=Math.PI*2;
+  rope162RopeShape();}
+window.__rope162state=function(){
+  var F=ROPE162;
+  return {state:F.state,count:F.count,
+    perfects:F.perfects,best:F.best,
+    sessions:F.sessions,atlas:rope162N(),
+    phase:+F.phase.toFixed(3),
+    period:+rope162Period().toFixed(3),
+    air:+(player.y-player.groundY).toFixed(3),
+    inScene:F.inScene,label:rope162Label()};};
+
+
+/* ---- v0.10.163 east-platform departure bell ---- */
+/* Interaction loop round (new idea, the candidate left
+   by v0.10.162): a departure-bell stand on the south
+   half of the east platform deck (18.35,24.60, deck
+   y=0.62), between the 20.6 and 27.0 train doors.
+   Press E to pull the rope and toll the brass bell.
+   Timing is the game: ring while the sea train is
+   approaching and it is a welcome bell; ring as the
+   doors close / in the first seconds of departure and
+   it is an on-time send-off -- the conductor answers
+   with two horn blasts and a cat aboard calls thanks;
+   ring too early during boarding and the cats tell
+   you to wait; ring with no train and it is practice.
+   A little signal flag on the stand rises whenever a
+   welcome/send-off window is open, and the prompt
+   label says which window it is. Atlas x/3 (welcome /
+   on-time send-off / night send-off) plus rings and
+   send-offs persist in localStorage. Purely local
+   visual/sound: judgement/chart/multiplayer protocol/
+   collision/layout, cabinets/furniture, indoor
+   ~4000K + lights, NPC purple/white pool and tejun
+   untouched, message board stays removed.
+   Optimisation: stand+base+crates merged to one
+   vertex-colour mesh (+sign canvas +swinging bell
+   +flag = 4 draws), lazy-built and scene-removed
+   away from the east band, prompt scan gated to the
+   south deck, update early-returns far away and
+   still, no per-frame allocation. */
+var BELL163={x:18.35,z:24.60,gy:0.62,px:0,py:0,
+  swing:0,coolUntil:0,msg:'',msgT:0,catCd:0,
+  rings:0,sendoffs:0,seen:{},lastKind:'',
+  body:null,sign:null,bell:null,flag:null,flagMat:null,
+  inScene:false};
+BELL163.px=50+BELL163.x/SX;
+BELL163.py=50+BELL163.z/SZ;
+try{var _b163=JSON.parse(
+    localStorage.getItem('bell163')||'{}');
+  BELL163.rings=_b163.r||0;
+  BELL163.sendoffs=_b163.s||0;
+  BELL163.seen=_b163.seen||{};}catch(e){}
+window.__bell163=BELL163;
+function bell163Save(){
+  try{localStorage.setItem('bell163',
+    JSON.stringify({r:BELL163.rings,
+      s:BELL163.sendoffs,seen:BELL163.seen}));}
+  catch(e){}}
+function bell163N(){
+  return Object.keys(BELL163.seen).length;}
+function bell163Window(){
+  if(typeof TRAIN132==='undefined')return 'none';
+  var T=TRAIN132;
+  if(T.state==='approach'&&T.x<78)return 'welcome';
+  if(T.state==='dwell'&&T.doorTarget===0)return 'send';
+  if(T.state==='depart'&&T.t<3.5)return 'send';
+  if(T.state==='dwell')return 'early';
+  return 'none';}
+function bell163Night(){
+  return typeof skyUni!=='undefined'&&skyUni.uNight&&
+    skyUni.uNight.value>0.45;}
+function bell163Label(){
+  var F=BELL163;
+  if(F.msgT>0)return F.msg;
+  var w=bell163Window();
+  if(w==='welcome')
+    return '🔔 列車進站中・現在敲(E)是迎賓鈴!';
+  if(w==='send')
+    return '🔔 關門出發了・現在敲(E)準時送行!';
+  if(w==='early')
+    return '🔔 列車停靠上下車中・等關門再敲送行鈴(E)';
+  return '🔔 出發鈴・敲(E)練習・迎賓/送行/夜班圖鑑 '
+    +bell163N()+'/3';}
+function bell163Build(){
+  var F=BELL163;
+  if(F.body)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col){
+    add(new THREE.BoxGeometry(w,h,d),dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col){
+    add(new THREE.CylinderGeometry(rt,rb,h,seg),
+      dx,dy,dz,col);}
+  /* painted standing ring on the deck */
+  var ring=new THREE.RingGeometry(0.78,0.92,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,-0.55,0.015,0,0xd9a441);
+  var disc=new THREE.CircleGeometry(0.78,36);
+  disc.rotateX(-Math.PI/2);
+  add(disc,-0.55,0.010,0,0xfdf3df);
+  /* two posts + crossbar (bell hangs between) */
+  [-0.46,0.46].forEach(function(dz){
+    box(0.34,0.10,0.34,0,0.05,dz,0x8d9299);
+    box(0.13,2.02,0.13,0,1.05,dz,0x17565a);
+    box(0.19,0.10,0.19,0,2.10,dz,0xd9a441);
+    /* diagonal brace toward the deck edge */
+    var br=new THREE.BoxGeometry(0.07,0.85,0.07);
+    br.rotateZ(0.62);
+    add(br,0.26,0.42,dz,0x17565a);});
+  box(0.15,0.15,1.14,0,1.98,0,0x17565a);
+  box(0.20,0.07,1.22,0,2.09,0,0xc0392b);
+  /* sign arms reaching west toward the player */
+  box(0.34,0.05,0.05,-0.18,1.02,-0.40,0x6e4a2c);
+  box(0.34,0.05,0.05,-0.18,1.02,0.40,0x6e4a2c);
+  /* crate of spare flags + oil can at the south post */
+  box(0.42,0.30,0.42,0.10,0.15,0.86,0x9a6a44);
+  box(0.46,0.06,0.46,0.10,0.33,0.86,0x7c5330);
+  var roll=new THREE.CylinderGeometry(0.05,0.05,0.5,10);
+  roll.rotateZ(Math.PI/2.4);
+  add(roll,0.02,0.48,0.86,0x2e9e5b);
+  cyl(0.055,0.065,0.20,10,-0.30,0.10,0.80,0xb87333);
+  cyl(0.02,0.035,0.10,8,-0.30,0.25,0.80,0x8a5527);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.62,metalness:0.08}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  var cv=document.createElement('canvas');
+  cv.width=512;cv.height=192;
+  var g=cv.getContext('2d');
+  g.fillStyle='#fdf3df';g.fillRect(0,0,512,192);
+  g.strokeStyle='#d9a441';g.lineWidth=10;
+  g.strokeRect(8,8,496,176);
+  g.fillStyle='#5c3a30';g.textAlign='center';
+  g.font='bold 60px sans-serif';
+  g.fillText('🔔 出發鈴',256,82);
+  g.font='bold 34px sans-serif';g.fillStyle='#9a6a44';
+  g.fillText('進站迎賓・關門送行',256,144);
+  var tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.98,0.37),
+    new THREE.MeshStandardMaterial({map:tex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:tex,emissiveIntensity:0.15}));
+  F.sign.rotation.y=-Math.PI/2;
+  F.sign.position.set(x-0.36,0.82+F.gy,z);
+  /* swinging brass bell, pivot at the crossbar */
+  var bp=[];
+  function badd(g2,dx,dy,dz,col){
+    g2.translate(dx,dy,dz);
+    bp.push(umb137Paint(g2,col));}
+  badd(new THREE.CylinderGeometry(0.035,0.035,0.20,8),
+    0,-0.08,0,0x5c4632);
+  badd(new THREE.SphereGeometry(0.13,14,10),
+    0,-0.24,0,0xd9a441);
+  badd(new THREE.CylinderGeometry(0.13,0.24,0.30,18),
+    0,-0.42,0,0xc9973a);
+  var skirt=new THREE.TorusGeometry(0.24,0.035,8,20);
+  skirt.rotateX(Math.PI/2);
+  badd(skirt,0,-0.57,0,0xe8bc5a);
+  badd(new THREE.SphereGeometry(0.055,10,8),
+    0,-0.62,0,0x8a5527);
+  /* pull rope down the west side + wooden handle */
+  var rope=new THREE.CylinderGeometry(0.018,0.018,0.95,6);
+  rope.rotateZ(0.16);
+  badd(rope,-0.30,-0.85,0,0xcbb28a);
+  badd(new THREE.SphereGeometry(0.045,10,8),
+    -0.38,-1.32,0,0x6e4a2c);
+  F.bell=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.38,metalness:0.55}));
+  F.bell.castShadow=true;
+  F.bell.position.set(x,1.92+F.gy,z);
+  /* signal flag on the south post: rises in a window */
+  var fp=[];
+  var f1=new THREE.BoxGeometry(0.46,0.27,0.02);
+  f1.translate(-0.25,0,0);
+  fp.push(umb137Paint(f1,0xffffff));
+  var f2=new THREE.BoxGeometry(0.46,0.09,0.024);
+  f2.translate(-0.25,0,0);
+  fp.push(umb137Paint(f2,0x2e9e5b));
+  F.flagMat=new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:0.7,
+    emissive:0x2e9e5b,emissiveIntensity:0.0});
+  F.flag=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(fp),
+    F.flagMat);
+  F.flag.position.set(x,2.32+F.gy,z+0.46);
+  F.flag.rotation.z=-0.95;}
+function bell163Cat(line,aboard){
+  var F=BELL163,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    var ok=aboard?(n.state==='train'||n.state==='boarding')
+      :(n.state==='idle'||n.state==='walk'||
+        n.state==='waitTrain');
+    if(!ok)return;
+    var d=distM(n.px,n.py,F.px,F.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||(!aboard&&bd>11))return;
+  F.catCd=now+9000;
+  npcSay(best,line,3200);}
+function bell163Press(){
+  var F=BELL163,now=performance.now();
+  bell163Build();
+  if(now<F.coolUntil)return true;
+  F.coolUntil=now+1200;
+  F.swing=1;F.rings++;
+  /* deep platform bell: partials + clapper noise */
+  [[659,0.034],[988,0.020],[1319,0.012],[1976,0.006]]
+    .forEach(function(p){
+      vend123Tone('sine',p[0],p[0]*0.999,2.6,p[1],0);});
+  vend123Noise(0.06,'bandpass',2400,1600,1.2,0.012,0);
+  var w=bell163Window();F.lastKind=w;
+  var fresh=[];
+  function got(k){if(!F.seen[k]){F.seen[k]=1;
+    fresh.push(k);}}
+  if(w==='welcome'){
+    got('welcome');
+    F.msg='🔔 迎賓鈴!列車長鳴笛回禮了'
+      +(fresh.length?'・新圖鑑 '+bell163N()+'/3':'');
+    [392,494].forEach(function(fr){
+      vend123Tone('sine',fr,fr*0.995,0.55,0.024,0.9);});
+    bell163Cat('到站了喵,謝謝迎賓鈴!',true);
+  }else if(w==='send'){
+    got('send');F.sendoffs++;
+    var night=bell163Night();
+    if(night)got('night');
+    F.msg=(night?'🌙 星空送行!':'🔔 準時送行!')
+      +'列車長鳴笛道別・送行 '+F.sendoffs+' 班'
+      +(fresh.length?'・新圖鑑 '+bell163N()+'/3':'');
+    [392,494].forEach(function(fr){
+      vend123Tone('sine',fr,fr*0.995,0.7,0.028,0.85);
+      vend123Tone('sine',fr,fr*0.995,0.6,0.024,1.75);});
+    bell163Cat('送行鈴聽到了喵,掰掰～',true);
+  }else if(w==='early'){
+    F.msg='🔔 還在上下車喵…等關門那一刻再敲';
+    bell163Cat('還沒關門喵,等一下等一下',false);
+  }else{
+    F.msg='🔔 鐺——(沒有列車,先練習)圖鑑 '
+      +bell163N()+'/3';
+    bell163Cat('鈴聲傳到海上了喵',false);}
+  F.msgT=3.6;bell163Save();
+  updateRidePrompt();return true;}
+function bell163Update(dt){
+  var F=BELL163;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>11&&px<22&&pz>3&&pz<33;
+  if(!near&&!F.inScene&&F.swing<0.01)return;
+  if(near){
+    bell163Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.bell);scene.add(F.flag);
+      F.inScene=true;}}
+  if(!near&&F.inScene){
+    scene.remove(F.body);scene.remove(F.sign);
+    scene.remove(F.bell);scene.remove(F.flag);
+    F.inScene=false;}
+  if(F.swing>0.003){
+    F.swing*=Math.exp(-dt*0.55);
+    if(F.bell)F.bell.rotation.x=
+      Math.sin(performance.now()*0.0105)*0.36*F.swing;
+  }else if(F.bell&&F.bell.rotation.x!==0)
+    F.bell.rotation.x=0;
+  if(F.inScene&&F.flag){
+    var open=bell163Window();
+    var up=(open==='welcome'||open==='send');
+    var target=up?0.08:-0.95;
+    F.flag.rotation.z+=(target-F.flag.rotation.z)*
+      Math.min(1,dt*5);
+    F.flagMat.emissiveIntensity=up?
+      0.35+0.2*Math.sin(performance.now()*0.006):0;}}
+window.__bell163state=function(){
+  var F=BELL163;
+  return {window:bell163Window(),night:bell163Night(),
+    rings:F.rings,sendoffs:F.sendoffs,
+    atlas:bell163N(),lastKind:F.lastKind,
+    swing:+F.swing.toFixed(3),inScene:F.inScene,
+    flagZ:F.flag?+F.flag.rotation.z.toFixed(3):null,
+    train:typeof TRAIN132!=='undefined'?
+      TRAIN132.state+'@'+TRAIN132.x.toFixed(1):'?',
+    label:bell163Label()};};
+
+
+/* ---- v0.10.164 forecourt claw machine ---- */
+/* Interaction loop round (the candidate left by
+   v0.10.163: gacha-linked mini game by the counter
+   row): a claw machine on the forecourt east of the
+   gacha machine (6.35,14.90), glass case full of cat
+   plushies. Press E to play -- a gacha coin from the
+   recycling machine (REC140) is spent first if you
+   carry one, otherwise it is a plain 10-yen play.
+   The claw carriage sweeps left-right: E stops it,
+   then it sweeps front-back: E drops the claw. Aim
+   is pure timing/skill, no hidden dice: land within
+   0.16m of a plush and it is yours (atlas x/6, the
+   plush rides to the chute and pops out), 0.16-0.28m
+   grabs then slips halfway (near miss), farther is
+   an empty claw. Walking away mid-aim cancels and
+   refunds the gacha coin. Plays/wins/atlas persist
+   in localStorage. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K +
+   lights, NPC purple/white pool and tejun untouched,
+   message board stays removed.
+   Optimisation: cabinet merged to one vertex-colour
+   mesh, six plushies are one InstancedMesh (won one
+   moves by matrix), glass one mesh, claw+cable two,
+   sign canvas one = 6 draws idle (sparkle Points
+   only on a win), lazy-built and scene-removed away
+   from the forecourt band, prompt scan gated,
+   update early-returns far and idle, no per-frame
+   allocation (scratch matrix/vector reused). */
+var CRANE164={x:6.35,z:14.90,gy:0.05,px:0,py:0,
+  state:'idle',t:0,cx:0,cz:0.05,dir:1,clawY:1.58,
+  target:-1,usedCoin:false,msg:'',msgT:0,catCd:0,
+  plays:0,wins:0,seen:{},lastResult:'',
+  prizes:[
+    {dx:-0.42,dz:-0.18,col:0xffb7d5,name:'粉紅貓'},
+    {dx:0,dz:-0.18,col:0x9fd8ff,name:'天空貓'},
+    {dx:0.42,dz:-0.18,col:0xffe9a8,name:'奶油貓'},
+    {dx:-0.42,dz:0.20,col:0xb8e6b0,name:'薄荷貓'},
+    {dx:0,dz:0.20,col:0xd9c2ff,name:'葡萄貓'},
+    {dx:0.42,dz:0.20,col:0xffc49a,name:'橘子貓'}],
+  body:null,glass:null,sign:null,claw:null,cable:null,
+  plush:null,spark:null,sparkT:0,inScene:false,
+  _m:null,_v:null,_q:null,_s:null};
+CRANE164.px=50+CRANE164.x/SX;
+CRANE164.py=50+CRANE164.z/SZ;
+try{var _c164=JSON.parse(
+    localStorage.getItem('crane164')||'{}');
+  CRANE164.plays=_c164.p||0;
+  CRANE164.wins=_c164.w||0;
+  CRANE164.seen=_c164.seen||{};}catch(e){}
+window.__crane164=CRANE164;
+function crane164Save(){
+  try{localStorage.setItem('crane164',
+    JSON.stringify({p:CRANE164.plays,
+      w:CRANE164.wins,seen:CRANE164.seen}));}
+  catch(e){}}
+function crane164N(){
+  return Object.keys(CRANE164.seen).length;}
+function crane164Coins(){
+  return (typeof REC140!=='undefined'&&REC140.coins)||0;}
+function crane164Label(){
+  var F=CRANE164;
+  if(F.msgT>0)return F.msg;
+  if(F.state==='aimX')
+    return '🧸 爪子左右移動中・看準玩偶按(E)停下';
+  if(F.state==='aimZ')
+    return '🧸 爪子前後移動中・看準按(E)下爪!';
+  if(F.state!=='idle')return '🧸 夾娃娃機運作中…';
+  var c=crane164Coins();
+  return '🧸 夾娃娃機・'+(c>0?'用扭蛋幣玩(E)・幣 x'+c
+    :'投10元玩(E)')+'・玩偶圖鑑 '+crane164N()+'/6';}
+function crane164PlushMatrix(i,dx,dy,dz,scale,rot){
+  var F=CRANE164;
+  F._v.set(F.x+dx,dy+F.gy,F.z+dz);
+  F._q.setFromAxisAngle(
+    new THREE.Vector3(0,1,0),rot||0);
+  F._s.set(scale,scale,scale);
+  F._m.compose(F._v,F._q,F._s);
+  F.plush.setMatrixAt(i,F._m);
+  F.plush.instanceMatrix.needsUpdate=true;}
+function crane164Build(){
+  var F=CRANE164;
+  if(F.body)return;
+  F._m=new THREE.Matrix4();F._v=new THREE.Vector3();
+  F._q=new THREE.Quaternion();F._s=new THREE.Vector3();
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,dy+F.gy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col){
+    add(new THREE.BoxGeometry(w,h,d),dx,dy,dz,col);}
+  /* plinth + lower cabinet + prize door + panel */
+  box(1.56,0.08,0.92,0,0.04,0,0x8a2f5e);
+  box(1.50,0.68,0.86,0,0.42,0,0xf6e8f0);
+  box(1.50,0.10,0.86,0,0.80,0,0xe85d8a);
+  box(0.46,0.40,0.03,-0.42,0.40,0.44,0x35302c);
+  box(0.52,0.05,0.05,-0.42,0.63,0.44,0xe85d8a);
+  var panel=new THREE.BoxGeometry(0.62,0.06,0.30);
+  panel.rotateX(-0.42);
+  add(panel,0.30,0.78,0.46,0x5b4a68);
+  var stick=new THREE.CylinderGeometry(0.016,0.016,0.16,8);
+  stick.rotateX(-0.3);
+  add(stick,0.16,0.90,0.50,0x2c2f36);
+  add(new THREE.SphereGeometry(0.045,12,10),
+    0.16,0.99,0.525,0xe23b3b);
+  var btn=new THREE.CylinderGeometry(0.05,0.055,0.03,16);
+  btn.rotateX(Math.PI/2-0.42);
+  add(btn,0.44,0.84,0.52,0xffd23e);
+  box(0.12,0.18,0.025,0.64,0.55,0.44,0xb9bec6);
+  box(0.016,0.07,0.012,0.64,0.59,0.455,0x2c2f36);
+  /* pit floor + corner posts + top marquee box */
+  box(1.42,0.05,0.78,0,0.875,0,0xfff3fa);
+  [[-0.72,-0.40],[0.72,-0.40],[-0.72,0.40],[0.72,0.40]]
+    .forEach(function(p){
+      box(0.07,1.06,0.07,p[0],1.38,p[1],0xe85d8a);});
+  box(1.56,0.34,0.92,0,2.08,0,0xe85d8a);
+  box(1.56,0.06,0.92,0,1.88,0,0xffd23e);
+  /* claw rails inside the case */
+  box(1.30,0.04,0.05,0,1.84,-0.30,0x8d9299);
+  box(1.30,0.04,0.05,0,1.84,0.32,0x8d9299);
+  /* spare plush crate + coin cup beside the machine */
+  box(0.40,0.26,0.40,1.02,0.13,0.18,0x9a6a44);
+  add(new THREE.SphereGeometry(0.13,12,10),
+    0.94,0.34,0.12,0xffb7d5);
+  add(new THREE.SphereGeometry(0.12,12,10),
+    1.12,0.33,0.26,0x9fd8ff);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,metalness:0.05}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  /* glass: front + two sides, one transparent mesh */
+  var gp=[];
+  var gf=new THREE.PlaneGeometry(1.38,1.0);
+  gf.translate(x,1.40+F.gy,z+0.405);gp.push(gf);
+  [-0.705,0.705].forEach(function(dx){
+    var gs=new THREE.PlaneGeometry(0.76,1.0);
+    gs.rotateY(Math.PI/2);
+    gs.translate(x+dx,1.40+F.gy,z);gp.push(gs);});
+  F.glass=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(gp),
+    new THREE.MeshStandardMaterial({color:0xcfeaf5,
+      transparent:true,opacity:0.16,roughness:0.08,
+      metalness:0.1,depthWrite:false,
+      side:THREE.DoubleSide}));
+  /* marquee sign */
+  var cv=document.createElement('canvas');
+  cv.width=640;cv.height=160;
+  var g=cv.getContext('2d');
+  g.fillStyle='#fff3fa';g.fillRect(0,0,640,160);
+  g.strokeStyle='#e85d8a';g.lineWidth=10;
+  g.strokeRect(8,8,624,144);
+  g.fillStyle='#8a2f5e';g.textAlign='center';
+  g.font='bold 64px sans-serif';
+  g.fillText('🧸 夾娃娃機',320,78);
+  g.font='bold 34px sans-serif';g.fillStyle='#c2597f';
+  g.fillText('停爪・下爪・把貓貓帶回家',320,130);
+  var tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.42,0.355),
+    new THREE.MeshStandardMaterial({map:tex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:tex,emissiveIntensity:0.22}));
+  F.sign.position.set(x,2.08+F.gy,z+0.465);
+  /* cat plush geometry, instanced x6 */
+  var pp=[];
+  var bd=new THREE.SphereGeometry(0.16,14,11);
+  bd.scale(1,0.82,0.92);bd.translate(0,0.10,0);pp.push(bd);
+  var hd=new THREE.SphereGeometry(0.115,14,11);
+  hd.translate(0,0.26,0.02);pp.push(hd);
+  [-0.07,0.07].forEach(function(dx){
+    var ear=new THREE.ConeGeometry(0.045,0.09,8);
+    ear.translate(dx,0.38,0.02);pp.push(ear);});
+  var plushGeo=
+    THREE.BufferGeometryUtils.mergeGeometries(pp);
+  F.plush=new THREE.InstancedMesh(plushGeo,
+    new THREE.MeshStandardMaterial({roughness:0.9}),
+    F.prizes.length);
+  F.plush.castShadow=true;
+  F.prizes.forEach(function(p,i){
+    F.plush.setColorAt(i,new THREE.Color(p.col));
+    crane164PlushMatrix(i,p.dx,0.90,p.dz,1,
+      (i%3-1)*0.35);});
+  if(F.plush.instanceColor)
+    F.plush.instanceColor.needsUpdate=true;
+  /* claw: carriage + hub + three prongs, one mesh */
+  var cp=[];
+  function cadd(g2,dx,dy,dz,col){
+    g2.translate(dx,dy,dz);
+    cp.push(umb137Paint(g2,col));}
+  cadd(new THREE.BoxGeometry(0.20,0.09,0.20),
+    0,0.30,0,0x5b4a68);
+  cadd(new THREE.CylinderGeometry(0.045,0.06,0.10,12),
+    0,0.20,0,0xb9bec6);
+  for(var k=0;k<3;k++){
+    var a=k/3*Math.PI*2;
+    var pr=new THREE.BoxGeometry(0.025,0.30,0.025);
+    pr.rotateZ(0.38);pr.rotateY(-a);
+    cadd(pr,Math.sin(a)*0.085,0.02,Math.cos(a)*0.085,
+      0xd7dde6);
+    var tip=new THREE.BoxGeometry(0.025,0.12,0.025);
+    tip.rotateZ(-0.55);tip.rotateY(-a);
+    cadd(tip,Math.sin(a)*0.145,-0.16,Math.cos(a)*0.145,
+      0xd7dde6);}
+  F.claw=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(cp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.35,metalness:0.6}));
+  F.claw.castShadow=true;
+  F.claw.position.set(x+F.cx,F.clawY+F.gy,z+F.cz);
+  /* cable from rail to claw, scaled in update */
+  F.cable=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012,0.012,1,6),
+    new THREE.MeshStandardMaterial({color:0x2c2f36,
+      roughness:0.6}));
+  /* win sparkles, preallocated, scene only on a win */
+  var sg=new THREE.BufferGeometry();
+  var pos=new Float32Array(40*3);
+  for(var i2=0;i2<40;i2++){
+    pos[i2*3]=(Math.random()-0.5)*1.1;
+    pos[i2*3+1]=Math.random()*0.9;
+    pos[i2*3+2]=(Math.random()-0.5)*0.5;}
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(pos,3));
+  F.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xffd23e,size:0.05,
+      transparent:true,opacity:0.95,depthWrite:false}));
+  F.spark.position.set(x,1.0+F.gy,z+0.2);}
+function crane164Cat(line){
+  var F=CRANE164,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,F.px,F.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>10)return;
+  F.catCd=now+9000;
+  npcSay(best,line,3200);}
+function crane164Finish(kind){
+  var F=CRANE164;
+  F.lastResult=kind;F.state='idle';F.t=0;
+  F.cx=0;F.cz=0.05;F.clawY=1.58;F.target=-1;
+  if(F.plush)F.prizes.forEach(function(p,i){
+    crane164PlushMatrix(i,p.dx,0.90,p.dz,1,
+      (i%3-1)*0.35);});
+  crane164Save();updateRidePrompt();}
+function crane164Press(){
+  var F=CRANE164;
+  crane164Build();
+  if(F.state==='idle'){
+    F.usedCoin=false;
+    if(crane164Coins()>0&&typeof rec140Save==='function'){
+      REC140.coins--;rec140Save();F.usedCoin=true;}
+    F.plays++;F.state='aimX';F.t=0;
+    F.cx=-0.55;F.cz=0.05;F.dir=1;F.clawY=1.58;
+    vend123Tone('square',880,1320,0.12,0.018,0);
+    vend123Noise(0.05,'bandpass',3000,2200,1.2,0.010,0);
+    F.msg='🧸 '+(F.usedCoin?'扭蛋幣投入!':'10元投入!')
+      +'爪子左右移動中・按(E)停下';
+    F.msgT=2.2;crane164Save();
+  }else if(F.state==='aimX'){
+    F.state='aimZ';F.t=0;F.cz=-0.30;F.dir=1;
+    vend123Tone('square',660,660,0.08,0.016,0);
+    F.msg='🧸 爪子前後移動中・按(E)下爪!';
+    F.msgT=2.2;
+  }else if(F.state==='aimZ'){
+    F.state='drop';F.t=0;
+    vend123Tone('square',990,990,0.10,0.018,0);
+    /* nearest plush decides: skill, not dice */
+    var best=-1,bd=1e9;
+    F.prizes.forEach(function(p,i){
+      var d=Math.hypot(p.dx-F.cx,p.dz-F.cz);
+      if(d<bd){bd=d;best=i;}});
+    F.target=best;F.targetDist=bd;
+    F.msg='🧸 下爪了…';F.msgT=2.2;
+  }
+  updateRidePrompt();return true;}
+function crane164Update(dt){
+  var F=CRANE164;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>2&&px<11&&pz>10.5&&pz<20;
+  if(!near&&!F.inScene&&F.state==='idle')return;
+  if(near){
+    crane164Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.glass);
+      scene.add(F.sign);scene.add(F.plush);
+      scene.add(F.claw);scene.add(F.cable);
+      F.inScene=true;}}
+  if(!near&&F.inScene&&F.state==='idle'){
+    scene.remove(F.body);scene.remove(F.glass);
+    scene.remove(F.sign);scene.remove(F.plush);
+    scene.remove(F.claw);scene.remove(F.cable);
+    if(F.spark.parent)scene.remove(F.spark);
+    F.inScene=false;return;}
+  if(!F.inScene)return;
+  /* walk away mid-aim: cancel, refund the gacha coin */
+  var pd=distM(player.px,player.py,F.px,F.py);
+  if((F.state==='aimX'||F.state==='aimZ')&&pd>3.2){
+    if(F.usedCoin&&typeof rec140Save==='function'){
+      REC140.coins++;rec140Save();}
+    F.msg='🧸 離開了・'+(F.usedCoin?'扭蛋幣退回':'取消')
+      ;F.msgT=2.4;
+    crane164Finish('cancel');return;}
+  F.t+=dt;
+  if(F.state==='aimX'){
+    F.cx+=F.dir*0.55*dt;
+    if(F.cx>0.55){F.cx=0.55;F.dir=-1;}
+    if(F.cx<-0.55){F.cx=-0.55;F.dir=1;}
+  }else if(F.state==='aimZ'){
+    F.cz+=F.dir*0.42*dt;
+    if(F.cz>0.32){F.cz=0.32;F.dir=-1;}
+    if(F.cz<-0.30){F.cz=-0.30;F.dir=1;}
+  }else if(F.state==='drop'){
+    F.clawY=Math.max(1.02,F.clawY-dt*1.15);
+    if(F.clawY<=1.02&&F.t>0.5){
+      F.state='lift';F.t=0;
+      vend123Noise(0.07,'bandpass',1800,1200,1.0,0.012,0);
+      if(F.targetDist<=0.28&&F.target>=0){
+        var p=F.prizes[F.target];
+        crane164PlushMatrix(F.target,F.cx,0.90,F.cz,1,0.2);}
+    }
+  }else if(F.state==='lift'){
+    F.clawY=Math.min(1.58,F.clawY+dt*0.95);
+    var slip=F.targetDist>0.16;
+    if(F.target>=0&&F.targetDist<=0.28){
+      var dropAt=slip?1.30:1.62;
+      if(F.clawY<dropAt)
+        crane164PlushMatrix(F.target,F.cx,
+          0.90+(F.clawY-1.02),F.cz,1,0.2);
+      else if(slip&&!F._slipped){
+        F._slipped=true;
+        vend123Tone('sine',520,300,0.35,0.016,0);
+        F.msg='🧸 抓到了…又滑掉了!就差一點點';
+        F.msgT=3.2;F.lastResult='slip';
+        crane164Cat('啊啊滑掉了喵,再一次再一次!');
+      }
+    }
+    if(F.clawY>=1.58){
+      if(F.target>=0&&F.targetDist<=0.16){
+        F.state='carry';F.t=0;
+      }else{
+        if(!slip){
+          F.msg='🧸 空爪…瞄準玩偶正上方再試';
+          F.msgT=3.0;F.lastResult='miss';
+          crane164Cat('爪子要停在玩偶頭上喵');
+        }
+        F._slipped=false;
+        crane164Finish(F.lastResult||'miss');return;}
+    }
+  }else if(F.state==='carry'){
+    var tx=-0.55,tz=0.32;
+    F.cx+=(tx-F.cx)*Math.min(1,dt*3.2);
+    F.cz+=(tz-F.cz)*Math.min(1,dt*3.2);
+    if(F.target>=0)
+      crane164PlushMatrix(F.target,F.cx,1.46,F.cz,1,
+        F.t*2.4);
+    if(Math.hypot(tx-F.cx,tz-F.cz)<0.05){
+      F.state='pop';F.t=0;
+      vend123Noise(0.09,'bandpass',900,500,1.0,0.016,0);}
+  }else if(F.state==='pop'){
+    if(F.target>=0){
+      var s=Math.max(0.01,1-F.t*1.8);
+      crane164PlushMatrix(F.target,-0.55,
+        1.46-F.t*1.1,0.32,s,F.t*5);}
+    if(F.t>0.55){
+      var p2=F.prizes[F.target];
+      var fresh=!F.seen[p2.name];
+      F.seen[p2.name]=1;F.wins++;
+      F.msg='🎉 夾到'+p2.name+'了!圖鑑 '+crane164N()
+        +'/6・夾到 '+F.wins+' 隻'
+        +(fresh?'・新圖鑑!':'');
+      F.msgT=4.0;F.lastResult='win';
+      [784,988,1175,1568].forEach(function(fr,i){
+        vend123Tone('triangle',fr,fr,0.28,0.020,i*0.11);});
+      if(!F.spark.parent)scene.add(F.spark);
+      F.sparkT=1.6;
+      crane164Cat('夾到了喵!那隻好可愛!');
+      crane164Finish('win');return;}
+  }
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    F.spark.rotation.y+=dt*1.8;
+    F.spark.material.opacity=Math.min(0.95,F.sparkT);
+    if(F.sparkT<=0&&F.spark.parent)
+      scene.remove(F.spark);}
+  /* claw + cable follow */
+  F.claw.position.set(F.x+F.cx,F.clawY+F.gy,F.z+F.cz);
+  var top=1.84,bot=F.clawY+0.34;
+  F.cable.position.set(F.x+F.cx,(top+bot)/2+F.gy,
+    F.z+F.cz);
+  F.cable.scale.y=Math.max(0.02,top-bot);}
+window.__crane164state=function(){
+  var F=CRANE164;
+  return {state:F.state,cx:+F.cx.toFixed(3),
+    cz:+F.cz.toFixed(3),clawY:+F.clawY.toFixed(3),
+    target:F.target,
+    targetDist:F.targetDist!=null?
+      +F.targetDist.toFixed(3):null,
+    plays:F.plays,wins:F.wins,atlas:crane164N(),
+    coins:crane164Coins(),usedCoin:F.usedCoin,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:crane164Label()};};
+
+
+/* ---- v0.10.165 stamp rally walk ---- */
+/* Interaction loop round (the candidate left by
+   v0.10.164: east-platform stamp walk): three stamp
+   stands to stroll between -- the platform stamp on
+   the east deck (17.55,19.60), the kiosk stamp west
+   of the waiting kiosk (13.45,26.10) and the
+   lighthouse stamp on the south-west shore facing
+   the lighthouse (-8.90,30.55). Press E at a stand:
+   the stamp lifts off its ink pad, presses onto your
+   floating stamp card with a thock, and the card
+   shows the fresh ink. The prompt names the next
+   missing stamp and how far it is. Collect all
+   three for a commemorative sticker, sparkles and a
+   cat congratulating you; press E again anywhere to
+   start a new round. Rounds/total stamps persist in
+   localStorage. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K +
+   lights, NPC purple/white pool and tejun untouched,
+   message board stays removed.
+   Optimisation: each stand is a merged vertex-colour
+   body + sign canvas + stamp handle = 3 draws, and
+   only stands within 26m are in the scene (the far
+   ones are removed); card canvas redraws only when
+   a stamp lands, card/sparkles exist only during
+   the press/show, prompt scan gated to the south /
+   east bands, update early-returns when no stand is
+   near and nothing is animating. */
+var STAMP165={state:'idle',t:0,cur:-1,applied:false,
+  msg:'',msgT:0,catCd:0,got:{},rounds:0,total:0,
+  card:null,cardCv:null,cardTex:null,cardT:0,
+  spark:null,sparkT:0,
+  stands:[
+    {id:'platform',name:'月台',icon:'🚆',
+     x:17.55,z:19.60,gy:0.62,ry:-Math.PI/2,
+     col:0x2fb3a8,ink:'#159a8c',px:0,py:0,
+     group:null,handle:null,inScene:false},
+    {id:'kiosk',name:'小賣部',icon:'☕',
+     x:13.45,z:26.10,gy:0.02,ry:-Math.PI/2,
+     col:0xe8a04c,ink:'#d97c1e',px:0,py:0,
+     group:null,handle:null,inScene:false},
+    {id:'lighthouse',name:'燈塔',icon:'🗼',
+     x:-8.90,z:30.55,gy:0.02,ry:Math.PI,
+     col:0xe85d4f,ink:'#d23b2e',px:0,py:0,
+     group:null,handle:null,inScene:false}]};
+STAMP165.stands.forEach(function(s){
+  s.px=50+s.x/SX;s.py=50+s.z/SZ;});
+try{var _s165=JSON.parse(
+    localStorage.getItem('stamp165')||'{}');
+  STAMP165.got=_s165.got||{};
+  STAMP165.rounds=_s165.r||0;
+  STAMP165.total=_s165.t||0;}catch(e){}
+window.__stamp165=STAMP165;
+function stamp165Save(){
+  try{localStorage.setItem('stamp165',
+    JSON.stringify({got:STAMP165.got,
+      r:STAMP165.rounds,t:STAMP165.total}));}
+  catch(e){}}
+function stamp165N(){
+  return Object.keys(STAMP165.got).length;}
+function stamp165Missing(){
+  return STAMP165.stands.filter(function(s){
+    return !STAMP165.got[s.id];});}
+function stamp165Label(i){
+  var F=STAMP165,s=F.stands[i];
+  if(F.msgT>0)return F.msg;
+  if(F.state!=='idle')return '🗂 蓋章中…啪!';
+  if(stamp165N()>=3)
+    return '🎉 集章卡集滿了!紀念貼紙 x'+F.rounds
+      +'・按(E)開始新一輪';
+  if(F.got[s.id]){
+    var m=stamp165Missing()[0];
+    var d=Math.round(Math.hypot(m.x-s.x,m.z-s.z));
+    return '🗂 '+s.name+'章蓋過了・還差'
+      +(3-stamp165N())+'個・下一章:'+m.icon+m.name
+      +'('+d+'m)・按(E)看集章卡';}
+  return '🗂 集章散步・蓋'+s.icon+s.name+'章(E)'
+    +'・已集 '+stamp165N()+'/3';}
+function stamp165DrawCard(){
+  var F=STAMP165,g=F.cardCv.getContext('2d');
+  g.fillStyle='#fff8ec';g.fillRect(0,0,512,340);
+  g.strokeStyle='#c9a86a';g.lineWidth=8;
+  g.strokeRect(10,10,492,320);
+  g.fillStyle='#7a5c2e';g.textAlign='center';
+  g.font='bold 40px sans-serif';
+  g.fillText('🗂 靜音堂集章卡',256,58);
+  F.stands.forEach(function(s,i){
+    var cx=96+i*160,cy=180;
+    g.beginPath();g.arc(cx,cy,64,0,Math.PI*2);
+    g.strokeStyle='#d8c9a8';g.lineWidth=4;g.stroke();
+    if(F.got[s.id]){
+      g.beginPath();g.arc(cx,cy,58,0,Math.PI*2);
+      g.strokeStyle=s.ink;g.lineWidth=7;g.stroke();
+      g.save();g.translate(cx,cy);g.rotate(-0.12);
+      g.font='56px sans-serif';
+      g.fillText(s.icon,0,8);
+      g.font='bold 30px sans-serif';
+      g.fillStyle=s.ink;
+      g.fillText(s.name,0,46);g.restore();
+    }else{
+      g.font='44px sans-serif';g.fillStyle='#cbbfa3';
+      g.fillText('?',cx,cy+16);}
+  });
+  g.font='bold 30px sans-serif';g.fillStyle='#7a5c2e';
+  g.fillText(stamp165N()>=3
+    ?'🎉 集滿!紀念貼紙 GET'
+    :'已集 '+stamp165N()+'/3・散步去蓋章吧',256,306);
+  F.cardTex.needsUpdate=true;}
+function stamp165Build(){
+  var F=STAMP165;
+  if(F.card)return;
+  F.stands.forEach(function(s){
+    var parts=[];
+    function add(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      parts.push(umb137Paint(g,col));}
+    function box(w,h,d,dx,dy,dz,col,rx){
+      var g=new THREE.BoxGeometry(w,h,d);
+      if(rx)g.rotateX(rx);
+      add(g,dx,dy,dz,col);}
+    /* plinth + pedestal + slanted top board */
+    box(0.66,0.08,0.54,0,0.04,0,0x6b4a2f);
+    box(0.52,0.72,0.40,0,0.44,0,s.col);
+    box(0.56,0.06,0.44,0,0.80,0,0xfff3e0);
+    box(0.68,0.05,0.52,0,0.88,0.02,0xf7ead2,-0.32);
+    /* ink pad + blank card on the board */
+    var pad=new THREE.CylinderGeometry(0.115,0.115,0.035,20);
+    pad.rotateX(-0.32);
+    add(pad,-0.17,0.94,0.07,0x35302c);
+    var ink=new THREE.CylinderGeometry(0.095,0.095,0.012,20);
+    ink.rotateX(-0.32);
+    add(ink,-0.17,0.958,0.075,
+      parseInt(s.ink.slice(1),16));
+    box(0.30,0.014,0.24,0.15,0.925,0.05,0xffffff,-0.32);
+    /* arch posts + top bar */
+    [-0.36,0.36].forEach(function(dx){
+      box(0.06,1.95,0.06,dx,0.98,-0.20,0x6b4a2f);});
+    box(0.86,0.09,0.09,0,1.98,-0.20,s.col);
+    /* spare cards box + ink bottle beside */
+    box(0.26,0.16,0.20,0.48,0.08,0.16,0x9a6a44);
+    box(0.20,0.03,0.15,0.48,0.175,0.16,0xffffff);
+    add(new THREE.CylinderGeometry(0.045,0.05,0.11,12),
+      -0.46,0.055,0.18,0x35302c);
+    var body=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(parts),
+      new THREE.MeshStandardMaterial({vertexColors:true,
+        roughness:0.65,metalness:0.05}));
+    body.castShadow=true;body.receiveShadow=true;
+    /* hanging sign */
+    var cv=document.createElement('canvas');
+    cv.width=512;cv.height=256;
+    var g=cv.getContext('2d');
+    g.fillStyle='#fff8ec';g.fillRect(0,0,512,256);
+    g.strokeStyle=s.ink;g.lineWidth=12;
+    g.strokeRect(10,10,492,236);
+    g.textAlign='center';
+    g.font='84px sans-serif';
+    g.fillText(s.icon,256,108);
+    g.font='bold 58px sans-serif';g.fillStyle=s.ink;
+    g.fillText(s.name+'章',256,182);
+    g.font='bold 34px sans-serif';g.fillStyle='#7a5c2e';
+    g.fillText('集章散步・蓋章處',256,230);
+    var tex=new THREE.CanvasTexture(cv);
+    tex.colorSpace=THREE.SRGBColorSpace;
+    var sign=new THREE.Mesh(
+      new THREE.PlaneGeometry(0.80,0.40),
+      new THREE.MeshStandardMaterial({map:tex,
+        roughness:0.7,emissive:0xffffff,
+        emissiveMap:tex,emissiveIntensity:0.20,
+        side:THREE.DoubleSide}));
+    sign.position.set(0,1.62,-0.20);
+    /* stamp handle: face disc + stem + knob */
+    var hp=[];
+    function hadd(g2,dx,dy,dz,col){
+      g2.translate(dx,dy,dz);
+      hp.push(umb137Paint(g2,col));}
+    hadd(new THREE.CylinderGeometry(0.085,0.09,0.035,18),
+      0,0.018,0,0x8a5a34);
+    hadd(new THREE.CylinderGeometry(0.028,0.04,0.09,12),
+      0,0.08,0,0x6b4a2f);
+    hadd(new THREE.SphereGeometry(0.055,14,11),
+      0,0.155,0,s.col);
+    s.handle=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(hp),
+      new THREE.MeshStandardMaterial({vertexColors:true,
+        roughness:0.55}));
+    s.handle.castShadow=true;
+    s.handle.position.set(-0.17,0.965,0.075);
+    s.group=new THREE.Group();
+    s.group.add(body);s.group.add(sign);
+    s.group.add(s.handle);
+    s.group.position.set(s.x,s.gy,s.z);
+    s.group.rotation.y=s.ry;});
+  /* floating stamp card, shown while stamping */
+  F.cardCv=document.createElement('canvas');
+  F.cardCv.width=512;F.cardCv.height=340;
+  F.cardTex=new THREE.CanvasTexture(F.cardCv);
+  F.cardTex.colorSpace=THREE.SRGBColorSpace;
+  F.card=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.88,0.585),
+    new THREE.MeshStandardMaterial({map:F.cardTex,
+      roughness:0.8,emissive:0xffffff,
+      emissiveMap:F.cardTex,emissiveIntensity:0.30,
+      side:THREE.DoubleSide}));
+  stamp165DrawCard();
+  /* completion sparkles, preallocated */
+  var sg=new THREE.BufferGeometry();
+  var pos=new Float32Array(44*3);
+  for(var i2=0;i2<44;i2++){
+    pos[i2*3]=(Math.random()-0.5)*1.3;
+    pos[i2*3+1]=Math.random()*1.1;
+    pos[i2*3+2]=(Math.random()-0.5)*0.7;}
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(pos,3));
+  F.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xffd23e,size:0.055,
+      transparent:true,opacity:0.95,depthWrite:false}));}
+function stamp165ShowCard(i){
+  var F=STAMP165,s=F.stands[i];
+  stamp165DrawCard();
+  var fx=Math.sin(s.ry),fz=Math.cos(s.ry);
+  F.card.position.set(s.x+fx*0.62,s.gy+1.28,
+    s.z+fz*0.62);
+  F.card.rotation.set(-0.12,s.ry,0);
+  if(!F.card.parent)scene.add(F.card);
+  F.cardT=2.6;}
+function stamp165Cat(line){
+  var F=STAMP165,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+9000;
+  npcSay(best,line,3400);}
+function stamp165Press(i){
+  var F=STAMP165,s=F.stands[i];
+  stamp165Build();
+  if(F.state!=='idle')return true;
+  if(stamp165N()>=3){F.got={};stamp165Save();}
+  if(F.got[s.id]){
+    stamp165ShowCard(i);
+    var m=stamp165Missing()[0];
+    F.msg='🗂 '+s.name+'章蓋過了・下一章:'+m.icon
+      +m.name+'('+Math.round(Math.hypot(m.x-s.x,
+        m.z-s.z))+'m)';
+    F.msgT=3.2;
+    vend123Tone('sine',660,660,0.10,0.014,0);
+    updateRidePrompt();return true;}
+  F.state='stamp';F.t=0;F.cur=i;F.applied=false;
+  stamp165ShowCard(i);
+  vend123Noise(0.05,'bandpass',2400,1800,1.2,0.008,0);
+  updateRidePrompt();return true;}
+function stamp165Apply(){
+  var F=STAMP165,s=F.stands[F.cur];
+  F.got[s.id]=1;F.total++;
+  var done=stamp165N()>=3;
+  if(done)F.rounds++;
+  stamp165Save();stamp165DrawCard();
+  vend123Noise(0.08,'lowpass',700,300,0.8,0.030,0);
+  vend123Tone('triangle',392,392,0.16,0.020,0);
+  if(done){
+    F.msg='🎉 三個章集滿了!紀念貼紙 x'+F.rounds
+      +'・散步辛苦了';
+    F.msgT=4.5;
+    [659,784,988,1319].forEach(function(fr,i){
+      vend123Tone('triangle',fr,fr,0.30,0.020,
+        0.10+i*0.12);});
+    F.spark.position.set(s.x,s.gy+1.0,s.z);
+    if(!F.spark.parent)scene.add(F.spark);
+    F.sparkT=2.0;
+    stamp165Cat('集滿了喵!貼紙貼在機台上一定很好看');
+  }else{
+    var m=stamp165Missing()[0];
+    F.msg='🗂 啪!'+s.icon+s.name+'章 GET・已集 '
+      +stamp165N()+'/3・下一章:'+m.icon+m.name
+      +'('+Math.round(Math.hypot(m.x-s.x,m.z-s.z))
+      +'m)';
+    F.msgT=3.8;
+    vend123Tone('triangle',784,784,0.20,0.016,0.12);
+    stamp165Cat('蓋到了喵,下一個章在'+m.name+'那邊');
+  }
+  F.lastResult=done?'complete':'stamp';}
+function stamp165Update(dt){
+  var F=STAMP165;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var anyNear=false;
+  for(var i=0;i<F.stands.length;i++){
+    var s=F.stands[i];
+    var d2=(px-s.x)*(px-s.x)+(pz-s.z)*(pz-s.z);
+    if(d2<26*26){
+      anyNear=true;
+      stamp165Build();
+      if(!s.inScene){scene.add(s.group);
+        s.inScene=true;}
+    }else if(s.inScene&&F.cur!==i){
+      scene.remove(s.group);s.inScene=false;}}
+  if(F.cardT>0){
+    F.cardT-=dt;
+    if(F.cardT<=0&&F.card&&F.card.parent)
+      scene.remove(F.card);}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    F.spark.rotation.y+=dt*2.0;
+    F.spark.material.opacity=Math.min(0.95,F.sparkT);
+    if(F.sparkT<=0&&F.spark.parent)
+      scene.remove(F.spark);}
+  if(F.state==='idle')return;
+  if(!anyNear&&F.state!=='stamp')return;
+  F.t+=dt;
+  /* apply even if a slow frame jumps past the press
+     moment (headless dt can exceed the whole anim) */
+  if(!F.applied&&F.t>=0.82){
+    F.applied=true;stamp165Apply();}
+  var s2=F.stands[F.cur],h=s2.handle;
+  /* lift off pad -> over the card -> press -> return */
+  var t=F.t;
+  function lerp(a,b,k){return a+(b-a)*k;}
+  function ease(k){return k*k*(3-2*k);}
+  if(t<0.35){
+    var k1=ease(t/0.35);
+    h.position.set(-0.17,lerp(0.965,1.22,k1),0.075);
+  }else if(t<0.65){
+    var k2=ease((t-0.35)/0.30);
+    h.position.set(lerp(-0.17,0.15,k2),
+      1.22+Math.sin(k2*Math.PI)*0.05,
+      lerp(0.075,0.05,k2));
+  }else if(t<0.85){
+    var k3=ease((t-0.65)/0.20);
+    h.position.set(0.15,lerp(1.22,0.945,k3),0.05);
+  }else if(t<1.25){
+    var k4=ease((t-0.85)/0.40);
+    h.position.set(lerp(0.15,-0.17,k4),
+      lerp(0.945,1.22,Math.sin(k4*Math.PI*0.5)),
+      lerp(0.05,0.075,k4));
+    if(k4>0.7)h.position.y=
+      lerp(1.22,0.965,ease((k4-0.7)/0.3));
+  }else{
+    h.position.set(-0.17,0.965,0.075);
+    F.state='idle';F.t=0;F.cur=-1;
+    updateRidePrompt();}}
+window.__stamp165state=function(){
+  var F=STAMP165;
+  return {state:F.state,n:stamp165N(),
+    got:Object.keys(F.got),rounds:F.rounds,
+    total:F.total,lastResult:F.lastResult||'',
+    inScene:F.stands.map(function(s){
+      return s.inScene;}),
+    cardShown:!!(F.card&&F.card.parent),
+    label:stamp165Label(0)};};
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -36099,6 +37832,44 @@ function nearInteract(){
           ||KITE158.state!=='idle')
         consider('kite',null,dkt2-0.35,
           kite158Label());}}
+  if(Z(player.py)>15.5){
+    for(var si5=0;si5<3;si5++){
+      var ss5=STAMP165.stands[si5];
+      var ds5=distM(player.px,player.py,ss5.px,ss5.py);
+      if(ds5<2.4)consider('stamp165',si5,ds5-0.35,
+        stamp165Label(si5));}}
+  if(X(player.px)>3.5&&X(player.px)<9.5
+      &&Z(player.py)>12&&Z(player.py)<18){
+    var dc4=distM(player.px,player.py,
+      CRANE164.px,CRANE164.py);
+    if(dc4<2.4)consider('crane164',null,dc4-0.35,
+      crane164Label());}
+  if(X(player.px)>15.5&&Z(player.py)>20
+      &&Z(player.py)<29){
+    var db3=distM(player.px,player.py,
+      BELL163.px,BELL163.py);
+    if(db3<2.4)consider('bell163',null,db3-0.35,
+      bell163Label());}
+  if(X(player.px)>10&&X(player.px)<18
+      &&Z(player.py)>14&&Z(player.py)<24){
+    var dr2=distM(player.px,player.py,
+      ROPE162.px,ROPE162.py);
+    if(dr2<2.5)consider('rope',null,dr2-0.35,
+      rope162Label());}
+  if(X(player.px)>8&&X(player.px)<16
+      &&Z(player.py)>18&&Z(player.py)<27){
+    var dm2=distM(player.px,player.py,
+      MAIL161.px,MAIL161.py);
+    if(dm2<2.6){
+      var dmx=MAIL161.x-X(player.px),
+          dmz=MAIL161.z-Z(player.py);
+      var dml=Math.hypot(dmx,dmz)||1;
+      if((Math.sin(player.heading)*dmx
+          -Math.cos(player.heading)*dmz)/dml>-0.2
+          ||MAIL161.state!=='idle'
+          ||MAIL161.pending==='reply')
+        consider('mail',null,dm2-0.35,
+          mail161Label());}}
   if(Z(player.py)>25&&Z(player.py)<36
       &&X(player.px)>0&&X(player.px)<7){
     var dsk2=distM(player.px,player.py,
@@ -36227,6 +37998,11 @@ function doInteract(it){
   if(it.kind==='swing')return swing157Press();
   if(it.kind==='kite')return kite158Press();
   if(it.kind==='skip')return skip160Press();
+  if(it.kind==='mail')return mail161Press();
+  if(it.kind==='rope')return rope162Press();
+  if(it.kind==='bell163')return bell163Press();
+  if(it.kind==='crane164')return crane164Press();
+  if(it.kind==='stamp165')return stamp165Press(it.obj);
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -36804,6 +38580,8 @@ function interactE(){
   if(playing){
     if(maiSong&&maiSong.state==='result'){maiResultNext();return;}
     stopPlay();return;}
+  if(ROPE162.state!=='idle'){rope162Press();return;}
+  if(MAIL161.state!=='idle'){mail161Press();return;}
   if(SKIP160.state!=='idle'){skip160Press();return;}
   if(KITE158.state!=='idle'){kite158Press();return;}
   if(CAN129.state==='aim'){can129Press();return;}
@@ -36888,6 +38666,16 @@ function interactE(){
   /* v0.10.155: point-blank at the fish grill beats
      the fishing spot; dist carries -0.35 */
   if(itV&&itV.kind==='grill'&&itV.dist<2.15){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='mail'&&itV.dist<2.0){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='rope'&&itV.dist<2.15){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='bell163'&&itV.dist<2.05){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='crane164'&&itV.dist<2.05){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='stamp165'&&itV.dist<2.05){
     doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
@@ -37032,6 +38820,12 @@ function updateRidePrompt(){
       '🚆 在車上・走出車門回月台':
       '🚆 列車行駛中・下一站 靜音堂';
     return;}
+  if(ROPE162.state!=='idle'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=rope162Label();return;}
+  if(MAIL161.state!=='idle'){
+    rideBtn.style.display='block';
+    rideBtn.textContent=mail161Label();return;}
   if(SKIP160.state!=='idle'){
     rideBtn.style.display='block';
     rideBtn.textContent=skip160Label();return;}
@@ -37138,6 +38932,21 @@ function updateRidePrompt(){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='sandcastle'&&itVp.dist<2.05){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='stamp165'&&itVp.dist<2.05){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='crane164'&&itVp.dist<2.05){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='bell163'&&itVp.dist<2.05){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='rope'&&itVp.dist<2.15){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='mail'&&itVp.dist<2.25){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='skip'&&itVp.dist<2.25){
@@ -37599,6 +39408,11 @@ function frame(now){
   swing157Update(dt); /* v0.10.157 */
   kite158Update(dt); /* v0.10.158 */
   skip160Update(dt); /* v0.10.160 */
+  mail161Update(dt); /* v0.10.161 */
+  rope162Update(dt); /* v0.10.162 */
+  bell163Update(dt); /* v0.10.163 */
+  crane164Update(dt); /* v0.10.164 */
+  stamp165Update(dt); /* v0.10.165 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -37701,7 +39515,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.160',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.165',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
