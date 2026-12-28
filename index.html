@@ -21,26 +21,6 @@
   #fullmapCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#141519}
   #mapLoad{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2;background:rgba(8,10,16,.82);border:1px solid rgba(140,200,255,.5);color:#eaf4ff;border-radius:999px;padding:5px 14px;font-size:12.5px;white-space:nowrap;display:none;pointer-events:none}
   #mapLoad.err{background:rgba(91,20,20,.92);border-color:rgba(255,140,140,.6);white-space:normal;max-width:88%;text-align:center}
-
-  /* v0.10.156 loading gate: fullscreen overlay until every
-     core model is in; DOM/CSS only, zero draw calls */
-  #loadGate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#2b3a67 0%,#7a4a72 42%,#e08a4e 72%,#f7c873 100%);transition:opacity .55s ease;font-family:inherit}
-  #loadGate.gone{opacity:0;pointer-events:none}
-  #loadGate .lgSea{position:absolute;left:0;right:0;bottom:0;height:26%;background:linear-gradient(180deg,rgba(247,200,115,.55),rgba(38,84,124,.92) 38%,#173a5e);pointer-events:none}
-  #loadGate .lgCard{position:relative;text-align:center;width:min(88vw,460px);padding:26px 26px 22px;box-sizing:border-box;background:rgba(10,16,34,.72);border:1.5px solid rgba(255,214,170,.55);border-radius:24px;box-shadow:0 22px 60px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
-  #loadGate .lgDisc{width:86px;height:86px;margin:0 auto 8px;border-radius:50%;border:5px solid #ffd7ec;background:radial-gradient(circle at 50% 42%,#fff 0 26%,#ffe3f1 27% 46%,#ff9fd8 47% 62%,#7a4a72 63% 100%);display:flex;align-items:center;justify-content:center;font-size:40px;animation:lgBob 2.2s ease-in-out infinite}
-  @keyframes lgBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-  #loadGate h1{margin:2px 0 2px;font-size:34px;letter-spacing:6px;font-weight:900;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.45)}
-  #loadGate .lgSub{font-size:14px;color:#ffd9ae;letter-spacing:2px;margin-bottom:18px}
-  #loadGate .lgBarWrap{height:16px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);overflow:hidden}
-  #loadGate .lgBar{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#54e0e8,#ff9fd8,#ffd166);transition:width .25s ease}
-  #loadGate .lgPct{font-size:26px;font-weight:900;color:#fff;margin:10px 0 2px}
-  #loadGate .lgNow{font-size:14px;color:#dbe9ff;min-height:20px}
-  #loadGate .lgCount{font-size:12.5px;color:#a9c2e0;margin-top:2px}
-  #loadGate .lgFail{display:none;font-size:14px;color:#ffb3b3;line-height:1.6;margin-top:8px;white-space:pre-line}
-  #loadGate button{display:none;margin:16px auto 2px;min-height:52px;padding:12px 38px;border-radius:999px;border:2px solid #ffd7ec;background:rgba(255,95,168,.92);color:#fff;font-size:19px;font-weight:900;letter-spacing:2px;cursor:pointer;font-family:inherit;box-shadow:0 10px 28px rgba(0,0,0,.4)}
-  #loadGate button:active{transform:scale(.97)}
-  #loadGate .lgHint{font-size:12px;color:#93a9c9;margin-top:12px}
   #clockBox{position:absolute;z-index:5;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:rgba(8,12,26,.88);border:1.5px solid rgba(140,200,255,.45);border-radius:14px;padding:9px 13px;text-align:center;backdrop-filter:blur(6px);box-shadow:0 8px 26px rgba(0,0,0,.5)}
   #clockTime{font-size:26px;font-weight:800;letter-spacing:1px;line-height:1.1}
   #clockPhase{font-size:12.5px;color:#ffd7ec;margin:1px 0 6px}
@@ -380,17 +360,6 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="loadGate" role="dialog" aria-label="載入中"><div class="lgSea"></div><div class="lgCard">
-<div class="lgDisc">🐱</div><h1>靜音堂</h1><div class="lgSub">海島音遊機廳・一號店</div>
-<div class="lgBarWrap"><div class="lgBar" id="lgBar"></div></div>
-<div class="lgPct" id="lgPct">0%</div>
-<div class="lgNow" id="lgNow">正在準備模型…</div>
-<div class="lgCount" id="lgCount"></div>
-<div class="lgFail" id="lgFail"></div>
-<button id="lgEnter" type="button">進入靜音堂</button>
-<button id="lgReload" type="button">重新載入</button>
-<div class="lgHint">模型全部載入好才能進遊戲・海上列車等你進場才會開</div>
-</div></div>
 <div class="hud" id="minimapWrap"><canvas id="minimap" width="280" height="280"></canvas><span id="mpBadge"></span></div>
 <div id="joy"><div id="joyKnob"></div></div>
 <div id="fullmap">
@@ -534,163 +503,6 @@
 "use strict";
 var errBox=document.getElementById('err');
 window.addEventListener('error',function(e){errBox.style.display='block';errBox.textContent='載入錯誤：'+(e.message||e.type);});
-
-/* ============ v0.10.156 LOADING GATE ============
-   User 2026-12-28: 「做一個載入畫面 等模型都載入好
-   才能進遊戲」. Every core model already funnels
-   through fetchGlb (cabinets/furniture 16, outdoor kits
-   7, vehicles 2, storefront, WC door, hero cat, clerk
-   Yu, station, sea train = 31 GLBs); the 3 embedded
-   HDRI skies are tracked too (optional: failure keeps
-   the procedural sky, as before). Total is declared up
-   front below, progress is real done/total (no fake
-   animation), an unexpected extra file grows the
-   denominator. While the gate is up the overlay eats
-   all pointer input, the main key handler ignores
-   game keys, and frame() runs with dt=0 so the clock,
-   weather, NPCs and the first sea train all stand by
-   (v0.10.149 opening: cats arrive on the first train
-   after you enter, not during loading). Multiplayer
-   only connects when the map panel opens, which the
-   overlay blocks, so nothing half-loaded is synced.
-   Lazy assets stay lazy and do not block entry: song
-   audio/demo/charts (loaded on select), interaction
-   lazy meshes (built on approach), puddle-step wav.
-   ?gate=0 bypasses (headless probes). */
-var LOAD156=(function(){
-  var bypass=/[?&]gate=0(&|$)/.test(location.search);
-  var noHdri=/[?&]sky=proc(&|$)/.test(location.search);
-  var items={},order=[],done=0,failed=[],entered=bypass,
-      ready=false,framesAfterDone=0,compiled=false;
-  function add(key,label,optional){
-    if(items[key])return items[key];
-    var it={key:key,label:label,optional:!!optional,
-      state:'wait'};
-    items[key]=it;order.push(it);return it;}
-  if(!noHdri){add('hdri-dusk','黃昏天空',1);
-    add('hdri-noon','正午天空',1);
-    add('hdri-night','夜晚天空',1);}
-  [['hatchback-car.glb','汽車'],['retro-scooter.glb','機車'],
-   ['storefront.glb','店面外觀'],
-   ['terrain.glb','島嶼地形'],['vegetation.glb','樹木植被'],
-   ['facade_soft.glb','店面細節'],['sculta.glb','街道道具'],
-   ['vending.glb','販賣機'],['parking.glb','停車場'],
-   ['apron.glb','前庭鋪面'],['interior-door.glb','廁所門'],
-   ['maimai.glb','miamia 機台'],['chunithm.glb','chunisum 機台'],
-   ['taiko.glb','太鼓機台'],
-   ['acrylic-partition.glb','透明隔音板'],
-   ['ddr.glb','跳舞機台'],
-   ['dancewalk-stepdoom.glb','dancewalk 機台'],
-   ['motadora-guitar.glb','吉他機台'],
-   ['motadora-drum.glb','鼓機台'],['sdvx.glb','sdvx 機台'],
-   ['chubeat.glb','chubeat 機台'],
-   ['dodu-music.glb','dodu 機台'],
-   ['pc-workstation.glb','電腦工作站'],
-   ['plastic-stool.glb','塑膠椅凳'],
-   ['folding-table.glb','摺疊桌'],
-   ['bathroom-vanity.glb','洗手台'],
-   ['reception-counter.glb','實木櫃檯'],
-   ['cat-v2.glb','玩家角色'],['cat-clerk-v2.glb','店員 Yu'],
-   ['station134.glb','東岸月台'],
-   ['levtrain147.glb','海上列車']
-  ].forEach(function(p){add(p[0],p[1],0);});
-  var el={};['loadGate','lgBar','lgPct','lgNow','lgCount',
-    'lgFail','lgEnter','lgReload'].forEach(function(id){
-      el[id]=document.getElementById(id);});
-  function base(file){return String(file).split('/').pop();}
-  function paint(nowLabel){
-    if(!el.loadGate)return;
-    var total=order.length;
-    var pct=total?Math.floor(done/total*100):0;
-    el.lgBar.style.width=pct+'%';
-    el.lgPct.textContent=pct+'%';
-    el.lgCount.textContent='已載入 '+done+' / '+total+' 項';
-    if(failed.length){
-      el.lgNow.textContent='有模型載入失敗，進不了遊戲';
-      el.lgFail.style.display='block';
-      el.lgFail.textContent=failed.map(function(f){
-        return '✕ '+f.label+'（'+f.key+'）';}).join('\n')
-        +'\n網路可能不穩，請重新載入再試。';
-      el.lgReload.style.display='block';
-      el.lgEnter.style.display='none';
-    }else if(ready){
-      el.lgNow.textContent='全部模型載入完成，海上列車準備進站';
-      el.lgEnter.style.display='block';
-    }else if(nowLabel){
-      el.lgNow.textContent='正在載入：'+nowLabel;
-    }}
-  function checkReady(){
-    if(ready||failed.length)return;
-    if(done<order.length)return;
-    /* all in: compile shaders + let two real frames
-       render behind the overlay before offering entry,
-       so entering is not a black frame / big hitch */
-    if(!compiled){compiled=true;
-      try{if(typeof renderer!=='undefined'&&renderer&&
-        renderer.compile&&typeof scene!=='undefined'&&
-        typeof camera!=='undefined')
-        renderer.compile(scene,camera);}catch(e){}}
-    if(framesAfterDone>=2){ready=true;paint();}
-    else paint('場景預熱中…');}
-  function markDone(key){
-    var it=items[key];if(!it||it.state==='done')return;
-    it.state='done';done++;paint(it.label);checkReady();}
-  function markFail(key,err){
-    var it=items[key]||add(key,key,0);
-    if(it.state==='done'||it.state==='fail')return;
-    if(it.optional){markDone(key);return;}
-    it.state='fail';it.err=String((err&&err.message)||err||'');
-    failed.push(it);paint();}
-  function track(file,promise){
-    var key=base(file);
-    var it=items[key]||add(key,key,0);
-    if(it.state!=='wait')return promise;
-    it.state='loading';paint(it.label);
-    promise.then(function(){markDone(key);},
-      function(err){markFail(key,err);});
-    return promise;}
-  function enter(){
-    if(entered||!ready)return false;
-    entered=true;
-    try{if(typeof wxAudioInit==='function')wxAudioInit();}
-    catch(e){}
-    if(el.loadGate){el.loadGate.classList.add('gone');
-      setTimeout(function(){
-        if(el.loadGate&&el.loadGate.parentNode)
-          el.loadGate.parentNode.removeChild(el.loadGate);
-      },650);}
-    return true;}
-  if(el.lgEnter)el.lgEnter.addEventListener('click',enter);
-  if(el.lgReload)el.lgReload.addEventListener('click',
-    function(){location.reload();});
-  if(bypass&&el.loadGate&&el.loadGate.parentNode)
-    el.loadGate.parentNode.removeChild(el.loadGate);
-  paint();
-  return {
-    track:track,
-    doneKey:function(k){markDone(k);},
-    failKey:function(k,e){markFail(k,e);},
-    entered:function(){return entered;},
-    ready:function(){return ready;},
-    enter:enter,
-    frame:function(){
-      if(entered||ready)return;
-      if(done>=order.length&&!failed.length){
-        framesAfterDone++;checkReady();}},
-    state:function(){
-      return {done:done,total:order.length,
-        pct:order.length?Math.floor(done/order.length*100):0,
-        ready:ready,entered:entered,bypass:bypass,
-        failed:failed.map(function(f){return f.key;}),
-        pending:order.filter(function(i){
-          return i.state!=='done';}).map(function(i){
-          return i.key+':'+i.state;})};}};
-})();
-function loadGateTrack(file,p){return LOAD156.track(file,p);}
-function loadGateEntered(){return LOAD156.entered();}
-function loadGateFrame(){LOAD156.frame();}
-function loadGateState(){return LOAD156.state();}
-function loadGateEnter(){return LOAD156.enter();}
 
 /* ============ ONE COORDINATE SOURCE ============
    Plan coordinates: px 0..100 west->east, py 0..100 north(top of plan)->south(entrance).
@@ -1138,9 +950,9 @@ var skyTexLoaded=0,skyEnvTex={},skyEnvKey='',__probeTex={};
   skyUni.uSkyT.value=ph;
   ['dusk','noon','night'].forEach(function(k){
     var img=new Image();
-    img.onerror=function(){LOAD156.failKey('hdri-'+k);/* v0.10.41.1 HDRI failure must
+    img.onerror=function(){/* v0.10.41.1 HDRI failure must
       never block models: stay on procedural sky */};
-    img.onload=function(){LOAD156.doneKey('hdri-'+k);try{
+    img.onload=function(){try{
       var t=new THREE.Texture(img);
       t.colorSpace=THREE.SRGBColorSpace;
       t.wrapS=THREE.RepeatWrapping;
@@ -3284,7 +3096,7 @@ function applyShadowFlags(root){
    with backoff, independent of HDRI/env setup. */
 function fetchGlb(file,attempt){
   attempt=attempt||0;
-  var _gateP=fetch(file).then(function(r){
+  return fetch(file).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.arrayBuffer();
   }).then(function(buf){
@@ -3295,9 +3107,7 @@ function fetchGlb(file,attempt){
     return new Promise(function(res){
       setTimeout(res,700*Math.pow(2,attempt));
     }).then(function(){return fetchGlb(file,attempt+1);});
-  });
-  if(!attempt)loadGateTrack(file,_gateP);
-  return _gateP;}
+  });}
 function idleLoad(fn){
   if(window.requestIdleCallback)
     requestIdleCallback(fn,{timeout:2500});
@@ -9515,6 +9325,7 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
    No collision added: walls/glass colliders unchanged. */
 
 (function loadStorefront(){
+  idleLoad(function(){
   fetchGlb('assets/storefront.glb').then(function(gltf){
     var inner=gltf.scene;var bladeIcons91=[];
     var iconMeshes92=[];
@@ -9665,6 +9476,7 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
     el.textContent='店面外觀模型載入失敗（assets/storefront.glb）'+
       ((err&&err.message)||err)+'。沒有放替代模型，重新整理可再試。';
   });
+  });
 })();
 /* ============ v0.10.42 BLENDER OUTDOOR + PUDDLE STEPS ============
    User: 「室外場景更真實 面數更高」「用blender捏」
@@ -9723,7 +9535,6 @@ function outdoorApplyDetail(){
       for(var i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
       new THREE.GLTFLoader().parse(buf.buffer,'',resolve,reject);
     }):fetchGlb(file);
-    loadGateTrack(file,load);
     load.then(function(gltf){
       kits[name]=gltf.scene;
       if(--pending===0)build();
@@ -16999,11 +16810,6 @@ function maiMenuKey(e){
   maiBtn8Press(aux);
   return true;}
 window.addEventListener('keydown',function(e){
-  if(!loadGateEntered()){
-    if((e.code==='Enter'||e.code==='Space')&&loadGateEnter())
-      e.preventDefault();
-    else if(e.code==='Space')e.preventDefault();
-    return;}
   var tag=(e.target&&e.target.tagName)||'';
   if(tag==='INPUT'||tag==='TEXTAREA')return; /* typing in the multiplayer panel */
   if(typeof maiMenuKey==='function'&&maiMenuKey(e))return;
@@ -36829,7 +36635,6 @@ function frame(now){
   if(typeof maiDiscUiUpdate==='function')maiDiscUiUpdate(now);
   var rawDt=Math.min(0.5,(now-prev)/1000);
   var dt=Math.min(0.05,rawDt);prev=now; /* NPC/Yu schedule uses real dt */
-  if(!loadGateEntered()){dt=0;rawDt=0;} /* v0.10.156 loading gate: clock/NPC/train stand by */
   if(ADAPTIVE){ /* 2s window: avg>20ms step down, <16.8 up */
     _adAcc+=rawDt*1000;_adN++;
     if(now-_adT0>=2000&&_adN>0){
@@ -36846,7 +36651,6 @@ function frame(now){
   if(keys.KeyD||keys.ArrowRight)r+=1;
   if(keys.KeyA||keys.ArrowLeft)r-=1;
   f+=-joyVec.y;r+=joyVec.x;
-  if(!loadGateEntered()){f=0;r=0;}
   var len=Math.hypot(f,r);if(len>1){f/=len;r/=len;}
   var speedM=(keys.ShiftLeft||keys.ShiftRight||touchRunHeld)?FAST_MS:WALK_MS;
   var sy=Math.sin(camYaw),cy=Math.cos(camYaw);
@@ -36984,14 +36788,13 @@ function frame(now){
   if(typeof maiSoloApply==='function')maiSoloApply();
   updateWeatherFx(dt,modelsGone||mapOpen);
   if(!mapOpen&&!modelsGone)renderScene(now);
-  loadGateFrame();
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.156',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.155',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
-  get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
+  get objectsFailed(){return objectsFailed;},
   get camYaw(){return camYaw;},get camPitch(){return camPitch;},get camDist(){return camDist;},get camDistTarget(){return camDistTarget;},get catClerk(){return {loaded:catClerk.loaded,failed:catClerk.failed,visible:catClerk.group.visible,waveEnv:+catClerk.waveEnv.toFixed(2),px:+catClerk.px.toFixed(2),py:+catClerk.py.toFixed(2),mode:catClerk.mode,pressCount:catClerk.pressCount,heading:+catClerk.heading.toFixed(3),targetRot:catClerk.targetObj?catClerk.targetObj.rot:null,line:catClerk.line||'',bubbleVisible:!!(catClerk.bubble&&catClerk.bubble.visible)};},yuMenu:openYuMenu,yuDlgState:function(){return {locked:!!yuDlgLocked(),by:yuRemoteDlgBy,dlgKind:dlgKind};},dialogueState:function(){return {open:dlgOpen,shown:dlgShown,full:dlgFull,choices:dlgChoicesList.map(function(c){return c.zh;})};},yuPathProbe:function(x1,y1,x2,y2){var p=yuPathFind(x1,y1,x2,y2);return p?p.length:null;},startYuCoinTask:function(i){return startYuCoinTask(OBJECTS[i]);},maiBank:function(i){return maiBank(OBJECTS[i]);},get heroLoaded(){return !!heroTemplate;},get storefrontLoaded(){return storefrontLoaded;},get heroFailed(){return heroLoadFailed;},get mapState(){return {open:full.classList.contains('open'),zoom:mapView.scale/mapFitScale(),rot:mapView.rot,scale:mapView.scale,cx:mapView.cx,cy:mapView.cy,fit:mapFitScale()};},get camPosArr(){return camPos?[+camPos.x.toFixed(2),+camPos.y.toFixed(2),+camPos.z.toFixed(2)]:null;},setMap:function(z,r){mapView.scale=mapClampScale(mapFitScale()*Math.pow(2,(z==null?1:z)-1));if(r!=null)mapView.rot=r;drawFull();},
   setCam:function(yaw,pitch,dist){camYaw=yaw;if(pitch!=null)camPitch=pitch;if(dist){camDist=dist;camDistTarget=dist;}camPos=null;},
   teleport:function(px,py,heading){player.px=px;player.py=py;if(heading!=null)player.heading=heading;player.groundY=platformHeightAt(px,py);if(player.grounded)player.y=player.groundY;camPos=null;},
