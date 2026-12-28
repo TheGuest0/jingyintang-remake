@@ -581,9 +581,13 @@ var FLOORS=[
 var COLLIDERS=WALLS.concat(GLASS).concat([
   /* v0.10.62.1 fixed glazing either side of the model
      door opening, inside the wider gameplay gap */
-  [35,96.8,DOOR_G1,98],[DOOR_G2,96.8,49,98],
-  [-14,-5,-11.5,161],[111.5,-5,114,161],
-  [-14,-5,114,-2.8],[-14,157.5,8.9,161],[91.1,157.5,114,161]]); /* v0.10.40 island edge, v0.10.134 gap at south station deck (deck-edge collider guards it) */ /*: sea beyond, nobody drives in */
+  [35,96.8,DOOR_G1,98],[DOOR_G2,96.8,49,98]]);
+  /* v0.10.147 user: 「四面空氣牆移掉」-- the v0.10.40
+     island-edge invisible colliders are gone on all
+     four sides; players/vehicles can walk/drive off
+     the shore into the sea (wading ground in
+     platformHeightAt). Only real walls/doors/objects
+     collide now. */
 
 
 /* ============ RENDERER / SCENE ============ */
@@ -1973,78 +1977,29 @@ scene.add(seaMesh);
     if(rx)geo.rotateX(rx);if(rz)geo.rotateZ(rz);
     geo.translate(x,y,z);geo.rotateY(0.6);
     geo.translate(-3.7,0,2.7);lhBuckets[bucket].push(geo);}
-  /* rocky islet: radial rings, angular noise, vertex colour */
-  var lhRockGeos=[];
+  /* v0.10.147 user: 「礁石全移除」-- lighthouse rocky
+     islet + satellite rocks replaced by a smooth
+     stone-and-sand pedestal disc so the tower does
+     not float; no rock geometry remains. */
   (function(){
-    var seg=44,rings=[[0.01,1.18],[2.2,1.08],[4.2,0.78],
-      [6.2,0.38],[8.2,-0.22],[10.6,-1.15]];
-    var pos=[],col=[],uv=[],idx=[];
-    function rockCol(x,y,z,a){
-      var n=0.5+0.5*lhNoiseA(a,y*1.7);
-      var r=0.37+n*0.11,g=0.365+n*0.10,b=0.345+n*0.09;
-      if(y<0.55&&lhNoiseA(a*2.0,3.1)>0.42){
-        r=r*0.65+0.16;g=g*0.65+0.18;b=b*0.65+0.14;}
-      var alg=Math.max(0,1-Math.abs(y+0.05)/0.42);
-      r=r*(1-alg*0.55)+0.10*alg;
-      g=g*(1-alg*0.45)+0.20*alg;
-      b=b*(1-alg*0.55)+0.09*alg;
-      var wet=Math.max(0,Math.min(1,(0.12-y)/0.5));
-      var dk=1-wet*0.62;
-      return [r*dk,g*dk,b*dk];}
-    for(var ri2=0;ri2<rings.length;ri2++){
-      for(var si=0;si<=seg;si++){
-        var a=si/seg*Math.PI*2;
-        var rr=rings[ri2][0]*(1+0.17*lhNoiseA(a,ri2*0.7)
-          *Math.min(1,ri2/2));
-        var yy=rings[ri2][1]
-          +lhNoiseA(a,ri2*1.3)*0.24*Math.min(1,ri2);
-        var xx=Math.cos(a)*rr,zz=Math.sin(a)*rr;
-        pos.push(xx,yy,zz);uv.push(xx*0.1,zz*0.1);
-        var c=rockCol(xx,yy,zz,a);col.push(c[0],c[1],c[2]);}}
-    for(var rj=0;rj<rings.length-1;rj++){
-      for(var sj=0;sj<seg;sj++){
-        var i0=rj*(seg+1)+sj,i1=i0+seg+1;
-        idx.push(i0,i1,i0+1,i0+1,i1,i1+1);}}
-    var g=new THREE.BufferGeometry();
-    g.setAttribute('position',
-      new THREE.Float32BufferAttribute(pos,3));
-    g.setAttribute('color',
-      new THREE.Float32BufferAttribute(col,3));
-    g.setAttribute('uv',
-      new THREE.Float32BufferAttribute(uv,2));
-    g.setIndex(idx);g.computeVertexNormals();
-    lhRockGeos.push(g.toNonIndexed());
-    /* satellite rocks, half-submerged */
-    for(var k=0;k<8;k++){
-      var ka=k/8*Math.PI*2+0.4*wxHash(k*3+1);
-      var kd=9.5+wxHash(k*5+2)*4.5;
-      var kr=0.9+wxHash(k*7+3)*1.5;
-      var rg=new THREE.IcosahedronGeometry(kr,1);
-      var rp=rg.attributes.position;
-      var rc=[];
-      for(var vi=0;vi<rp.count;vi++){
-        var vx=rp.getX(vi),vy=rp.getY(vi),vz=rp.getZ(vi);
-        var va=Math.atan2(vz,vx);
-        var vs=1+0.30*lhNoiseA(va,vy*1.4+k);
-        rp.setXYZ(vi,vx*vs,vy*0.80*vs,vz*vs);}
-      rg.computeVertexNormals();
-      var ky=-0.42+wxHash(k*11+4)*0.35;
-      for(var vj=0;vj<rp.count;vj++){
-        var cc=rockCol(rp.getX(vj),rp.getY(vj)+ky,
-          rp.getZ(vj),Math.atan2(rp.getZ(vj),rp.getX(vj)));
-        rc.push(cc[0],cc[1],cc[2]);}
-      rg.setAttribute('color',
-        new THREE.Float32BufferAttribute(rc,3));
-      rg.rotateY(ka*2.3);
-      rg.translate(Math.cos(ka)*kd,ky,Math.sin(ka)*kd);
-      lhRockGeos.push(rg);}})();
-  var lhRockMat=new THREE.MeshStandardMaterial({
-    vertexColors:true,roughness:0.98,flatShading:true,
-    envMapIntensity:0.20});
-  lhPaint(lhRockMat);
-  lh.add(new THREE.Mesh(
-    THREE.BufferGeometryUtils.mergeGeometries(lhRockGeos),
-    lhRockMat));
+    var ped=new THREE.CylinderGeometry(5.6,8.6,2.6,36,1);
+    ped.translate(0,-0.15,0);
+    var pp=ped.attributes.position,pc=[];
+    for(var i=0;i<pp.count;i++){
+      var yy=pp.getY(i);
+      var c=yy>0.9?[0.62,0.58,0.48]:(yy>0.1?[0.55,0.52,0.45]
+        :[0.42,0.44,0.40]);
+      pc.push(c[0],c[1],c[2]);}
+    ped.setAttribute('color',
+      new THREE.Float32BufferAttribute(pc,3));
+    var pedMat=new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.95,
+      envMapIntensity:0.22});
+    lhPaint(pedMat);
+    var pedMesh=new THREE.Mesh(ped,pedMat);
+    pedMesh.receiveShadow=true;lh.add(pedMesh);
+    window.__lhPed147={tris:Math.round(
+      (ped.index?ped.index.count:pp.count)/3)};})();
   /* foam lace ring around the islet (canvas alpha, fogged) */
   var lhFoam=(function(){
     var cv=document.createElement('canvas');
@@ -10233,10 +10188,9 @@ function outdoorApplyDetail(){
         boxAt(galv,F,s,0.03,0.51,0.03,0.14,0.60,GALVD);
         boxAt(lens,F,s+(s===0?0.02:-0.02),0.075,0.62,
           0.012,0.05,0.09,AMBER);});}
-    railRun([-15,30.55],[1,0],[0,-1],3.6); /* v0.10.134 station deck replaces the middle run */
-  railRun([11.4,30.55],[1,0],[0,-1],3.6);
-    railRun([-16.75,16],[0,1],[1,0],15);
-    railRun([16.75,31],[0,-1],[-1,0],15);
+    /* v0.10.147 user: 「鐵柵欄移除」-- all four iron
+       guardrail runs removed; the concrete curb below
+       stays (it is not a fence). */
     var FC=frame([-16,15.78],[1,0],[0,1]);
     for(var bx=0;bx<32;bx++){
       var cx=-16+bx+0.5;
@@ -10291,14 +10245,15 @@ function outdoorApplyDetail(){
       emissive:new THREE.Color(0.75,0.12,0.06),
       emissiveIntensity:0.85,envMapIntensity:0.6});
     var grp=new THREE.Group();
-    var m1=finish(galv,galvMat),m2=finish(conc,concMat),
-        m3=finish(lens,lensMat);
-    grp.add(m1);grp.add(m2);grp.add(m3);
+    var m2=finish(conc,concMat);
+    grp.add(m2);
+    var m1={geometry:{attributes:{position:{count:0}}}};
+    var m3=m1; /* v0.10.147 guardrail gone, curb only */
     function tris(m){var g=m.geometry;
       return Math.round((g.index?g.index.count
         :g.attributes.position.count)/3);}
     window.__rail68={tris:tris(m1)+tris(m2)+tris(m3),
-      galv:tris(m1),conc:tris(m2),lens:tris(m3),draws:3};
+      galv:tris(m1),conc:tris(m2),lens:tris(m3),draws:1};
     return grp;}
   scene.add(rail68Kit()); /* v0.10.68 guardrail+curb */
 
@@ -10496,8 +10451,10 @@ function outdoorApplyDetail(){
         CORE=[0.06,0.12,0.045],BARK=[0.23,0.18,0.13],
         MULCH=[0.17,0.12,0.075],SOIL=[0.19,0.13,0.085];
     /* ---- bushes: same spots, entrance gap kept ---- */
-    var BUSH=[[-12,1.18,0.86,0],[-8,1.30,0.95,0.15],
-      [4,1.12,0.80,0.55],[8,1.34,0.92,0.05],[12,1.20,0.84,0.3]];
+    /* v0.10.147 overlap sweep: bushes at x=-12 (A-sign+
+       bench end), x=4 (vending+gacha), x=12 (bike rack+
+       mama bikes) removed; x=-8/8 kept (no overlap) */
+    var BUSH=[[-8,1.30,0.95,0.15],[8,1.34,0.92,0.05]];
     BUSH.forEach(function(bp,bi){
       var cx=bp[0],cz=14.75,w=bp[1],h=bp[2],yellow=bp[3];
       var xf=new THREE.Matrix4().makeTranslation(cx,0,cz);
@@ -10539,9 +10496,10 @@ function outdoorApplyDetail(){
           rr(-0.85,0.35),th+rr(-0.7,0.7),rr(-0.5,0.5),c,xf);}
     });
     /* ---- flowerbeds: same spots/orientations ---- */
-    var BEDS=[[-8.6,15.05,0,[[0.72,0.16,0.18],[0.85,0.42,0.48],
-        [0.92,0.88,0.80]]],
-      [6.4,15.05,0,[[0.92,0.68,0.14],[0.90,0.45,0.12],
+    /* v0.10.147 overlap sweep: west forecourt bed
+       (-8.6,15.05) leaf cards through the bench end,
+       removed (FLOWER130 bed removed with it) */
+    var BEDS=[[6.4,15.05,0,[[0.92,0.68,0.14],[0.90,0.45,0.12],
         [0.94,0.90,0.82]]],
       [-14.9,22,Math.PI/2,[[0.45,0.30,0.68],[0.85,0.42,0.48],
         [0.92,0.88,0.80]]],
@@ -10658,188 +10616,14 @@ function outdoorApplyDetail(){
     outdoorHiGroup.add(grp);
     function tris(g){return Math.round((g.index?g.index.count
       :g.attributes.position.count)/3);}
-    window.__bush117={bushes:5,beds:4,draws:2,
+    window.__bush117={bushes:2,beds:3,draws:2,
       solidTris:tris(solidGeo),leafTris:tris(leafGeo),
       tris:tris(solidGeo)+tris(leafGeo)};
   })();
 
-  /* v0.10.119 shore rocks (loop audit; v0.10.118 README
-     candidate bicycle/guardrail were already done in
-     v0.10.110/v0.10.68, so this round took the next
-     fakest system found in the audit shots). Audit:
-     TWO rock systems sat on the same ring -- 64 GLB
-     rock_a/b/c collects (1,700 tris each = 108,800)
-     plus 72 instanced dodecahedrons -- overlapping
-     into uniform grey/orange faceted blobs with no
-     strata, lichen or per-rock variation. Replaced
-     (both removed, no new layer on top) by one merged
-     kit on the same ring lines: noise-displaced
-     fractured variants (detail2 large / detail1 mid /
-     detail0 pebbles), per-rock tint + strata bands,
-     wet band + algae below the waterline, pale
-     barnacle/lichen speckle, clustered spacing with
-     gaps, satellite pebbles at the waterline. Decay
-     mottle + wet/snow (decay quoted from
-     norio/tokyo-platform patina.ts MIT, v0.10.44-118
-     recipe family). Optimisation: ~111k tris of GLB +
-     instanced rocks become ~15k kit tris in 1 draw
-     (instanced draw and the rock53 core bucket both
-     go away). Cabinets/furniture untouched, judgement/
-     chart/multiplayer/collision/layout untouched
-     (ring stays outside the walkable island), indoor
-     ~4000K and lights untouched, awning/procedural
-     v0.10.42/fur/tail not restored, NPC tejun untouched.
-     WebGPU copy synced; onBeforeCompile is WebGL-only,
-     no TSL mirror. */
-  (function(){
-    var seed=119119;
-    function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-      return seed/4294967296;}
-    function rr(a,b){return a+rng()*(b-a);}
-    function hash3(x,y,z){var s=Math.sin(x*127.1+y*311.7
-      +z*74.7)*43758.5453;return s-Math.floor(s);}
-    /* fractured variants: displacement is a pure function
-       of direction, so duplicated polyhedron vertices
-       move together and faces stay welded */
-    function variant(detail,sd){
-      var g=new THREE.IcosahedronGeometry(1,detail);
-      var pos=g.attributes.position;
-      for(var i=0;i<pos.count;i++){
-        var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-        var d=Math.hypot(x,y,z)||1;
-        var nx=x/d,ny=y/d,nz=z/d;
-        var f=1+0.27*Math.sin(nx*3.1+sd)*Math.sin(ny*2.3+sd*1.7)
-          +0.19*Math.sin(nz*4.3+sd*2.9)*Math.sin(nx*2.7+sd)
-          +0.09*Math.sin((nx+ny+nz)*6.1+sd*4.3)
-          +(hash3(Math.round(nx*7),Math.round(ny*7),
-            Math.round(nz*7)+sd)-0.5)*0.22;
-        var strata=1+0.05*Math.sin(ny*7.0+sd*3.0);
-        var yy=ny*f*0.68;
-        if(yy<-0.42)yy=-0.42+(yy+0.42)*0.35; /* flat base */
-        pos.setXYZ(i,nx*f*strata,yy,nz*f*strata);}
-      if(g.attributes.uv)g.deleteAttribute('uv');
-      g.computeVertexNormals();
-      return g.index?g.toNonIndexed():g;}
-    var VAR_L=[variant(2,1.3),variant(2,4.1),variant(2,7.7)];
-    var VAR_M=[variant(1,2.2),variant(1,5.5),variant(1,9.1)];
-    var VAR_S=[variant(0,3.3),variant(0,6.6)];
-    var TINTS=[[0.185,0.175,0.16],[0.21,0.19,0.16],
-      [0.165,0.175,0.19],[0.225,0.205,0.18],
-      [0.18,0.165,0.15]];
-    var geos=[],nRock=0,nPeb=0;
-    function paintRock(geo,tint,phase){
-      var pos=geo.attributes.position,n=pos.count;
-      var col=new Float32Array(n*3);
-      for(var i=0;i<n;i++){
-        var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-        var m=0.82+hash3(Math.round(x*5),Math.round(y*5),
-          Math.round(z*5))*0.36;
-        var band=0.88+0.20*Math.sin(y*6.5+phase
-          +Math.sin(x*0.8+z*0.6)*1.2);
-        var c=[tint[0]*m*band,tint[1]*m*band,
-          tint[2]*m*band];
-        var wet=Math.max(0,Math.min(1,(-0.02-y)/0.30));
-        c=[c[0]*(1-wet*0.42),c[1]*(1-wet*0.40),
-          c[2]*(1-wet*0.36)];
-        var alg=Math.max(0,Math.min(1,(-0.26-y)/0.26));
-        c=[c[0]+(0.20-c[0])*alg*0.55,
-           c[1]+(0.30-c[1])*alg*0.55,
-           c[2]+(0.19-c[2])*alg*0.55];
-        var sp=hash3(Math.round(x*11),Math.round(y*11),
-          Math.round(z*11));
-        if(sp>0.90&&y>-0.22){ /* barnacle / pale lichen */
-          c=[c[0]+(0.78-c[0])*0.55,c[1]+(0.76-c[1])*0.55,
-             c[2]+(0.68-c[2])*0.55];}
-        else if(sp<0.035&&y>0.18){ /* orange lichen, tops */
-          c=[c[0]+(0.62-c[0])*0.5,c[1]+(0.36-c[1])*0.5,
-             c[2]+(0.16-c[2])*0.5];}
-        col[i*3]=c[0];col[i*3+1]=c[1];col[i*3+2]=c[2];}
-      geo.setAttribute('color',
-        new THREE.BufferAttribute(col,3));
-      return geo;}
-    function rock(x,z,s,large){if(z>32.4&&Math.abs(x)<12.9)return; /* v0.10.134 station footprint */
-      var src=large?VAR_L[Math.floor(rng()*3)]
-        :VAR_M[Math.floor(rng()*3)];
-      var g=src.clone();
-      var m=new THREE.Matrix4().compose(
-        new THREE.Vector3(x,-0.30+s*0.10,z),
-        new THREE.Quaternion().setFromEuler(
-          new THREE.Euler(rr(-0.10,0.10),rng()*6.283,
-            rr(-0.10,0.10))),
-        new THREE.Vector3(s*rr(0.85,1.30),s*rr(0.75,1.05),
-          s*rr(0.85,1.20)));
-      g.applyMatrix4(m);
-      g.computeVertexNormals();
-      paintRock(g,TINTS[Math.floor(rng()*TINTS.length)],
-        rng()*6.28);
-      geos.push(g);nRock++;
-      var np=large?2:(rng()<0.6?1:0);
-      for(var i=0;i<np;i++){ /* satellite pebbles */
-        var a=rng()*6.283,d=s*rr(0.95,1.45);
-        var pg=VAR_S[Math.floor(rng()*2)].clone();
-        var ps=rr(0.16,0.34);
-        pg.applyMatrix4(new THREE.Matrix4().compose(
-          new THREE.Vector3(x+Math.cos(a)*d,-0.34+ps*0.2,
-            z+Math.sin(a)*d),
-          new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(0,rng()*6.283,0)),
-          new THREE.Vector3(ps,ps*0.8,ps)));
-        pg.computeVertexNormals();
-        paintRock(pg,TINTS[Math.floor(rng()*TINTS.length)],
-          rng()*6.28);
-        geos.push(pg);nPeb++;}}
-    /* same ring lines as the two removed systems, walked
-       with clustered spacing so gaps of open water/sand
-       break the uniform necklace */
-    var SEGS=[[-17,33.6,17,33.6],[19.6,31,19.6,-15.5],
-      [17,-18.1,-17,-18.1],[-19.6,-15.5,-19.6,31]];
-    SEGS.forEach(function(sg){
-      var len=Math.hypot(sg[2]-sg[0],sg[3]-sg[1]);
-      var ux=(sg[2]-sg[0])/len,uz=(sg[3]-sg[1])/len;
-      var d=rr(0.5,2.0);
-      while(d<len-0.5){
-        var clump=0.5+0.5*Math.sin(d*0.16+sg[0]*0.7+sg[1]);
-        var large=rng()<0.45;
-        var s=large?rr(1.45,2.15):rr(0.60,1.30);
-        if(rng()<0.88){ /* occasional open gap */
-          var jx=(rng()-0.5)*1.7,jz=(rng()-0.5)*1.7;
-          rock(sg[0]+ux*d+jx,sg[1]+uz*d+jz,s,large);}
-        d+=s*rr(0.95,1.55)+(clump<0.35?rr(1.0,3.2):rr(0,0.8));}});
-    var geo=THREE.BufferGeometryUtils.mergeGeometries(geos,
-      false);
-    var mat=new THREE.MeshStandardMaterial({
-      vertexColors:true,roughness:0.96,metalness:0.0,
-      envMapIntensity:0.14,flatShading:true});
-    mat.customProgramCacheKey=function(){return 'shore119';};
-    mat.onBeforeCompile=function(sh){
-      sh.uniforms.uShoreDecay={value:__decayTex};
-      sh.uniforms.uWet=leafUni.uWet;
-      sh.uniforms.uSnow=leafUni.uSnow;
-      sh.vertexShader=('varying vec3 vShoreW;'
-        +'varying vec3 vShoreN;\n')
-        +sh.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n'
-        +'vShoreW=position;vShoreN=normal;');
-      sh.fragmentShader=('uniform sampler2D uShoreDecay;'
-        +'uniform float uWet;uniform float uSnow;'
-        +'varying vec3 vShoreW;varying vec3 vShoreN;\n')
-        +sh.fragmentShader.replace('#include <map_fragment>',
-        '#include <map_fragment>\n'
-        +'{float sm=texture2D(uShoreDecay,vShoreW.xz*0.9'
-        +'+vShoreW.y*0.55).r;'
-        +'diffuseColor.rgb*=0.84+0.32*sm;'
-        +'diffuseColor.rgb*=1.0-0.30*uWet;'
-        +'float ssnow=smoothstep(0.5,0.92,normalize(vShoreN).y)'
-        +'*uSnow;'
-        +'diffuseColor.rgb=mix(diffuseColor.rgb,'
-        +'vec3(0.92,0.95,1.0),ssnow*0.8);}');};
-    var mesh=new THREE.Mesh(geo,mat);
-    mesh.castShadow=true;mesh.receiveShadow=true;
-    mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
-    scene.add(mesh);
-    window.__shore119={rocks:nRock,pebbles:nPeb,draws:1,
-      tris:Math.round(geo.attributes.position.count/3)};
-  })();
+  /* v0.10.147 user: 「礁石全移除」-- v0.10.119 shore
+     rock kit deleted, no residue. */
+  window.__shore119={rocks:0,pebbles:0,draws:0,tris:0};
 
   /* v0.10.118 tree/palm trunk bases (loop: v0.10.117
      README candidate). Audit: all eight tree trunks and
@@ -10953,7 +10737,7 @@ function outdoorApplyDetail(){
       litter(xf,1.45*s,24,0.062);
       stones(xf,1.15*s,9);});
     /* ---- four palms: same spots as collect() ---- */
-    var PALMS=[[-17.6,18],[17.6,20],[-17.6,25.5],[17.6,12.5]];
+    var PALMS=[[-17.6,18],[-17.6,25.5]]; /* v0.10.147 east palm bases removed with the palms */
     PALMS.forEach(function(pp){
       var xf=new THREE.Matrix4().makeTranslation(pp[0],0,pp[1]);
       disc(0.88,0.075,mixc(SAND,MULCH,0.72),xf,0.26);
@@ -11014,7 +10798,7 @@ function outdoorApplyDetail(){
     mesh.castShadow=true;mesh.receiveShadow=true;
     mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
     outdoorHiGroup.add(mesh);
-    window.__tree118={trees:8,palms:4,draws:1,
+    window.__tree118={trees:8,palms:2,draws:1,
       tris:Math.round((geo.index?geo.index.count
         :geo.attributes.position.count)/3)};
   })();
@@ -12228,8 +12012,8 @@ function vend89Build(root){
      ['tree_b',-16.1,-13.5,0.9,0.88],['tree_c',16.0,-13.2,3.3,0.82]
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],p[4]);});
-    [['palm',-17.6,18,0.7],['palm',17.6,20,2.9],
-     ['palm',-17.6,25.5,4.4],['palm',17.6,12.5,1.8] /* v0.10.45.1 trunks out of the asphalt */
+    [['palm',-17.6,18,0.7],
+     ['palm',-17.6,25.5,4.4] /* v0.10.147 east palms (17.6,20)/(17.6,12.5) removed: trunks inside east station deck */
     ].forEach(function(p){
       collect('core','vegetation',p[0],p[1],0,p[2],p[3],1);});
     /* v0.10.117: bush/flowerbed GLB collects removed,
@@ -12249,7 +12033,9 @@ function vend89Build(root){
        blender/grass472.py). Scatter now uses distance to the
        actual paved rects (apron451/parking45 extents) with a
        0.70m margin, bands re-aimed at the valid soil strips. */
-    var PAVED=[[-11.6,11.6,27.7,33.9], /* v0.10.134 south station */
+    var PAVED=[[16.4,20.6,6.4,29.6], /* v0.10.147 east station deck */
+      [14.6,17.2,15.8,20.2], /* east station ramp */
+      [-16.4,-15.7,3.2,3.7],[-16.4,-15.9,0.4,0.9], /* fishing crate/bucket overlap sweep */
       [-15.15,-13.5,-14.7,13.85],[13.3,14.95,-14.7,13.85],
       [-15.15,14.95,-15.55,-13.85],[-14.2,13.9,13.7,17.85],
       [-17,17,13.55,30.95]];
@@ -16518,7 +16304,7 @@ function maiObbCache(){
   return _obbCache;
 }
 function collides(px,py,rad,ignoreObj){
-  if(px<-18||px>116||py<-2||py>158)return true; /* world edge */
+  if(px<-260||px>360||py<-260||py>360)return true; /* v0.10.147 far world edge only (sea is walkable) */
   var rr=(rad==null?RADIUS_M:rad);
   for(var i=0;i<COLLIDERS.length;i++){
     var r=COLLIDERS[i];
@@ -16583,11 +16369,19 @@ function platformHeightAt(px,py){
     if(wz<=17.03)return 0.12;
     return 0.12*Math.max(0,(17.74-wz)/0.71);
   }
-  /* v0.10.134 south station deck + centre-north ramp */
-  if(wx>=-11.05&&wx<=11.05&&wz>=30.15&&wz<=33.45)
+  /* v0.10.147 east station deck + west ramp (station
+     moved from south shore to east shore, user order) */
+  if(wx>=16.95&&wx<=20.25&&wz>=6.95&&wz<=29.05)
     return 0.62;
-  if(wx>=-1.62&&wx<=1.62&&wz>=28.35&&wz<30.15)
-    return 0.02+0.60*(wz-28.35)/1.8;
+  if(wx>=15.10&&wx<16.95&&wz>=16.38&&wz<=19.62)
+    return 0.02+0.60*(wx-15.10)/1.85;
+  /* v0.10.147 sea wading: outside the island rect the
+     ground slopes down under the water (sea y=-0.38)
+     so walking/driving off the shore wades instead
+     of floating or falling out of the world */
+  if(wx<-17||wx>17||wz<-15.5||wz>31){
+    var od=Math.max(-17-wx,wx-17,-15.5-wz,wz-31,0);
+    return -0.85*Math.min(1,od/4.5);}
   if(typeof OBJECTS==='undefined'||!OBJECTS)return 0;
   for(var j=0;j<OBJECTS.length;j++){
     var o=OBJECTS[j],def=MODELS[o.model];
@@ -16983,7 +16777,13 @@ window.addEventListener('keydown',function(e){
   if(e.code==='KeyF'&&!e.repeat){
     /* v0.10.145: F flicks the held cat-teaser wand
        (not while riding/playing/in dialogue) */
-    if(typeof WAND145!=='undefined'&&WAND145.holding
+    if(typeof JAR146!=='undefined'&&JAR146.listening
+       &&!riding&&!(typeof playing!=='undefined'
+         &&playing)
+       &&!(typeof dlgOpen!=='undefined'&&dlgOpen)
+       &&typeof jar146Shake==='function')
+      jar146Shake();
+    else if(typeof WAND145!=='undefined'&&WAND145.holding
        &&!riding&&!(typeof playing!=='undefined'
          &&playing)
        &&!(typeof dlgOpen!=='undefined'&&dlgOpen)
@@ -25443,7 +25243,7 @@ function bench127Nearest(){
   return {i:best,d:bd};}
 function bench127Front(i){
   /* benches face +z (south); sit from the front side */
-  var _z=Z(player.py);return _z>BENCH127.benches[i].cz-0.15&&_z<30.4;} /* v0.10.134 not from the station deck */
+  var _z=Z(player.py);return _z>BENCH127.benches[i].cz-0.15;}
 function bench127Label(){
   var b=BENCH127.benches[bench127Nearest().i];
   return '🪑 坐'+b.name+(b.sea?'看海':'')+'（E）'
@@ -25543,7 +25343,7 @@ window.__bench127={invite:bench127Invite,
       py:+BENCH127.cat.py.toFixed(1)}:null};}};
 
 /* ---- v0.10.128 lighthouse signal ---- */
-var LH128={x:0.9,z:33.0, /* v0.10.134 on the station deck */state:'idle',t:0,count:0,
+var LH128={x:19.8,z:17.1, /* v0.10.147 on the east station deck */state:'idle',t:0,count:0,
   aim:null,boost:0,from:0,to:0,horns:0,catCd:0,
   sprite:null};
 LH128.px=50+LH128.x/SX;LH128.py=50+LH128.z/SZ;
@@ -25889,8 +25689,7 @@ window.__can129state=function(){
 
 /* ---- v0.10.130 flowerbed watering ---- */
 var FLOWER130={state:'idle',t:0,bed:0,count:0,
-  beds:[{x:-8.6,z:15.05,rot:0,n:0,wet:0,ov:null},
-        {x:6.4,z:15.05,rot:0,n:0,wet:0,ov:null},
+  beds:[{x:6.4,z:15.05,rot:0,n:0,wet:0,ov:null},
         {x:-14.9,z:22,rot:Math.PI/2,n:0,wet:0,ov:null},
         {x:14.9,z:24,rot:-Math.PI/2,n:0,wet:0,ov:null}],
   can:null,tilt:null,drops:null,dropPos:null,
@@ -26098,8 +25897,14 @@ var TRAIN132={state:'away',t:0,x:120,speed:0,doors:0,
   wake:null,wakeMat:null,bell:null,arriving:[],trips:0,
   boarded:0,alighted:0,stationTris:0,trainTris:0};
 window.__train132=TRAIN132;
-var TRK132={z:35.6,deckX0:-11,deckX1:11,deckZ0:30.2,
-  deckZ1:33.4,deckY:0.62,stopX:0,doorX:[-9,-2.6,2.6,9]};
+/* v0.10.147 user: 「月台改東面」-- station on the east
+   shore facing the east sea + lighthouse; deck
+   x[17.0,20.2] z[7,29], ramp west to the promenade,
+   train runs north-south at x=22.4 arriving from the
+   south (lighthouse side). TRAIN132.x is the train's
+   position along Z. */
+var TRK132={z:22.4,deckX0:17.0,deckX1:20.2,deckZ0:7,
+  deckZ1:29,deckY:0.62,stopX:18,doorX:[-9,-2.6,2.6,9]};
 function tr132Px(x){return 50+x/SX;}
 function tr132Py(z){return 50+z/SZ;}
 function tr132Canvas(w,h,draw){
@@ -26140,7 +25945,7 @@ function tr134TuneMat(m){
         mats[0]&&mats[0].name||'');
       o.receiveShadow=true;});
     TRAIN132.stationTris=tris;
-    g.position.set(0,0,31.8);
+    g.position.set(18.6,0,18);g.rotation.y=Math.PI/2; /* v0.10.147 east shore, sea side +x */
     scene.add(g);TRAIN132.stationGroup=g;
   }).catch(function(e){
     console.warn('station134 failed',e&&e.message||e);});
@@ -26174,7 +25979,7 @@ function tr134TuneMat(m){
       new THREE.MeshStandardMaterial({color:0x6a5228,
         roughness:0.45,metalness:0.8}));
     rod.position.set(dx,0.72,0);sign.add(rod);});
-  sign.position.set(-4.25,4.02,31.8);
+  sign.position.set(18.6,4.02,22.25);sign.rotation.y=Math.PI/2;
   scene.add(sign);
   var ttTex=tr132Canvas(512,640,function(g,w,h){
     g.fillStyle='#f7f4ea';g.fillRect(0,0,w,h);
@@ -26185,7 +25990,7 @@ function tr134TuneMat(m){
     g.fillStyle='#24343a';g.font='34px sans-serif';
     g.textAlign='left';
     var rows=['海上懸浮列車','往 靜音堂','—  隨到隨開  —','',
-      '路人貓專用','下車請走北側斜坡','往店面入口','',
+      '路人貓專用','下車請走西側斜坡','往店面入口','',
       '末班車  店打烊前','誤點時請看燈塔'];
     rows.forEach(function(r,i){
       g.fillText(r,42,152+i*52);});});
@@ -26204,31 +26009,33 @@ function tr134TuneMat(m){
       new THREE.MeshStandardMaterial({color:0x3a2e20,
         roughness:0.75}));
     leg.position.set(dx,-1.05,0);tt.add(leg);});
-  tt.position.set(2.75,TRK132.deckY+1.48,30.85);
+  tt.position.set(17.65,TRK132.deckY+1.48,15.25);tt.rotation.y=Math.PI/2;
   scene.add(tt);
-  /* colliders: north railing (ramp gap), both ends, south
-     boarding edge, ramp side rails (plan rects) */
+  /* colliders: west wooden railing (ramp gap at
+     z16.4-19.6), both deck ends, ramp side rails.
+     v0.10.147: no east boarding-edge invisible wall
+     (user removed the air walls) -- the physical
+     wooden railing stays, the sea side is open. */
   if(typeof COLLIDERS!=='undefined'){
-    COLLIDERS.push([tr132Px(-11.1),tr132Py(30.02),
-      tr132Px(-1.62),tr132Py(30.38)]);
-    COLLIDERS.push([tr132Px(1.62),tr132Py(30.02),
-      tr132Px(11.1),tr132Py(30.38)]);
-    COLLIDERS.push([tr132Px(-11.25),tr132Py(30.1),
-      tr132Px(-10.75),tr132Py(33.5)]);
-    COLLIDERS.push([tr132Px(10.75),tr132Py(30.1),
-      tr132Px(11.25),tr132Py(33.5)]);
-    COLLIDERS.push([tr132Px(-11.1),tr132Py(33.12),
-      tr132Px(11.1),tr132Py(33.55)]);
-    COLLIDERS.push([tr132Px(-1.95),tr132Py(28.3),
-      tr132Px(-1.58),tr132Py(30.25)]);
-    COLLIDERS.push([tr132Px(1.58),tr132Py(28.3),
-      tr132Px(1.95),tr132Py(30.25)]);}
+    COLLIDERS.push([tr132Px(16.82),tr132Py(7.0),
+      tr132Px(17.18),tr132Py(16.35)]);
+    COLLIDERS.push([tr132Px(16.82),tr132Py(19.65),
+      tr132Px(17.18),tr132Py(29.0)]);
+    COLLIDERS.push([tr132Px(17.0),tr132Py(6.82),
+      tr132Px(20.2),tr132Py(7.18)]);
+    COLLIDERS.push([tr132Px(17.0),tr132Py(28.82),
+      tr132Px(20.2),tr132Py(29.18)]);
+    COLLIDERS.push([tr132Px(15.10),tr132Py(16.05),
+      tr132Px(17.0),tr132Py(16.38)]);
+    COLLIDERS.push([tr132Px(15.10),tr132Py(19.62),
+      tr132Px(17.0),tr132Py(19.95)]);}
 })();
 (function loadTrain134(){
   var T=TRAIN132,g=new THREE.Group(),inner=new THREE.Group();
-  inner.rotation.y=Math.PI/2; /* local +z rear -> east,
-    doors +x local -> north (platform side), nose west */
-  g.add(inner);g.position.set(120,0,TRK132.z);
+  /* v0.10.147 rebuilt train (blender/train147.py):
+     length along Z, nose -Z (north), doors both
+     sides, full interior visible through open doors */
+  g.add(inner);g.position.set(TRK132.z,0,120);
   g.visible=false;scene.add(g);T.group=g;
   /* wake foam on the water under the train */
   var wakeTex=tr132Canvas(256,64,function(c,w,h){
@@ -26242,18 +26049,18 @@ function tr134TuneMat(m){
   T.wakeMat=new THREE.MeshBasicMaterial({map:wakeTex,
     transparent:true,opacity:0,depthWrite:false,
     blending:THREE.AdditiveBlending});
-  T.wake=new THREE.Mesh(new THREE.PlaneGeometry(27,5.2),
+  T.wake=new THREE.Mesh(new THREE.PlaneGeometry(5.2,27),
     T.wakeMat);
   T.wake.rotation.x=-Math.PI/2;
-  T.wake.position.set(120,-0.22,TRK132.z);
+  T.wake.position.set(TRK132.z,-0.22,120);
   T.wake.visible=false;scene.add(T.wake);
-  fetchGlb(OUTDOOR_BASE+'levtrain134.glb').then(function(gltf){
+  fetchGlb(OUTDOOR_BASE+'levtrain147.glb').then(function(gltf){
     var tris=0;
     gltf.scene.traverse(function(o){
       if(/^door_\d+$/.test(o.name)){
         var idx=+o.name.slice(5);
         o.userData={baseZ:o.position.z,
-          sgn:(idx%2===0?-1:1)};
+          sgn:(idx%2===0?1:-1)}; /* levtrain147 slideDir */
         T.doorPanels[idx]=o;}
       if(!o.isMesh)return;
       var geo=o.geometry;
@@ -26262,11 +26069,14 @@ function tr134TuneMat(m){
       var mats=Array.isArray(o.material)?o.material:[o.material];
       mats.forEach(function(m){
         tr134TuneMat(m);
-        if(m.name==='TrainWin134')T.winMat=m;
-        if(m.name==='Head134')T.headMat=m;
-        if(m.name==='Tail134')T.tailMat=m;
-        if(m.name==='LevGlow134')T.levMat=m;});
-      if(mats[0]&&mats[0].name==='HoverGlow134'){
+        if(m.name==='TrainWin147'){T.winMat=m;
+          m.transparent=true;m.opacity=0.34;
+          m.depthWrite=false;m.side=THREE.DoubleSide;}
+        if(m.name==='Head147')T.headMat=m;
+        if(m.name==='Tail147')T.tailMat=m;
+        if(m.name==='LevGlow147')T.levMat=m;
+        if(m.name==='CabinLight147')T.cabinMat=m;});
+      if(mats[0]&&mats[0].name==='HoverGlow147'){
         if(!T.hoverMat)T.hoverMat=
           new THREE.MeshBasicMaterial({color:0x54e0e8,
             transparent:true,opacity:0.30,depthWrite:false,
@@ -26278,24 +26088,25 @@ function tr134TuneMat(m){
     T.trainTris=tris;
     inner.add(gltf.scene);
   }).catch(function(e){
-    console.warn('levtrain134 failed',e&&e.message||e);});
+    console.warn('levtrain147 failed',e&&e.message||e);});
 })();
 /* --- cat station legs (custom waypoint walker) --- */
 function tr132WalkTo(n,pts,act){
   n.trainPath=pts;n.trainPathI=0;n.act=act;
   n.state='trainWalk';n.claim=null;n.path=null;}
 function tr132StationExitPath(n){
-  /* forecourt -> parking -> promenade -> ramp -> deck wait
-     spot near a door, by cat index (v0.10.134 south) */
+  /* shop door -> forecourt -> east promenade -> ramp
+     -> deck wait spot facing the sea/train (v0.10.147) */
   var i=catNpcs.indexOf(n);
-  var dx=TRK132.doorX[i%4];
-  return [[-2.2,20.5,0.02],[-1.2,24.5,0.02],[0,27.6,0.02],
-    [0,29.3,0.32],[0,30.9,TRK132.deckY],
-    [dx*0.55,31.9,TRK132.deckY],[dx,32.35,TRK132.deckY]];}
+  var dz=TRK132.stopX+TRK132.doorX[i%4];
+  return [[-2.2,20.5,0.02],[4,20.8,0.02],[11,19.6,0.02],
+    [14.6,18.4,0.02],[15.6,18.0,0.20],[16.9,18.0,0.60],
+    [18.2,18.0,TRK132.deckY],[19.35,18+(dz-18)*0.55,
+      TRK132.deckY],[19.35,dz,TRK132.deckY]];}
 function tr132StationEnterPath(n){
-  return [[0,31.5,TRK132.deckY],[0,30.9,TRK132.deckY],
-    [0,29.3,0.32],[0,27.6,0.02],[-1.2,24.5,0.02],
-    [-2.2,20.5,0.02],[-2.2,17.7,0.02]];}
+  return [[18.2,18.0,TRK132.deckY],[16.9,18.0,0.60],
+    [15.6,18.0,0.20],[14.6,18.4,0.02],[11,19.6,0.02],
+    [4,20.8,0.02],[-2.2,20.5,0.02],[-2.2,17.7,0.02]];}
 function tr132Leave(n){
   /* from wherever the cat is (shop) walk out the door to
      the forecourt, then the custom station leg */
@@ -26324,8 +26135,8 @@ function tr132CatStep(n,dt){
   n.baseY=(n.baseY||0)+(ty-(n.baseY||0))*Math.min(1,dt*4);
   return false;}
 function tr132SoundVol(){
-  var d=Math.hypot(X(player.px)-TRAIN132.x,
-    Z(player.py)-TRK132.z);
+  var d=Math.hypot(X(player.px)-TRK132.z,
+    Z(player.py)-TRAIN132.x);
   return Math.max(0,1-d/70);}
 function tr132Bell(vol){
   TRAIN132.bellSwing=1;
@@ -26355,6 +26166,7 @@ function train132Update(dt){
     T.bell.rotation.x=Math.sin(performance.now()*0.0042)*
       0.34*T.bellSwing;}
   if(T.headMat)T.headMat.emissiveIntensity=0.7+1.8*night;
+  if(T.cabinMat)T.cabinMat.emissiveIntensity=0.55+1.5*night;
   /* cats on custom station legs */
   catNpcs.forEach(function(n){
     if(n.state==='trainWalk'){
@@ -26363,7 +26175,7 @@ function train132Update(dt){
         n.act=null;n.trainPath=null;
         if(kind==='toStation'){
           n.state='waitTrain';n.baseY=TRK132.deckY;
-          n.heading=Math.PI; /* face the sea/train/lighthouse */
+          n.heading=Math.PI/2; /* face east sea/train/lighthouse */
           npcSay(n,'等海上列車喵～',3200);
         }else if(kind==='fromStation'){
           n.baseY=0;
@@ -26402,9 +26214,9 @@ function train132Update(dt){
         n.state='train';n.wantReturn=false;n.hidden=false;
         n.av.group.visible=true;
         n.trainDoorX=dx;n.baseY=0.80;
-        n.px=tr132Px(T.x+dx);
-        n.py=tr132Py(34.75);
-        n.heading=0;});
+        n.px=tr132Px(21.55);
+        n.py=tr132Py(T.x+dx);
+        n.heading=-Math.PI/2;});
       if(T.group)T.group.visible=true;
       if(T.wake)T.wake.visible=true;
       tr132Horn(tr132SoundVol()*0.8);
@@ -26440,16 +26252,16 @@ function train132Update(dt){
       T.arriving.forEach(function(n){
         var dx=n.trainDoorX!=null?n.trainDoorX:TRK132.doorX[0];
         n.state='alighting';
-        tr132WalkTo(n,[[dx,32.6,TRK132.deckY],
-          [dx*0.4,31.7,TRK132.deckY]],{kind:'alight'});
+        tr132WalkTo(n,[[19.9,TRK132.stopX+dx,TRK132.deckY],
+          [18.7,18+(dx)*0.4,TRK132.deckY]],{kind:'alight'});
         n.state='alighting';});
       T.arriving=[];
       /* waiting cats board */
       waiting.forEach(function(n){
         var dx=TRK132.doorX[catNpcs.indexOf(n)%4];
         n.trainDoorX=dx;n.state='boarding';
-        tr132WalkTo(n,[[dx,33.25,TRK132.deckY],
-          [dx,34.75,0.80]],{kind:'board'});
+        tr132WalkTo(n,[[20.1,TRK132.stopX+dx,TRK132.deckY],
+          [21.55,TRK132.stopX+dx,0.80]],{kind:'board'});
         n.state='boarding';});
     }
   }else if(T.state==='dwell'){
@@ -26468,8 +26280,8 @@ function train132Update(dt){
     T.t+=dt;
     var dur2=13,k2=Math.min(1,T.t/dur2);
     var ease2=k2*k2*(0.6+0.4*k2);
-    T.x=TRK132.stopX+(-98-TRK132.stopX)*ease2;
-    T.speed=Math.abs(-98-TRK132.stopX)*2*k2/dur2;
+    T.x=TRK132.stopX+(-80-TRK132.stopX)*ease2;
+    T.speed=Math.abs(-80-TRK132.stopX)*2*k2/dur2;
     T.humT-=dt;
     if(T.humT<=0&&T.speed>0.6){
       T.humT=0.45;
@@ -26492,16 +26304,17 @@ function train132Update(dt){
   T.doors+=(T.doorTarget-T.doors)*Math.min(1,dt*2.2);
   T.doorPanels.forEach(function(dg){
     dg.position.z=dg.userData.baseZ+
-      dg.userData.sgn*0.58*T.doors;});
+      dg.userData.sgn*1.24*T.doors;}); /* v0.10.147 leaf
+      fully clears the doorway: interior visible */
   if(T.group){
-    T.group.position.x=T.x;
+    T.group.position.z=T.x;
     /* levitation bob + gentle roll while moving */
     T.group.position.y=0.05+
       Math.sin(performance.now()*0.0017)*0.035;
-    T.group.rotation.x=Math.sin(performance.now()*0.0013)*
+    T.group.rotation.z=Math.sin(performance.now()*0.0013)*
       0.006*Math.min(1,T.speed/8+0.25);}
   if(T.wake){
-    T.wake.position.x=T.x;
+    T.wake.position.z=T.x;
     if(T.wakeMat)T.wakeMat.opacity=
       0.16+0.5*Math.min(1,T.speed/11);}
   if(T.hoverMat)T.hoverMat.opacity=
@@ -26510,9 +26323,9 @@ function train132Update(dt){
   catNpcs.forEach(function(n){
     if(n.state==='train'){
       var dx=n.trainDoorX!=null?n.trainDoorX:TRK132.doorX[0];
-      n.px=tr132Px(T.x+dx);
-      n.py=tr132Py(34.75);
-      n.baseY=0.80;n.heading=0;
+      n.px=tr132Px(21.55);
+      n.py=tr132Py(T.x+dx);
+      n.baseY=0.80;n.heading=-Math.PI/2;
     }});
 }
 /* first passerby now arrives by train, not beside the car */
@@ -26536,9 +26349,10 @@ window.__train132Debug={cats:function(){
     n.act=null;n.claim=null;n.hidden=false;
     n.av.group.visible=true;n.av.play=null;
     n.av.npcPose=null;n.av.sitPose=false;
-    n.px=dx/0.275232+50;n.py=32.35/0.285714+50;
+    n.px=19.35/0.275232+50;
+    n.py=(18+dx)/0.285714+50;
     n.baseY=TRK132.deckY;n.state='waitTrain';
-    n.heading=Math.PI;return true;}};
+    n.heading=Math.PI/2;return true;}};
 window.__train132state=function(){
   var T=TRAIN132;
   return {state:T.state,x:+T.x.toFixed(1),
@@ -28557,13 +28371,13 @@ function scope138Update(dt){
   /* spot the sea train crossing the view */
   if(!S.spottedTrain&&typeof TRAIN132!=='undefined'
       &&TRAIN132.state!=='away'
-      &&Math.abs(TRAIN132.x)<45){
-    var hT=Math.atan2(TRAIN132.x-S.x,-(35.6-S.z));
+      &&Math.abs(TRAIN132.x-18)<45){
+    var hT=Math.atan2(22.4-S.x,-(TRAIN132.x-S.z));
     var dh=(S.baseYaw+S.yawOff-hT)%(Math.PI*2);
     if(dh>Math.PI)dh-=Math.PI*2;
     if(dh<-Math.PI)dh+=Math.PI*2;
     var pT=Math.atan2(1.2-1.52,
-      Math.hypot(TRAIN132.x-S.x,35.6-S.z));
+      Math.hypot(22.4-S.x,TRAIN132.x-S.z));
     if(Math.hypot(dh,S.pitch-pT)<0.07){
       S.spottedTrain=true;scope138Spot('train');}}
   if(S.msgT>0)S.msgT-=dt;
@@ -28661,7 +28475,7 @@ window.__scope138state=function(){
    press (stamp ink included), sparkle buffer preallocated,
    update early-returns idle inland, prompt scan gated to
    the east-deck band. */
-var TICKET139={x:9.72,z:31.82,gy:1.79,px:0,py:0,
+var TICKET139={x:18.62,z:8.28,gy:1.79,px:0,py:0,
   state:'idle',t:0,kind:0,total:0,kinds:[0,0,0,0,0,0],
   stamped:false,sparked:false,msg:'',msgT:0,catCd:0,
   names:['晴天','雨天','雪天','黃昏','夜間','列車到站'],
@@ -28755,9 +28569,9 @@ function ticket139Build(){
   btn.rotateX(Math.PI/2);btn.translate(9.14,gy+0.20,31.99);
   parts.push(umb137Paint(btn,0xc24a4a));
   /* tray under the ticket */
-  parts.push(umb137Box(0.78,0.03,0.46,T.x,gy+0.015,T.z,
+  parts.push(umb137Box(0.78,0.03,0.46,9.72,gy+0.015,31.82,
     0x6d5136,0));
-  parts.push(umb137Box(0.78,0.05,0.03,T.x,gy+0.04,32.04,
+  parts.push(umb137Box(0.78,0.05,0.03,9.72,gy+0.04,32.04,
     0x5a4230,0));
   /* stamp post (east) + pivot housing */
   parts.push(umb137Box(0.12,0.52,0.12,10.14,gy+0.26,31.82,
@@ -28772,6 +28586,12 @@ function ticket139Build(){
     new THREE.MeshStandardMaterial({vertexColors:true,
       roughness:0.6,metalness:0.2}));
   T.prop.castShadow=true;T.prop.receiveShadow=true;
+  /* v0.10.147: counter rotated with the station to the
+     east deck north end (group maps old south-deck
+     coords onto the east deck) */
+  T.grp=new THREE.Group();
+  T.grp.rotation.y=Math.PI/2;
+  T.grp.position.set(-13.2,0,18);
   /* sign on the counter front, facing south */
   var cv=document.createElement('canvas');
   cv.width=512;cv.height=128;
@@ -28862,8 +28682,8 @@ function ticket139Press(){
   ticket139Draw(false);
   T.ticket.visible=true;
   T.ticket.material.opacity=1;
-  T.ticket.rotation.set(-Math.PI/2,0,0);
-  T.ticket.position.set(9.34,T.gy+0.055,T.z);
+  T.ticket.rotation.set(-Math.PI/2,0,Math.PI/2);
+  T.ticket.position.set(T.x,T.gy+0.055,T.z+0.38);
   if(!T.ticket.parent)scene.add(T.ticket);
   updateRidePrompt();
   return true;}
@@ -28887,16 +28707,15 @@ function ticket139Update(dt){
   var T=TICKET139;
   if(T.msgT>0)T.msgT-=dt;
   var px=X(player.px),pz=Z(player.py);
-  var near=px>4.5&&pz>28.5;
+  var near=px>14.5&&pz>3.5&&pz<13.5;
   if(T.state==='idle'){
     if(near){
       ticket139Build();
-      if(!T.prop.parent){
-        scene.add(T.prop);scene.add(T.sign);
-        scene.add(T.arm);}}
-    else if(T.prop&&T.prop.parent){
-      scene.remove(T.prop);scene.remove(T.sign);
-      scene.remove(T.arm);
+      if(!T.grp.parent){
+        T.grp.add(T.prop);T.grp.add(T.sign);
+        T.grp.add(T.arm);scene.add(T.grp);}}
+    else if(T.grp&&T.grp.parent){
+      scene.remove(T.grp);
       if(T.ticket.parent)scene.remove(T.ticket);
       if(T.spark.parent)scene.remove(T.spark);}
     return;}
@@ -28911,10 +28730,10 @@ function ticket139Update(dt){
   if(!T.stamped&&t>=1.27)ticket139Stamp();
   if(t<0.95){ /* print: slide east onto the tray */
     var k=t/0.95,e=k*k*(3-2*k);
-    T.ticket.position.x=9.34+(T.x-9.34)*e;
+    T.ticket.position.z=(T.z+0.38)+(T.z-(T.z+0.38))*e;
     T.ticket.position.y=gy+0.055
       +Math.sin(t*46)*0.0022*(1-k);
-    T.ticket.rotation.z=Math.sin(t*31)*0.01*(1-k);}
+    T.ticket.rotation.z=Math.PI/2+Math.sin(t*31)*0.01*(1-k);}
   else if(t<1.30){ /* stamp arm swings down */
     var k2=(t-0.95)/0.35;
     T.arm.rotation.z=-0.55+0.60*k2*k2;}
@@ -28944,7 +28763,7 @@ function ticket139Update(dt){
       +Math.sin(Math.min(1,k4)*Math.PI)*0.55
       +e4*0.25;
     T.ticket.rotation.x=-Math.PI/2+e4*1.9;
-    T.ticket.rotation.z=e4*6.28;
+    T.ticket.rotation.z=Math.PI/2+e4*6.28;
     T.ticket.material.opacity=
       k4>0.78?Math.max(0,1-(k4-0.78)/0.22):1;
     for(var j=0;j<26;j++){
@@ -28966,7 +28785,7 @@ window.__ticket139state=function(){
     total:T.total,kinds:T.kinds.slice(),
     got:ticket139Got(),stamped:T.stamped,
     msg:T.msg,msgT:+T.msgT.toFixed(1),
-    propInScene:!!(T.prop&&T.prop.parent),
+    propInScene:!!(T.grp&&T.grp.parent),
     ticketVisible:!!(T.ticket&&T.ticket.visible),
     ticketX:T.ticket?+T.ticket.position.x.toFixed(2):0,
     ticketY:T.ticket?+T.ticket.position.y.toFixed(2):0,
@@ -30101,7 +29920,7 @@ window.__photo142state=function(){
    and scene-removed away from the east lobby,
    sparkle buffer preallocated, update early-returns
    away, prompt scan gated to the lobby band. */
-var BOARD143={x:12.00,z:5.70,px:0,py:0,
+var BOARD143={x:-8.20,z:12.90,px:0,py:0, /* v0.10.147 user: 「廁所不要有留言板」-- moved from east WC side to west entrance lobby, facing south */
   count:0,catCount:0,notes:[],phase:0,t:0,
   msg:'',msgT:0,catCd:0,pend:null,
   body:null,board:null,boardCv:null,boardTex:null,
@@ -30150,11 +29969,11 @@ function board143Label(){
     +'」'+(B.count?'・已貼 '+B.count+' 張':'')
     +(B.catCount?'・貓回覆 '+B.catCount:'');}
 function board143Slot(i){
-  /* world pos of slot i (4 cols x 3 rows, facing +x) */
+  /* world pos of slot i (4 cols x 3 rows, facing +z) */
   var col=i%4,row=Math.floor(i/4);
-  return {x:BOARD143.x-0.10,
+  return {x:BOARD143.x-0.511+col*0.348,
     y:1.725-row*0.275,
-    z:BOARD143.z-0.511+col*0.348};}
+    z:BOARD143.z+0.10};}
 function board143Draw(){
   var B=BOARD143;if(!B.boardCv)return;
   var g=B.boardCv.getContext('2d');
@@ -30220,7 +30039,7 @@ function board143DrawNote(n){
 function board143Build(){
   var B=BOARD143;
   if(B.body)return;
-  var x=B.x,z=B.z,parts=[];
+  var x=12.00,z=5.70,parts=[]; /* built at old coords, B.grp maps to west lobby */
   /* frame + cork backing + legs + feet + shelf */
   parts.push(umb137Box(0.07,1.50,1.66,x,1.42,z,0x7a5230,0));
   parts.push(umb137Box(0.05,1.36,1.52,x-0.03,1.42,z,0xc89b62,0));
@@ -30244,6 +30063,9 @@ function board143Build(){
     new THREE.MeshStandardMaterial({vertexColors:true,
       roughness:0.72,metalness:0.02}));
   B.body.castShadow=true;B.body.receiveShadow=true;
+  B.grp=new THREE.Group();
+  B.grp.rotation.y=Math.PI/2;
+  B.grp.position.set(-13.9,0,24.9);
   /* board canvas, faces east (+x) */
   B.boardCv=document.createElement('canvas');
   B.boardCv.width=768;B.boardCv.height=512;
@@ -30297,11 +30119,11 @@ function board143Fly(n,fromCat){
   B.pend=n;B.phase=fromCat?2:1;B.t=0;
   board143DrawNote(n);
   var px=X(player.px),pz=Z(player.py);
-  B.fx=fromCat?B.x-1.6:px;
+  B.fx=fromCat?B.x+1.3:px;
   B.fy=fromCat?0.9:1.25;
-  B.fz=fromCat?B.z+1.3:pz;
+  B.fz=fromCat?B.z+1.6:pz;
   B.note.position.set(B.fx,B.fy,B.fz);
-  B.note.rotation.set(0,-Math.PI/2,0);
+  B.note.rotation.set(0,0,0);
   if(!B.note.parent)scene.add(B.note);
   B.note.visible=true;
   vend123Noise(0.10,'bandpass',1800,900,1,0.05,0);
@@ -30319,12 +30141,12 @@ function board143Land(){
   vend123Tone('sine',1760,1760,0.22,0.035,0.05);
   var slot=board143Slot(B.notes.length-1);
   for(var i=0;i<18;i++){
-    B.sparkPos[i*3]=slot.x-0.06;
+    B.sparkPos[i*3]=slot.x;
     B.sparkPos[i*3+1]=slot.y;
-    B.sparkPos[i*3+2]=slot.z;
-    B.sparkVel[i*3]=-0.25-Math.random()*0.5;
+    B.sparkPos[i*3+2]=slot.z+0.06;
+    B.sparkVel[i*3]=(Math.random()-0.5)*0.7;
     B.sparkVel[i*3+1]=(Math.random()-0.2)*0.7;
-    B.sparkVel[i*3+2]=(Math.random()-0.5)*0.7;}
+    B.sparkVel[i*3+2]=0.25+Math.random()*0.5;}
   B.spark.geometry.attributes.position.needsUpdate=true;
   if(!B.spark.parent)scene.add(B.spark);
   B.spark.visible=true;B.sparkT=0.7;
@@ -30363,11 +30185,10 @@ function board143Update(dt){
   var B=BOARD143;
   if(B.msgT>0)B.msgT-=dt;
   var px=X(player.px),pz=Z(player.py);
-  var near=px>4.5&&pz>1.5&&pz<14.5;
+  var near=px>-12.5&&px<-3.5&&pz>8.5&&pz<15.5;
   if(!near){
     if(B.inScene){
-      scene.remove(B.body);scene.remove(B.board);
-      scene.remove(B.sign);
+      scene.remove(B.grp);
       if(B.note&&B.note.parent)scene.remove(B.note);
       if(B.spark&&B.spark.parent)scene.remove(B.spark);
       B.inScene=false;
@@ -30375,8 +30196,9 @@ function board143Update(dt){
     return;}
   board143Build();
   if(!B.inScene){
-    scene.add(B.body);scene.add(B.board);
-    scene.add(B.sign);B.inScene=true;}
+    B.grp.add(B.body);B.grp.add(B.board);
+    B.grp.add(B.sign);scene.add(B.grp);
+    B.inScene=true;}
   if(B.spark&&B.spark.visible){
     B.sparkT-=dt;
     for(var j=0;j<18;j++){
@@ -30400,8 +30222,7 @@ function board143Update(dt){
       B.fy+(slot.y-B.fy)*e+Math.sin(e*3.14)*0.22,
       B.fz+(slot.z-B.fz)*e);
     B.note.rotation.z=Math.sin(e*9)*0.35*(1-e);
-    B.note.rotation.y=-Math.PI/2
-      +Math.sin(e*7)*0.5*(1-e);
+    B.note.rotation.y=Math.sin(e*7)*0.5*(1-e);
     if(B.t>=0.8)board143Land();}
   else if(B.phase===3){
     B.t+=dt;
@@ -31257,6 +31078,413 @@ setInterval(function(){
   if(wandBtn.style.display!==d)
     wandBtn.style.display=d;},300);
 
+
+/* ---- v0.10.146 counter shell jar ---- */
+/* Interaction loop round (v0.10.145 candidate: 櫃檯
+   貝殼罐,拿起來貼耳聽海聲、天氣/時段不同海聲
+   不同): a glass jar of shells on a small wooden
+   stand at the south end of Yu's counter (no
+   cabinet/furniture moved, counter untouched). E
+   lifts the big conch out (cork lid tilts open, jar
+   shells jiggle) and holds it to your ear for ~7s:
+   the synthesized sea you hear depends on the
+   moment -- clear noon (bright waves + gulls), dusk
+   (warm slow swell + gulls), night (deep slow waves
+   + distant foghorn), cloudy (grey chop), rain
+   (rough waves + patter on the glass), snow
+   (muffled, slow, hush). F or the shell button
+   shakes the conch (rattle + sparkles, a little
+   longer). E again or the timer puts it back; the
+   six seas collect into a localStorage 圖鑑 and Yu
+   comments the first time each sea is heard. Purely
+   local visual/sound: judgement/chart/multiplayer
+   protocol/collision/layout, cabinets/furniture,
+   indoor ~4000K + lights, NPC pool/tejun untouched.
+   Optimisation: stand+jar shells merged to one
+   vertex-colour mesh (+glass +lid +sign +held conch
+   +sparkle points = 6 draws, conch/sparkles only
+   while listening), lazy-built and scene-removed
+   away from the counter, sparkle buffer
+   preallocated, sea sound scheduled only on press/
+   shake, update early-returns away and not
+   listening, prompt scan gated to the counter band. */
+var JAR146={x:-2.20,z:11.60,px:0,py:0,
+  listening:false,t:0,cond:'day',listens:0,heard:{},
+  msg:'',msgT:0,lidT:0,jiggle:0,shakeN:0,
+  stand:null,glass:null,lid:null,sign:null,
+  held:null,spark:null,sparkPos:null,inScene:false,
+  seas:{day:{n:'晴午海',d:'浪花亮亮的,還有海鷗'},
+    dusk:{n:'黃昏海',d:'浪變慢了,暖暖的'},
+    night:{n:'夜海',d:'深深的浪,遠處有霧笛'},
+    cloud:{n:'陰天海',d:'灰灰的碎浪,一陣一陣'},
+    rain:{n:'雨天海',d:'浪很兇,雨打在玻璃上'},
+    snow:{n:'雪天海',d:'悶悶的,雪把浪聲包住了'}}};
+JAR146.px=50+JAR146.x/SX;
+JAR146.py=50+JAR146.z/SZ;
+try{var _j146=JSON.parse(
+    localStorage.getItem('jar146')||'{}');
+  JAR146.listens=_j146.l||0;
+  JAR146.heard=_j146.h||{};}catch(e){}
+window.__jar146=JAR146;
+function jar146Save(){
+  try{localStorage.setItem('jar146',
+    JSON.stringify({l:JAR146.listens,
+      h:JAR146.heard}));}catch(e){}}
+function jar146Cond(){
+  if(typeof WX!=='undefined'){
+    if(WX.rain>0.35)return 'rain';
+    if(WX.snow>0.35)return 'snow';
+    if(WX.cloud>0.55)return 'cloud';}
+  var h=(typeof gameMinutes!=='undefined'
+    ?gameMinutes:720)/60%24;
+  if(h<5.5||h>=19.5)return 'night';
+  if(h>=16.5)return 'dusk';
+  return 'day';}
+function jar146HeardN(){
+  return Object.keys(JAR146.heard).length;}
+function jar146Label(){
+  var J=JAR146;
+  if(J.listening)return '🐚 聽海中・'
+    +J.seas[J.cond].n+'・'+J.seas[J.cond].d
+    +'（E 放回・F 搖一搖）';
+  if(J.msgT>0)return J.msg;
+  return '🐚 貝殼罐（E）拿海螺貼耳・現在是'
+    +J.seas[jar146Cond()].n+'・海聲圖鑑 '
+    +jar146HeardN()+'/6';}
+function jar146Shell(cx,cy,cz,s,hex,ry){
+  /* little clam: flattened half-dome with ridges
+     faked by a squashed sphere + rim torus arc */
+  var parts=[];
+  var dome=new THREE.SphereGeometry(0.055*s,10,7,
+    0,Math.PI*2,0,Math.PI/2);
+  dome.scale(1,0.62,0.82);
+  dome.rotateY(ry||0);
+  dome.translate(cx,cy,cz);
+  parts.push(umb137Paint(dome,hex));
+  var rim=new THREE.TorusGeometry(0.052*s,0.010*s,6,14);
+  rim.rotateX(Math.PI/2);rim.scale(1,0.82,1);
+  rim.rotateY(ry||0);
+  rim.translate(cx,cy+0.004,cz);
+  parts.push(umb137Paint(rim,0xf6ead8));
+  return THREE.BufferGeometryUtils
+    .mergeGeometries(parts);}
+function jar146ConchGeo(scale){
+  /* spiral conch: shrinking spheres along a curl
+     plus a flared opening cone, pink/cream bands */
+  var parts=[];
+  for(var i=0;i<7;i++){
+    var a=i*0.85,r=0.16*(1-i*0.11);
+    var sp=new THREE.SphereGeometry(
+      (0.105-i*0.012)*scale,10,8);
+    sp.scale(1,0.88,1.15);
+    sp.translate(Math.cos(a)*r*0.55*scale,
+      (i*0.045)*scale,Math.sin(a)*r*0.55*scale);
+    parts.push(umb137Paint(sp,
+      i%2?0xf3d9c8:0xe8a7b8));}
+  var lip=new THREE.ConeGeometry(0.13*scale,
+    0.20*scale,12,1,true);
+  lip.rotateX(Math.PI*0.78);
+  lip.translate(0.02*scale,-0.10*scale,0.13*scale);
+  parts.push(umb137Paint(lip,0xf8e3d2));
+  var mouth=new THREE.CircleGeometry(0.105*scale,12);
+  mouth.rotateX(-Math.PI*0.28);
+  mouth.translate(0.02*scale,-0.155*scale,0.20*scale);
+  parts.push(umb137Paint(mouth,0xc97f96));
+  return THREE.BufferGeometryUtils
+    .mergeGeometries(parts);}
+function jar146Build(){
+  var J=JAR146;
+  if(J.stand)return;
+  var x=J.x,z=J.z,parts=[];
+  /* wooden stand: round top, three splayed legs,
+     lower ring, jar base disc */
+  var top=new THREE.CylinderGeometry(0.34,0.36,0.05,18);
+  top.translate(x,0.93,z);
+  parts.push(umb137Paint(top,0x8a6a48));
+  var rim=new THREE.TorusGeometry(0.345,0.018,7,22);
+  rim.rotateX(Math.PI/2);rim.translate(x,0.955,z);
+  parts.push(umb137Paint(rim,0xa8845c));
+  for(var i=0;i<3;i++){
+    var a=i/3*Math.PI*2+0.5;
+    var leg=new THREE.CylinderGeometry(0.026,0.032,0.92,7);
+    leg.translate(0,0.46,0);
+    leg.rotateZ(Math.cos(a)*0.16);
+    leg.rotateX(-Math.sin(a)*0.16);
+    leg.translate(x+Math.cos(a)*0.24,0,
+      z+Math.sin(a)*0.24);
+    parts.push(umb137Paint(leg,0x7a5c3e));}
+  var ring=new THREE.TorusGeometry(0.27,0.014,6,20);
+  ring.rotateX(Math.PI/2);ring.translate(x,0.30,z);
+  parts.push(umb137Paint(ring,0x8a6a48));
+  var base=new THREE.CylinderGeometry(0.23,0.24,0.035,18);
+  base.translate(x,0.975,z);
+  parts.push(umb137Paint(base,0x6a4a30));
+  /* sand bed + shells inside the jar */
+  var sand=new THREE.CylinderGeometry(0.195,0.205,0.07,16);
+  sand.translate(x,1.025,z);
+  parts.push(umb137Paint(sand,0xe6d3ae));
+  var cols=[0xf3d9c8,0xe8a7b8,0xf2c84b,0xbfe0d8,
+    0xf6ead8,0xd9b8e6,0xf0a868];
+  for(var k=0;k<9;k++){
+    var aa=k/9*Math.PI*2+0.4;
+    var rr=k%3===0?0.05:0.125;
+    parts.push(jar146Shell(x+Math.cos(aa)*rr,
+      1.06+(k%3)*0.028,z+Math.sin(aa)*rr,
+      0.85+(k%4)*0.16,cols[k%cols.length],aa));}
+  /* tiny starfish on the sand */
+  for(var s2=0;s2<5;s2++){
+    var arm=new THREE.ConeGeometry(0.016,0.085,6);
+    arm.rotateZ(Math.PI/2);
+    arm.rotateY(s2/5*Math.PI*2);
+    arm.translate(x+Math.cos(s2/5*Math.PI*2)*0.045,
+      1.075,z-Math.sin(s2/5*Math.PI*2)*0.045);
+    parts.push(umb137Paint(arm,0xf0a868));}
+  J.stand=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.62,metalness:0.04}));
+  J.stand.castShadow=true;J.stand.receiveShadow=true;
+  /* glass jar wall */
+  J.glass=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.215,0.205,0.44,22,1,true),
+    new THREE.MeshStandardMaterial({color:0xcfe8e2,
+      transparent:true,opacity:0.26,roughness:0.12,
+      metalness:0.1,side:THREE.DoubleSide,
+      depthWrite:false}));
+  J.glass.position.set(x,1.21,z);
+  /* cork lid on a hinge pivot at the back rim */
+  J.lid=new THREE.Group();
+  var lp=[];
+  var cork=new THREE.CylinderGeometry(0.20,0.215,0.07,18);
+  cork.translate(0,0.035,0.21);
+  lp.push(umb137Paint(cork,0xc9a06a));
+  var knob=new THREE.SphereGeometry(0.045,10,8);
+  knob.translate(0,0.10,0.21);
+  lp.push(umb137Paint(knob,0xe87ba8));
+  var lidMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(lp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,metalness:0.02}));
+  lidMesh.castShadow=true;
+  J.lid.add(lidMesh);
+  J.lid.position.set(x,1.43,z-0.21);
+  /* sign facing south, toward the customer side */
+  var cv=document.createElement('canvas');
+  cv.width=512;cv.height=256;
+  var g=cv.getContext('2d');
+  g.fillStyle='#fdf6e9';g.fillRect(0,0,512,256);
+  g.strokeStyle='#4fa8a0';g.lineWidth=14;
+  g.strokeRect(10,10,492,236);
+  g.fillStyle='#33555c';g.textAlign='center';
+  g.font='bold 92px sans-serif';
+  g.fillText('🐚 貝殼罐',256,118);
+  g.font='bold 44px sans-serif';
+  g.fillStyle='#6a8a90';
+  g.fillText('拿海螺・貼耳聽海',256,196);
+  var tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  J.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.66,0.33),
+    new THREE.MeshStandardMaterial({map:tex,
+      roughness:0.6,emissive:0xffffff,
+      emissiveMap:tex,emissiveIntensity:0.22}));
+  J.sign.rotation.y=-0.6;
+  J.sign.position.set(x-0.21,0.72,z+0.31);
+  /* held conch (ear side while listening) */
+  J.held=new THREE.Mesh(jar146ConchGeo(1.25),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.45,metalness:0.05}));
+  J.held.castShadow=true;
+  J.held.visible=false;
+  /* sea sparkles (preallocated, listening only) */
+  var N=24;
+  J.sparkPos=new Float32Array(N*3);
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.BufferAttribute(J.sparkPos,3));
+  J.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0x9fe0d8,
+      size:0.05,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  J.spark.visible=false;J.spark.frustumCulled=false;}
+function jar146Sea(cond){
+  /* synthesized sea per condition: layered noise
+     sweeps (waves) + condition extras */
+  var waves={day:[500,950,1.7,0.055],
+    dusk:[380,700,2.2,0.05],
+    night:[220,430,2.6,0.055],
+    cloud:[420,780,1.5,0.05],
+    rain:[650,1200,1.3,0.07],
+    snow:[240,380,2.4,0.035]}[cond];
+  for(var i=0;i<3;i++){
+    vend123Noise(waves[2],'bandpass',waves[0],
+      waves[1],0.7,waves[3],i*(waves[2]*0.82));
+    vend123Noise(waves[2]*0.9,'bandpass',waves[1],
+      waves[0]*0.8,0.7,waves[3]*0.7,
+      i*(waves[2]*0.82)+waves[2]*0.45);}
+  if(cond==='day'||cond==='dusk'){
+    /* gull cries */
+    [0.7,2.6,4.4].forEach(function(d,i){
+      vend123Tone('triangle',1500-i*120,950,
+        0.32,0.020,d);
+      vend123Tone('triangle',1350-i*120,880,
+        0.26,0.015,d+0.38);});}
+  if(cond==='night'){
+    /* distant foghorn, twice */
+    [1.2,4.6].forEach(function(d){
+      vend123Tone('sine',98,96,1.4,0.035,d);
+      vend123Tone('sine',147,145,1.4,0.016,d);});}
+  if(cond==='rain'){
+    /* patter on the jar glass */
+    for(var p=0;p<14;p++)
+      vend123Noise(0.05,'highpass',3800,5200,1.0,
+        0.030,0.2+p*0.42+Math.random()*0.2);}
+  if(cond==='snow'){
+    vend123Noise(3.2,'lowpass',420,240,0.6,0.030,0.4);}
+  if(cond==='cloud'){
+    vend123Noise(2.0,'bandpass',900,500,1.1,0.028,1.0);}}
+function jar146Finish(auto){
+  var J=JAR146;
+  J.listening=false;J.t=0;
+  if(J.held)J.held.visible=false;
+  if(J.spark){J.spark.visible=false;
+    if(J.spark.parent)scene.remove(J.spark);}
+  vend123Noise(0.08,'lowpass',800,260,0.8,0.08,0);
+  J.msg='🐚 '+J.seas[J.cond].n+'聽完了・圖鑑 '
+    +jar146HeardN()+'/6';
+  J.msgT=3.2;
+  updateRidePrompt();}
+function jar146Press(){
+  var J=JAR146;
+  jar146Build();
+  if(J.listening){jar146Finish(false);return true;}
+  J.cond=jar146Cond();
+  var fresh=!J.heard[J.cond];
+  J.heard[J.cond]=1;J.listens++;jar146Save();
+  J.listening=true;J.t=7;J.jiggle=1;J.shakeN=0;
+  if(J.held){J.held.visible=true;
+    if(!J.held.parent)scene.add(J.held);}
+  if(J.spark){if(!J.spark.parent)scene.add(J.spark);
+    J.spark.visible=true;}
+  /* cork pop + shell clink, then the sea */
+  vend123Tone('sine',420,180,0.12,0.07,0);
+  vend123Noise(0.10,'bandpass',2400,1400,2.0,0.06,0.05);
+  jar146Sea(J.cond);
+  if(typeof setFace==='function')
+    setFace(localAvatar,'happy',4200);
+  if(fresh&&typeof yuSay==='function'
+      &&typeof catClerk!=='undefined'
+      &&catClerk.mode==='idle'){
+    yuSay('聽到'+J.seas[J.cond].n+'了嗎？那顆海螺'
+      +'是南岸撿的喔，海聲圖鑑 '+jar146HeardN()
+      +'/6 了～',4200);}
+  updateRidePrompt();
+  return true;}
+function jar146Shake(){
+  var J=JAR146;
+  if(!J.listening)return false;
+  J.shakeN++;J.jiggle=1;
+  J.t=Math.min(9,J.t+1.6);
+  /* shell rattle inside the conch */
+  for(var i=0;i<5;i++)
+    vend123Noise(0.045,'highpass',3200,4600,1.4,
+      0.045,i*0.07);
+  vend123Tone('sine',2093,2090,0.5,0.018,0.30);
+  var lines=['裡面好像有小貝殼在滾',
+    '浪聲變大了一點','海鷗被你搖醒了',
+    '這顆海螺記得很多海'];
+  J.msg='🐚 '+lines[(J.shakeN-1)%lines.length];
+  J.msgT=2.4;
+  if(typeof setFace==='function')
+    setFace(localAvatar,'happy',2400);
+  updateRidePrompt();
+  return true;}
+window.__jar146shake=jar146Shake;
+function jar146Update(dt){
+  var J=JAR146;
+  if(J.msgT>0)J.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var near=px>-7&&px<4&&pz>3.5&&pz<16;
+  if(!near&&J.inScene){
+    scene.remove(J.stand);scene.remove(J.glass);
+    scene.remove(J.lid);scene.remove(J.sign);
+    J.inScene=false;}
+  if(near){
+    jar146Build();
+    if(!J.inScene){
+      scene.add(J.stand);scene.add(J.glass);
+      scene.add(J.lid);scene.add(J.sign);
+      J.inScene=true;}}
+  /* cork lid eases open while listening */
+  var lidTarget=J.listening?-0.85:0;
+  J.lidT+=(lidTarget-J.lidT)*Math.min(1,dt*7);
+  if(J.lid)J.lid.rotation.x=J.lidT;
+  if(J.jiggle>0){
+    J.jiggle=Math.max(0,J.jiggle-dt*2.2);
+    if(J.stand){
+      var js=1+Math.sin(J.jiggle*22)*0.012*J.jiggle;
+      J.stand.scale.set(js,1,js);}}
+  if(!J.listening)return;
+  var busy=(typeof playing!=='undefined'&&playing)
+    ||(typeof riding!=='undefined'&&riding)
+    ||(typeof dlgOpen!=='undefined'&&dlgOpen);
+  if(busy){jar146Finish(false);return;}
+  J.t-=dt;
+  if(J.t<=0){jar146Finish(true);return;}
+  var h=player.heading,t=performance.now()/1000;
+  var rx=Math.cos(h),rz=Math.sin(h);
+  var fx=Math.sin(h),fz=-Math.cos(h);
+  if(J.held){
+    /* conch pressed to the right ear, gentle bob */
+    J.held.position.set(
+      px+rx*0.44+fx*0.20,
+      1.56+player.y+Math.sin(t*1.7)*0.015,
+      pz+rz*0.44+fz*0.20);
+    J.held.rotation.set(-0.5+Math.sin(t*1.3)*0.06,
+      Math.PI-h+0.7,0.85+Math.sin(t*1.7)*0.05);}
+  if(J.spark&&J.spark.visible){
+    for(var i=0;i<24;i++){
+      var ph=t*1.4+i*2.399;
+      var rr=0.30+0.16*Math.sin(ph*0.7+i);
+      J.sparkPos[i*3]=px+rx*0.44+fx*0.20+Math.cos(ph)*rr;
+      J.sparkPos[i*3+1]=1.50+player.y
+        +Math.sin(ph*1.3)*0.24;
+      J.sparkPos[i*3+2]=pz+rz*0.44+fz*0.20+Math.sin(ph)*rr;}
+    J.spark.geometry.attributes.position
+      .needsUpdate=true;}}
+window.__jar146state=function(){
+  var J=JAR146;
+  return {listening:J.listening,cond:J.cond,
+    condNow:jar146Cond(),t:+J.t.toFixed(2),
+    listens:J.listens,heard:jar146HeardN(),
+    shakeN:J.shakeN,inScene:J.inScene,
+    lidT:+J.lidT.toFixed(3),
+    heldVisible:J.held?J.held.visible:false,
+    label:jar146Label()};};
+/* shell button: touch path for the shake while
+   listening (F on keyboard), wandBtn pattern */
+var jarBtn=document.createElement('button');
+jarBtn.id='jarBtn';jarBtn.type='button';
+jarBtn.textContent='🐚';
+jarBtn.style.cssText='position:fixed;z-index:22;'
+  +'right:18px;bottom:calc(216px + '
+  +'max(env(safe-area-inset-bottom,0px),'
+  +'var(--bottom-padding,0px)));display:none;'
+  +'width:54px;height:54px;border-radius:50%;'
+  +'border:1.5px solid rgba(159,224,216,.85);'
+  +'background:rgba(16,38,40,.92);font-size:24px;'
+  +'cursor:pointer;font-family:inherit';
+document.body.appendChild(jarBtn);
+jarBtn.addEventListener('click',function(){
+  jar146Shake();});
+setInterval(function(){
+  var show=JAR146.listening
+    &&!(typeof playing!=='undefined'&&playing)
+    &&!(typeof riding!=='undefined'&&riding);
+  var d=show?'block':'none';
+  if(jarBtn.style.display!==d)
+    jarBtn.style.display=d;},300);
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -31298,7 +31526,7 @@ function nearInteract(){
   var bn=bench127Nearest();
   if(bn.d<1.55&&bench127Front(bn.i))
     consider('bench',null,bn.d,bench127Label());
-  if(Z(player.py)>26){
+  if(X(player.px)>14){
     var ld=distM(player.px,player.py,LH128.px,LH128.py);
     if(ld<2.3)consider('lh',null,ld,lh128Label());}
   var fl=flower130Nearest();
@@ -31362,7 +31590,7 @@ function nearInteract(){
           -Math.cos(player.heading)*sfz)/sfl>-0.2)
         consider('scope',null,sd+0.2,
           scope138Label());}}
-  if(Z(player.py)>29.5&&X(player.px)>6.5){
+  if(X(player.px)>14.5&&Z(player.py)>3.5&&Z(player.py)<13.5){
     var td=distM(player.px,player.py,
       TICKET139.px,TICKET139.py);
     if(td<2.1){
@@ -31409,8 +31637,8 @@ function nearInteract(){
           -Math.cos(player.heading)*phfz)/phfl>-0.2)
         consider('photo',null,phd+0.25,
           photo142Label());}}
-  if(Z(player.py)>5&&Z(player.py)<14
-      &&X(player.px)>7.5){
+  if(Z(player.py)>8.5&&Z(player.py)<15.5
+      &&X(player.px)>-12.5&&X(player.px)<-3.5){
     var bdd=distM(player.px,player.py,
       BOARD143.px,BOARD143.py);
     if(bdd<2.1){
@@ -31445,6 +31673,18 @@ function nearInteract(){
           -Math.cos(player.heading)*wdfz)/wdfl>-0.2)
         consider('wand',null,wdd-0.55,
           wand145Label());}}
+  if(Z(player.py)>6&&Z(player.py)<15
+      &&X(player.px)>-6&&X(player.px)<2){
+    var jdd2=distM(player.px,player.py,
+      JAR146.px,JAR146.py);
+    if(jdd2<2.1){
+      var jdfx=JAR146.x-X(player.px),
+          jdfz=JAR146.z-Z(player.py);
+      var jdfl=Math.hypot(jdfx,jdfz)||1;
+      if((Math.sin(player.heading)*jdfx
+          -Math.cos(player.heading)*jdfz)/jdfl>-0.2)
+        consider('jar',null,jdd2-0.45,
+          jar146Label());}}
   var cn=can129Nearest();
   if(cn.d>0.5&&cn.d<3.3){
     var cb=CAN129.bins[cn.i];
@@ -31523,6 +31763,7 @@ function doInteract(it){
   if(it.kind==='board')return board143Press();
   if(it.kind==='juke')return juke144Press();
   if(it.kind==='wand')return wand145Press();
+  if(it.kind==='jar')return jar146Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -32149,6 +32390,11 @@ function interactE(){
      dist carries +0.15 */
   if(itV&&itV.kind==='wand'&&itV.dist<1.75){
     doInteract(itV);return;}
+  /* v0.10.146: point-blank at the shell jar beats
+     the Yu prompt across the counter; dist carries
+     -0.45 */
+  if(itV&&itV.kind==='jar'&&itV.dist<1.55){
+    doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
   var it=itV,nc=nearCabinetInfo();
@@ -32361,6 +32607,9 @@ function updateRidePrompt(){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='wand'&&itVp.dist<1.75){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='jar'&&itVp.dist<1.55){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
   }else if(v&&freeSeat(v)){
@@ -32832,6 +33081,7 @@ function frame(now){
   board143Update(dt); /* v0.10.143 */
   juke144Update(dt); /* v0.10.144 */
   wand145Update(dt); /* v0.10.145 */
+  jar146Update(dt); /* v0.10.146 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -32918,7 +33168,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.145',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.147',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},
