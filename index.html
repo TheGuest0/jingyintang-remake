@@ -17303,6 +17303,7 @@ var MAP149_MARKERS=[
   [-18.4,-5.5,'🪵 貓咪蹺蹺板','#2e8b8b',-14,-6],
   [-17.9,-11.0,'🪢 貓咪拔河','#d9534f',-14,-11],
   [18.55,11.0,'🥁 貓咪太鼓','#d23b2e',14,-14],
+  [-4.5,11.55,'🎡 幸運轉盤','#d94f7a',-16,14],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -32112,6 +32113,9 @@ function kiosk150Label(){
       +' 口（F 喝一口）';
   var d=kiosk150Next();
   return '☕ 候車小賣部（E）買'+d.icon+d.n
+    +(typeof WHEEL176!=='undefined'
+      &&WHEEL176.tickets>0
+      ?'・熱飲券 x'+WHEEL176.tickets+' 可兌換':'')
     +'・熱飲圖鑑 '+kiosk150N()+'/4';}
 function kiosk150Build(){
   var K=KIOSK150;
@@ -32280,6 +32284,11 @@ function kiosk150Press(){
   if(K.state==='holding')return kiosk150Sip();
   if(K.state==='brewing')return true;
   K.drink=K.buys%4;
+  var ticket=false;
+  if(typeof WHEEL176!=='undefined'
+      &&WHEEL176.tickets>0){
+    WHEEL176.tickets--;wheel176Save();
+    ticket=true;}
   var fresh=!K.tasted[K.drink];
   K.tasted[K.drink]=1;K.buys++;kiosk150Save();
   K.state='brewing';K.t=1.8;
@@ -32292,7 +32301,8 @@ function kiosk150Press(){
   vend123Noise(1.4,'highpass',5200,6400,0.8,
     0.012,0.3);
   var d=K.drinks[K.drink];
-  K.msg='☕ '+d.icon+d.n+'煮著呢…'
+  K.msg='☕ '+(ticket?'熱飲券兌換!':'')
+    +d.icon+d.n+'煮著呢…'
     +(fresh?'・新收集！':'')
     +'熱飲圖鑑 '+kiosk150N()+'/4';
   K.msgT=3.2;
@@ -40944,6 +40954,469 @@ window.__taiko174state=function(){
     label:taiko174Label()};};
 
 
+/* ---- v0.10.176 counter lucky wheel ---- */
+/* Interaction loop round (the candidate left by
+   v0.10.174: a gacha-linked mini game by the
+   counter): a prize wheel on a wooden stand
+   inside by the counter (-4.50,11.55), west of
+   the shell jar, a clerk cat watching. Press E
+   to spin -- a recycling gacha coin pays when
+   held, otherwise 10 yen like the gacha and
+   crane. The wheel coasts down with peg ticks;
+   press E once mid-spin to brake and aim the
+   stop. Eight segments pay out into the systems
+   already in the island: gacha coins, an empty
+   can for the recycler, a shell for the shell
+   collection, a hot-drink ticket the east kiosk
+   redeems, a capsule charm for the gacha
+   collection, and the gold jackpot (3 coins +
+   charm). Segment atlas x/8, spins, jackpots
+   and tickets persist in localStorage. A nearby
+   idle cat sometimes cheers. Purely local
+   visual/sound: judgement/chart/multiplayer
+   protocol/collision/layout, cabinets/furniture,
+   indoor ~4000K + lights, NPC purple/white pool
+   and tejun untouched, message board stays
+   removed (the west hall stays empty), no tail
+   on the cat (user ruling).
+   Optimisation: stand+ring+pointer merged to one
+   vertex-colour mesh, the whole wheel (disc,
+   wedges, pegs, hub, icons) one merged mesh
+   that only rotates, cat reuses see172CatMesh
+   (+sign canvas +prize capsule = 5 idle draws;
+   sparkles only on a win), lazy-built and
+   scene-removed beyond 26m, prompt scan gated
+   to the counter band, spin maths zero-alloc. */
+var WHEEL176={x:-4.50,z:11.55,gy:0,px:0,py:0,
+  phase:'idle',angle:0,vel:0,braked:false,
+  seg:-1,t:0,spins:0,jackpots:0,tickets:0,
+  seen:{},msg:'',msgT:0,catCd:0,lastResult:'',
+  lastTick:0,pulse:0,
+  body:null,sign:null,wheel:null,cat:null,
+  prize:null,prizeTop:null,spark:null,
+  sparkPos:null,sparkT:0,inScene:false,
+  prizes:[
+    {n:'扭蛋幣 x2',icon:'🪙',col:0xf2c14e,
+     line:'扭蛋幣兩枚喵,去扭蛋機試手氣'},
+    {n:'空罐',icon:'🥤',col:0x7fb3d9,
+     line:'空罐一枚喵,回收機在店門口'},
+    {n:'貝殼',icon:'🐚',col:0xf2a7bb,
+     line:'貝殼喵,南岸的海帶來的'},
+    {n:'熱飲券',icon:'☕',col:0xb07a4a,
+     line:'熱飲券喵,月台小賣部可以換'},
+    {n:'扭蛋吊飾',icon:'🔮',col:0x9a7fd4,
+     line:'吊飾喵,和扭蛋機同款的'},
+    {n:'扭蛋幣 x1',icon:'🪙',col:0xe8d9a0,
+     line:'扭蛋幣一枚喵,小賺'},
+    {n:'貝殼',icon:'🐚',col:0x8fd4c8,
+     line:'貝殼喵,收集又多一顆'},
+    {n:'金色大獎',icon:'👑',col:0xffd23e,
+     line:'金色大獎喵!!今天運氣爆棚'}]};
+WHEEL176.px=50+WHEEL176.x/SX;
+WHEEL176.py=50+WHEEL176.z/SZ;
+try{var _wh176=JSON.parse(
+    localStorage.getItem('wheel176')||'{}');
+  WHEEL176.seen=_wh176.seen||{};
+  WHEEL176.spins=_wh176.spins||0;
+  WHEEL176.jackpots=_wh176.jackpots||0;
+  WHEEL176.tickets=_wh176.tickets||0;}catch(e){}
+window.__wheel176=WHEEL176;
+function wheel176Save(){
+  try{localStorage.setItem('wheel176',
+    JSON.stringify({seen:WHEEL176.seen,
+      spins:WHEEL176.spins,
+      jackpots:WHEEL176.jackpots,
+      tickets:WHEEL176.tickets}));}catch(e){}}
+function wheel176N(){
+  return Object.keys(WHEEL176.seen).length;}
+function wheel176Coins(){
+  return (typeof REC140!=='undefined')
+    ?REC140.coins:0;}
+function wheel176Label(){
+  var F=WHEEL176;
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='spin')
+    return F.braked
+      ?'🎡 煞車了…停在哪格拿哪格'
+      :'🎡 轉盤轉動中・按(E)煞車瞄準停點';
+  if(F.phase==='show'&&F.seg>=0){
+    var p=F.prizes[F.seg];
+    return '🎡 停在'+p.icon+p.n+'!圖鑑 '
+      +wheel176N()+'/8';}
+  return '🎡 櫃檯幸運轉盤・按(E)轉'
+    +(wheel176Coins()>0
+      ?'（扭蛋幣 x'+wheel176Coins()+'）':'（10元）')
+    +(F.tickets?'・熱飲券 x'+F.tickets:'')
+    +'・圖鑑 '+wheel176N()+'/8';}
+function wheel176Build(){
+  var F=WHEEL176;
+  if(F.body)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,F.gy+dy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    add(g,dx,dy,dz,col);}
+  /* standing ring south of the wheel */
+  var ring=new THREE.RingGeometry(0.5,0.62,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.015,1.25,0xd94f7a);
+  var disc=new THREE.CircleGeometry(0.5,36);
+  disc.rotateX(-Math.PI/2);
+  add(disc,0,0.010,1.25,0xfdf0f4);
+  /* wooden stand: two posts, crossbar, feet,
+     coin slot box on the east post */
+  box(0.09,1.62,0.09,-0.62,0.81,-0.10,0x8a6844);
+  box(0.09,1.62,0.09,0.62,0.81,-0.10,0x8a6844);
+  box(1.38,0.09,0.09,0,1.62,-0.10,0x6e5236);
+  box(0.34,0.06,0.62,-0.62,0.03,0.02,0x7a5c3e);
+  box(0.34,0.06,0.62,0.62,0.03,0.02,0x7a5c3e);
+  box(0.20,0.30,0.14,0.62,1.02,0.02,0xb03a4a);
+  box(0.10,0.02,0.02,0.62,1.14,0.10,0x2c2c34);
+  /* pointer flap at the top, pointing down at
+     the rim pegs */
+  var ptr=new THREE.ConeGeometry(0.09,0.26,4);
+  ptr.rotateX(Math.PI);ptr.rotateY(Math.PI/4);
+  add(ptr,0,2.02,0.06,0xd23b2e);
+  box(0.05,0.30,0.05,0,2.24,0.02,0x6e5236);
+  /* prize capsule crate west of the stand */
+  box(0.52,0.30,0.40,-1.08,0.15,-0.28,0xa8845c);
+  box(0.56,0.05,0.44,-1.08,0.32,-0.28,0x8a6a48);
+  [[-1.21,0xf08a3c],[-1.05,0x7fb3d9],[-0.91,0xf2a7bb]]
+    .forEach(function(c){
+      var cap=new THREE.SphereGeometry(0.085,12,10);
+      cap.scale(1,0.82,1);
+      add(cap,c[0],0.42,-0.28,c[1]);});
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.82,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  /* the wheel: one merged mesh, disc + 8 wedges
+     + rim pegs + hub + segment icons; wedge i is
+     centred on local angle i*PI/4 */
+  var wparts=[];
+  function wadd(g,col){wparts.push(umb137Paint(g,col));}
+  var wd=new THREE.CylinderGeometry(0.78,0.78,0.07,36);
+  wd.rotateX(Math.PI/2);
+  wadd(wd,0xf7ecd4);
+  var rim=new THREE.TorusGeometry(0.78,0.035,8,40);
+  wadd(rim,0xb03a4a);
+  for(var i=0;i<8;i++){
+    var a0=i*Math.PI/4-Math.PI/8;
+    var wedge=new THREE.CircleGeometry(0.72,10,
+      a0,Math.PI/4-0.035);
+    wedge.translate(0,0,0.045);
+    wadd(wedge,F.prizes[i].col);
+    var ca=i*Math.PI/4;
+    var icon=new THREE.SphereGeometry(
+      i===7?0.11:0.085,12,10);
+    icon.scale(1,1,0.55);
+    icon.translate(Math.cos(ca)*0.47,
+      Math.sin(ca)*0.47,0.075);
+    wadd(icon,i===7?0xfff2b0:0xffffff);
+    var peg=new THREE.CylinderGeometry(0.022,0.022,
+      0.10,8);
+    peg.rotateX(Math.PI/2);
+    peg.translate(Math.cos(a0)*0.78,
+      Math.sin(a0)*0.78,0.06);
+    wadd(peg,0x3a2c20);}
+  var hub=new THREE.CylinderGeometry(0.16,0.16,0.12,20);
+  hub.rotateX(Math.PI/2);
+  wadd(hub,0xd94f7a);
+  var hubDot=new THREE.SphereGeometry(0.07,12,10);
+  hubDot.translate(0,0,0.07);
+  wadd(hubDot,0xffffff);
+  F.wheel=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(wparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.55,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.wheel.castShadow=true;
+  F.wheel.position.set(x,F.gy+1.28,z);
+  /* clerk cat north-east of the stand, facing
+     south against the dark counter front (west
+     side hid it behind the acrylic partitions,
+     south-east was in the player's face) */
+  F.cat=see172CatMesh(0xf2e3c8,0xd94f7a);
+  F.cat.position.set(x+1.22,F.gy+0.03,z-0.28);
+  F.cat.rotation.y=-Math.PI/2;
+  F.cat.scale.set(1.32,1.32,1.32);
+  /* prize capsule that pops out on a win */
+  F.prize=new THREE.Group();
+  var pTop=new THREE.Mesh(
+    new THREE.SphereGeometry(0.14,16,12),
+    new THREE.MeshStandardMaterial({color:0xf2c14e,
+      roughness:0.35,metalness:0.05}));
+  pTop.scale.set(1,0.78,1);pTop.position.y=0.05;
+  var pBot=new THREE.Mesh(
+    new THREE.SphereGeometry(0.14,16,12),
+    new THREE.MeshStandardMaterial({color:0xffffff,
+      roughness:0.35,metalness:0.05}));
+  pBot.scale.set(1,0.78,1);pBot.position.y=-0.05;
+  F.prizeTop=pTop;
+  F.prize.add(pTop);F.prize.add(pBot);
+  F.prize.position.set(x,F.gy+1.28,z+0.58);
+  F.prize.scale.set(1.25,1.25,1.25);
+  F.prize.visible=false;
+  /* sign above the wheel, facing south */
+  var sc=document.createElement('canvas');
+  sc.width=512;sc.height=160;
+  var sg=sc.getContext('2d');
+  sg.fillStyle='#fdf0f4';sg.fillRect(0,0,512,160);
+  sg.strokeStyle='#d94f7a';sg.lineWidth=10;
+  sg.strokeRect(10,10,492,140);
+  sg.textAlign='center';
+  sg.font='64px sans-serif';
+  sg.fillText('🎡',92,108);
+  sg.font='bold 58px sans-serif';sg.fillStyle='#8a2a48';
+  sg.fillText('幸運轉盤',322,88);
+  sg.font='bold 32px sans-serif';sg.fillStyle='#c96a8a';
+  sg.fillText('停在哪格 拿哪格',322,134);
+  var stex=new THREE.CanvasTexture(sc);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.30,0.41),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.20,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(x,F.gy+2.58,z-0.05);
+  /* win sparkles, preallocated */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(30*3);
+  for(var j=0;j<30;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.8;
+    F.sparkPos[j*3+1]=0.7+Math.random()*1.8;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*0.8;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xd94f7a,
+      size:0.08,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(x,F.gy,z+0.3);}
+function wheel176Cat(line){
+  var F=WHEEL176,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function wheel176Award(seg){
+  var F=WHEEL176,p=F.prizes[seg];
+  F.seen[seg]=1;
+  var extra='';
+  if(seg===0||seg===5){
+    /* coin segments 0 (x2) and 5 (x1) */
+    var n=(seg===0)?2:1;
+    if(typeof REC140!=='undefined'){
+      REC140.coins+=n;
+      if(typeof rec140Save==='function')rec140Save();}
+    extra='・扭蛋幣共 x'+wheel176Coins();
+  }else if(seg===1){
+    if(typeof REC140!=='undefined'){
+      REC140.empties++;
+      if(typeof rec140Save==='function')rec140Save();
+      extra='・空罐共 x'+REC140.empties;}
+  }else if(seg===2||seg===6){
+    if(typeof SHELL131!=='undefined'){
+      var kind=F.spins%4;
+      SHELL131.kinds[kind]++;SHELL131.total++;
+      if(typeof shell131Save==='function')
+        shell131Save();
+      extra='・'+SHELL131.names[kind]
+        +'・貝殼共 '+SHELL131.total+' 顆';}
+  }else if(seg===3){
+    F.tickets++;
+    extra='・熱飲券共 x'+F.tickets
+      +'（月台小賣部兌換）';
+  }else if(seg===4){
+    if(typeof GACHA133!=='undefined'){
+      var k=F.spins%5;
+      GACHA133.kinds[k]++;GACHA133.total++;
+      if(typeof gacha133Save==='function')
+        gacha133Save();
+      extra='・'+GACHA133.names[k]
+        +'・收藏 '+GACHA133.total+' 顆';}
+  }else if(seg===7){
+    F.jackpots++;
+    if(typeof REC140!=='undefined'){
+      REC140.coins+=3;
+      if(typeof rec140Save==='function')rec140Save();}
+    if(typeof GACHA133!=='undefined'){
+      GACHA133.kinds[5]++;GACHA133.total++;
+      if(typeof gacha133Save==='function')
+        gacha133Save();
+      extra='・扭蛋幣 +3・'+GACHA133.names[5];}
+  }
+  F.msg='🎡 停在'+p.icon+p.n+'!'+extra
+    +'・圖鑑 '+wheel176N()+'/8';
+  F.msgT=4.2;
+  F.lastResult='seg'+seg;
+  wheel176Cat(p.line);
+  wheel176Save();}
+function wheel176Settle(){
+  var F=WHEEL176;
+  F.vel=0;F.phase='show';F.t=3.4;F.pulse=1;
+  /* pointer at the top: segment whose centre
+     local angle i*PI/4 + wheel angle = PI/2 */
+  var seg=Math.round((Math.PI/2-F.angle)
+    /(Math.PI/4))%8;
+  if(seg<0)seg+=8;
+  F.seg=seg;
+  var p=F.prizes[seg];
+  if(F.prizeTop)
+    F.prizeTop.material.color.setHex(p.col);
+  if(F.prize)F.prize.visible=F.inScene;
+  F.sparkT=1.6;
+  if(F.spark&&!F.spark.parent&&F.inScene)
+    scene.add(F.spark);
+  var base=(seg===7)?784:523;
+  [base,base*1.25,base*1.5,base*2].forEach(
+    function(fr,i){
+      vend123Tone('triangle',fr,fr,0.32,0.03,
+        0.05+i*0.11);});
+  vend123Noise(0.10,'bandpass',2400,1600,2,0.04,0);
+  wheel176Award(seg);
+  updateRidePrompt();}
+function wheel176Press(){
+  var F=WHEEL176;
+  wheel176Build();
+  var px=X(player.px),pz=Z(player.py);
+  var d2=(px-F.x)*(px-F.x)+(pz-F.z)*(pz-F.z);
+  if(d2>4.5*4.5)return false;
+  if(F.phase==='spin'){
+    if(!F.braked){
+      F.braked=true;
+      vend123Noise(0.12,'bandpass',900,500,2,0.05,0);
+      F.msg='🎡 煞車!瞄準停點…';
+      F.msgT=1.8;
+      F.lastResult='brake';
+    }else{
+      F.msg='🎡 已經煞車了,等它停下來';
+      F.msgT=1.4;}
+    updateRidePrompt();return true;}
+  if(F.phase==='show'){
+    F.msg='🎡 '+F.prizes[F.seg].icon
+      +F.prizes[F.seg].n+'・等一下再轉';
+    F.msgT=1.6;
+    updateRidePrompt();return true;}
+  /* idle: spin. A recycling gacha coin pays when
+     held, otherwise 10 yen (same as gacha133 /
+     crane164); launch speed varies per spin so
+     the stop is not memorised, braking is aim. */
+  var paidCoin=false;
+  if(wheel176Coins()>0
+      &&typeof rec140Save==='function'){
+    REC140.coins--;rec140Save();paidCoin=true;}
+  F.spins++;
+  F.phase='spin';F.braked=false;F.seg=-1;
+  F.vel=8.6+((F.spins*37)%10)*0.28;
+  F.lastTick=Math.floor(F.angle/(Math.PI/4));
+  F.lastResult='spin';
+  if(F.prize)F.prize.visible=false;
+  vend123Tone('square',1568,1560,0.09,0.03,0);
+  vend123Tone('square',2093,2080,0.14,0.03,0.09);
+  vend123Noise(0.25,'bandpass',1200,2400,1.5,0.04,0.15);
+  F.msg='🎡 '+(paidCoin?'扭蛋幣投入!':'10元投入!')
+    +'轉起來了・按(E)煞車瞄準';
+  F.msgT=2.4;
+  wheel176Save();
+  updateRidePrompt();return true;}
+function wheel176Update(dt){
+  var F=WHEEL176;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var d2=(px-F.x)*(px-F.x)+(pz-F.z)*(pz-F.z);
+  if(d2<26*26){
+    wheel176Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.wheel);scene.add(F.cat);
+      scene.add(F.prize);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.wheel);scene.remove(F.cat);
+      scene.remove(F.prize);
+      if(F.spark&&F.spark.parent)
+        scene.remove(F.spark);
+      F.inScene=false;}
+    /* a spin left behind settles silently so the
+       prize is never lost, like the tug pause */
+    if(F.phase==='spin')wheel176Settle();
+    if(F.phase==='show'){F.phase='idle';
+      if(F.prize)F.prize.visible=false;}
+    return;}
+  if(F.phase==='spin'){
+    F.angle+=F.vel*dt;
+    F.vel-=(F.braked?4.6:2.15)*dt;
+    var tick=Math.floor(F.angle/(Math.PI/4));
+    if(tick!==F.lastTick){
+      F.lastTick=tick;
+      if(F.vel>0.4)
+        vend123Noise(0.03,'bandpass',
+          1800+F.vel*160,1400,4,0.035,0);}
+    if(F.vel<=0)wheel176Settle();
+  }else if(F.phase==='show'){
+    F.t-=dt;
+    if(F.t<=0){
+      F.phase='idle';
+      if(F.prize)F.prize.visible=false;
+      F.msg='🎡 再轉一次?圖鑑 '+wheel176N()+'/8'
+        +(wheel176Coins()>0
+          ?'・扭蛋幣 x'+wheel176Coins():'');
+      F.msgT=2.6;
+      updateRidePrompt();}}
+  F.wheel.rotation.z=F.angle;
+  if(F.pulse>0)F.pulse=Math.max(0,F.pulse-dt*4);
+  var now=performance.now()*0.001;
+  F.cat.position.y=F.gy+0.03+F.pulse*0.10
+    +Math.sin(now*2.2)*0.008;
+  F.cat.rotation.x=-F.pulse*0.12;
+  if(F.prize&&F.prize.visible){
+    F.prize.position.y=F.gy+1.28
+      +Math.sin(now*3.2)*0.06;
+    F.prize.rotation.y=now*2.4;}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    var pos=F.sparkPos;
+    for(var j=0;j<30;j++){
+      pos[j*3+1]+=dt*0.5;
+      if(pos[j*3+1]>2.7)pos[j*3+1]=0.7;}
+    F.spark.geometry.attributes.position
+      .needsUpdate=true;
+    if(F.sparkT<=0&&F.spark.parent)
+      scene.remove(F.spark);}}
+window.__wheel176state=function(){
+  var F=WHEEL176;
+  return {phase:F.phase,seg:F.seg,
+    angle:+F.angle.toFixed(3),
+    vel:+F.vel.toFixed(2),braked:F.braked,
+    n:wheel176N(),spins:F.spins,
+    jackpots:F.jackpots,tickets:F.tickets,
+    coins:wheel176Coins(),
+    empties:(typeof REC140!=='undefined')
+      ?REC140.empties:-1,
+    shells:(typeof SHELL131!=='undefined')
+      ?SHELL131.total:-1,
+    charms:(typeof GACHA133!=='undefined')
+      ?GACHA133.total:-1,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:wheel176Label()};};
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -41238,6 +41711,11 @@ function nearInteract(){
     var dk0=distM(player.px,player.py,LOCK170.px,LOCK170.py);
     if(dk0<3.2)consider('lock170',0,dk0-0.35,
       lock170Label());}
+  if(X(player.px)>-8&&X(player.px)<0
+      &&Z(player.py)>8&&Z(player.py)<15){
+    var dwh=distM(player.px,player.py,WHEEL176.px,WHEEL176.py);
+    if(dwh<2.6)consider('wheel176',0,dwh-0.35,
+      wheel176Label());}
   if(X(player.px)>15.5&&Z(player.py)>7.5&&Z(player.py)<15.5){
     var dtk=distM(player.px,player.py,TAIKO174.px,TAIKO174.py);
     if(dtk<3.2)consider('taiko174',0,dtk-0.35,
@@ -41429,6 +41907,7 @@ function doInteract(it){
   if(it.kind==='see172')return see172Press();
   if(it.kind==='tug173')return tug173Press();
   if(it.kind==='taiko174')return taiko174Press();
+  if(it.kind==='wheel176')return wheel176Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -42006,6 +42485,9 @@ function interactE(){
   if(playing){
     if(maiSong&&maiSong.state==='result'){maiResultNext();return;}
     stopPlay();return;}
+  if(typeof WHEEL176!=='undefined'
+      &&WHEEL176.phase==='spin'){
+    if(wheel176Press())return;}
   if(TAIKO174.phase==='demo'||TAIKO174.phase==='player'){
     if(taiko174Press())return;}
   if(ROPE162.state!=='idle'){rope162Press();return;}
@@ -42120,6 +42602,8 @@ function interactE(){
   if(itV&&itV.kind==='tug173'&&itV.dist<3.05){
     doInteract(itV);return;}
   if(itV&&itV.kind==='taiko174'&&itV.dist<2.85){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='wheel176'&&itV.dist<2.25){
     doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
@@ -42387,6 +42871,9 @@ function updateRidePrompt(){
   }else if(itVp&&itVp.kind==='sandcastle'&&itVp.dist<2.05){
     prompt166Show();
     prompt166Text(itVp.label);
+  }else if(itVp&&itVp.kind==='wheel176'&&itVp.dist<2.25){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='taiko174'&&itVp.dist<2.85){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
@@ -43079,6 +43566,7 @@ function frame(now){
   see172Update(dt); /* v0.10.172 */
   tug173Update(dt); /* v0.10.173 */
   taiko174Update(dt); /* v0.10.174 */
+  wheel176Update(dt); /* v0.10.176 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -43181,7 +43669,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.175',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.177',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
