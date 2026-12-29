@@ -17304,6 +17304,9 @@ var MAP149_MARKERS=[
   [-17.9,-11.0,'🪢 貓咪拔河','#d9534f',-14,-11],
   [18.55,11.0,'🥁 貓咪太鼓','#d23b2e',14,-14],
   [-4.5,11.55,'🎡 幸運轉盤','#d94f7a',-16,14],
+  [-3.8,30.2,'🍦 冰淇淋攤','#f28bb4',-14,16],
+  [17.75,21.55,'🧳 行李推車','#2e8b8b',-18,14],
+  [12.45,5.7,'💿 黑膠試聽角','#f2c14e',-26,-2],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -41417,6 +41420,1623 @@ window.__wheel176state=function(){
     label:wheel176Label()};};
 
 
+/* ---- v0.10.178 south-shore cat ice-cream cart ---- */
+/* Interaction loop round (new idea; the v0.10.176
+   candidate "kite relay" was too close to the
+   v0.10.158 kite): an ice-cream cart on the south
+   beach (-3.80,30.20), striped umbrella, three
+   tubs (strawberry/matcha/mango), a vendor cat on
+   a crate behind the counter and a customer cat
+   waiting east. Press E to take the order: the
+   customer wants three scoops in a set order (the
+   six permutations are the atlas). The scoop arm
+   swings over the tubs, faster each scoop; press
+   E to stop it over a tub and that flavour lands
+   on the cone. Stop in a gap and the scoop splats
+   on the ground -- two splats and the order is off.
+   Three scoops stacked, the cone is served to the
+   customer: exact order is a perfect serve (atlas
+   + the customer pays a recycling gacha coin into
+   REC140), wrong order still gets eaten with a
+   comment. Rain slows the swing under the
+   umbrella. Walking away freezes the swing (the
+   v0.10.175 tug lesson: nothing runs unattended);
+   a serve left behind completes silently so the
+   reward is never lost. Served/perfect/atlas/
+   splats persist in localStorage; a nearby idle
+   cat sometimes comments. Purely local visual/
+   sound: judgement/chart/multiplayer protocol/
+   collision/layout, cabinets/furniture, indoor
+   ~4000K + lights, NPC purple/white pool and
+   tejun untouched, message board stays removed,
+   no tails on the cats (user ruling).
+   Optimisation: cart+umbrella+tubs+ring+crate
+   merged to one vertex-colour mesh (+sign canvas
+   +scoop arm +cone group +two cats reusing
+   see172CatMesh = 6 idle draws; the three scoop
+   spheres are prebuilt and recoloured, never
+   allocated per scoop; splat disc and sparkles
+   only while shown), lazy-built and scene-removed
+   beyond 26m, prompt scan gated to the south-west
+   band, swing maths zero-alloc. */
+var ICE178={x:-3.80,z:30.20,gy:0.02,px:0,py:0,
+  phase:'idle',t:0,swing:0,armX:0,
+  order:[0,1,2],orderIdx:0,stack:[],splats:0,
+  serveT:0,perfect:false,served:0,perfects:0,
+  totalSplats:0,seen:{},msg:'',msgT:0,catCd:0,
+  lastResult:'',pulse:0,splatT:0,sparkT:0,
+  body:null,sign:null,arm:null,cone:null,
+  scoops:[],vendor:null,customer:null,
+  splat:null,spark:null,sparkPos:null,
+  inScene:false,
+  flavors:[
+    {n:'草莓',icon:'🍓',col:0xf28bb4},
+    {n:'抹茶',icon:'🍵',col:0x7fb069},
+    {n:'芒果',icon:'🥭',col:0xf2a541}],
+  perms:[[0,1,2],[1,2,0],[2,0,1],
+         [2,1,0],[0,2,1],[1,0,2]],
+  tubX:[-0.6,0,0.6]};
+ICE178.px=50+ICE178.x/SX;
+ICE178.py=50+ICE178.z/SZ;
+try{var _ic178=JSON.parse(
+    localStorage.getItem('ice178')||'{}');
+  ICE178.seen=_ic178.seen||{};
+  ICE178.served=_ic178.served||0;
+  ICE178.perfects=_ic178.perfects||0;
+  ICE178.totalSplats=_ic178.splats||0;
+  ICE178.orderIdx=_ic178.orderIdx||0;}catch(e){}
+window.__ice178=ICE178;
+function ice178Save(){
+  try{localStorage.setItem('ice178',
+    JSON.stringify({seen:ICE178.seen,
+      served:ICE178.served,
+      perfects:ICE178.perfects,
+      splats:ICE178.totalSplats,
+      orderIdx:ICE178.orderIdx}));}catch(e){}}
+function ice178N(){
+  return Object.keys(ICE178.seen).length;}
+function ice178OrderStr(){
+  var F=ICE178,s='';
+  for(var i=0;i<3;i++){
+    if(i)s+='→';
+    s+=F.flavors[F.order[i]].icon;
+    if(i<F.stack.length)
+      s+=(F.stack[i]===F.order[i]?'✓':'✗');}
+  return s;}
+function ice178Label(){
+  var F=ICE178;
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='scoop')
+    return '🍦 客人要 '+ice178OrderStr()
+      +'・第 '+(F.stack.length+1)
+      +' 球・挖勺停在桶上按(E)';
+  if(F.phase==='serve')
+    return '🍦 出餐中…'+ice178OrderStr();
+  return '🍦 貓咪冰淇淋攤・按(E)接單'
+    +'・完美圖鑑 '+ice178N()+'/6'
+    +'・已出餐 '+F.served;}
+function ice178Build(){
+  var F=ICE178;
+  if(F.body)return;
+  var x=F.x,z=F.z,parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(x+dx,F.gy+dy,z+dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    add(g,dx,dy,dz,col);}
+  /* standing ring north of the cart */
+  var ring=new THREE.RingGeometry(0.5,0.62,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.015,-1.45,0xf28bb4);
+  var disc=new THREE.CircleGeometry(0.5,36);
+  disc.rotateX(-Math.PI/2);
+  add(disc,0,0.010,-1.45,0xfdf0f4);
+  /* cart body, counter, front stripes */
+  box(2.0,0.85,0.95,0,0.55,0,0x9fd8c9);
+  box(2.14,0.07,1.05,0,1.01,0,0xfdf6e8);
+  box(2.0,0.16,0.03,0,0.82,-0.49,0xf28bb4);
+  box(2.0,0.16,0.03,0,0.42,-0.49,0xfdf6e8);
+  box(0.5,0.30,0.03,-0.62,0.60,-0.50,0x5a8a7a);
+  /* wheels + push handles east */
+  [-0.72,0.72].forEach(function(wx){
+    var wh=new THREE.CylinderGeometry(0.28,0.28,0.09,20);
+    wh.rotateX(Math.PI/2);
+    add(wh,wx,0.28,-0.30,0x3a2c20);
+    var hub=new THREE.CylinderGeometry(0.09,0.09,0.11,12);
+    hub.rotateX(Math.PI/2);
+    add(hub,wx,0.28,-0.30,0xd9c9a8);});
+  box(0.55,0.05,0.05,1.25,0.85,-0.30,0x8a6844,0.25);
+  box(0.55,0.05,0.05,1.25,0.85,0.30,0x8a6844,0.25);
+  /* three tubs on the counter, flavour tops */
+  for(var i=0;i<3;i++){
+    var tub=new THREE.CylinderGeometry(0.26,0.23,0.20,20);
+    add(tub,F.tubX[i],1.14,0.08,0xc8ccd4);
+    var top=new THREE.SphereGeometry(0.235,18,12);
+    top.scale(1,0.42,1);
+    add(top,F.tubX[i],1.24,0.08,F.flavors[i].col);}
+  /* cone holder west end of the counter */
+  box(0.22,0.16,0.22,-1.02,1.12,-0.28,0x8a6844);
+  /* umbrella: pole south-east, striped canopy */
+  var pole=new THREE.CylinderGeometry(0.035,0.035,2.5,10);
+  add(pole,0.88,1.25,0.34,0x8a6844);
+  var canopy=new THREE.ConeGeometry(1.55,0.48,24);
+  add(canopy,0.10,2.52,0.05,0xf28bb4);
+  for(var w=0;w<4;w++){
+    var wedge=new THREE.ConeGeometry(1.56,0.49,6,1,
+      true,w*Math.PI/2+0.4,Math.PI/4);
+    add(wedge,0.10,2.525,0.05,0xfdf6e8);}
+  var finial=new THREE.SphereGeometry(0.07,12,10);
+  add(finial,0.10,2.82,0.05,0xf2c14e);
+  /* sign posts north corners */
+  box(0.06,1.15,0.06,-0.85,1.55,-0.48,0x8a6844);
+  box(0.06,1.15,0.06,0.85,1.55,-0.48,0x8a6844);
+  /* vendor crate south, cone crate east */
+  box(0.62,0.50,0.62,0.35,0.25,0.95,0xa8845c);
+  box(0.52,0.34,0.42,1.30,0.17,0.55,0xa8845c);
+  [[1.18,0xd9a86c],[1.34,0xe8c39a],[1.46,0xd9a86c]]
+    .forEach(function(c){
+      var cn=new THREE.ConeGeometry(0.07,0.24,10);
+      cn.rotateX(Math.PI);
+      add(cn,c[0],0.44,0.55,c[1]);});
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  /* scoop arm: bar + cup, slides over the tubs */
+  var aparts=[];
+  var bar=new THREE.BoxGeometry(0.07,0.07,0.62);
+  bar.translate(0,0.16,-0.10);
+  aparts.push(umb137Paint(bar,0x8a6844));
+  var cup=new THREE.SphereGeometry(0.13,16,12);
+  cup.scale(1,0.62,1);cup.translate(0,0,0);
+  aparts.push(umb137Paint(cup,0xc8ccd4));
+  var knob=new THREE.SphereGeometry(0.055,10,8);
+  knob.translate(0,0.16,-0.44);
+  aparts.push(umb137Paint(knob,0xd94f7a));
+  F.arm=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(aparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.5,metalness:0.25,
+      side:THREE.DoubleSide}));
+  F.arm.castShadow=true;
+  F.arm.position.set(x,F.gy+1.42,z+0.08);
+  /* the cone being built, three prebuilt scoops */
+  F.cone=new THREE.Group();
+  var coneMesh=new THREE.Mesh(
+    new THREE.ConeGeometry(0.13,0.34,14),
+    new THREE.MeshStandardMaterial({color:0xd9a86c,
+      roughness:0.85}));
+  coneMesh.rotation.x=Math.PI;
+  coneMesh.position.y=0.17;
+  coneMesh.castShadow=true;
+  F.cone.add(coneMesh);
+  F.scoops=[];
+  for(var s=0;s<3;s++){
+    var sc=new THREE.Mesh(
+      new THREE.SphereGeometry(0.145-s*0.018,18,14),
+      new THREE.MeshStandardMaterial({color:0xffffff,
+        roughness:0.55}));
+    sc.scale.set(1,0.86,1);
+    sc.position.y=0.40+s*0.20;
+    sc.castShadow=true;
+    sc.visible=false;
+    F.cone.add(sc);
+    F.scoops.push(sc);}
+  F.cone.position.set(x-1.02,F.gy+1.20,z-0.28);
+  /* vendor cat on the crate facing north,
+     customer cat east facing west; no tails */
+  F.vendor=see172CatMesh(0xf2e3c8,0xf28bb4);
+  F.vendor.position.set(x+0.35,F.gy+0.52,z+0.95);
+  F.vendor.rotation.y=Math.PI/2;
+  F.vendor.scale.set(1.3,1.3,1.3);
+  F.customer=see172CatMesh(0x9aa4ae,0xf2a541);
+  F.customer.position.set(x+1.62,F.gy+0.02,z-0.72);
+  F.customer.rotation.y=Math.PI;
+  F.customer.scale.set(1.25,1.25,1.25);
+  /* splat disc, shown where a scoop drops */
+  F.splat=new THREE.Mesh(
+    new THREE.CircleGeometry(0.20,20),
+    new THREE.MeshStandardMaterial({color:0xf28bb4,
+      roughness:0.35,transparent:true,opacity:0.92}));
+  F.splat.rotation.x=-Math.PI/2;
+  F.splat.position.set(x,F.gy+0.02,z-0.78);
+  F.splat.visible=false;
+  /* sign facing north (the promenade side) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=160;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf0f4';sg.fillRect(0,0,512,160);
+  sg.strokeStyle='#f28bb4';sg.lineWidth=10;
+  sg.strokeRect(10,10,492,140);
+  sg.textAlign='center';
+  sg.font='64px sans-serif';
+  sg.fillText('🍦',92,108);
+  sg.font='bold 56px sans-serif';sg.fillStyle='#8a2a48';
+  sg.fillText('冰淇淋攤',322,88);
+  sg.font='bold 32px sans-serif';sg.fillStyle='#c96a8a';
+  sg.fillText('照順序疊三球',322,134);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.66,0.44),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.18,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(x,F.gy+1.90,z-0.50);
+  F.sign.rotation.y=Math.PI;
+  /* perfect-serve sparkles, preallocated */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(30*3);
+  for(var j=0;j<30;j++){
+    F.sparkPos[j*3]=1.1+Math.random()*1.1;
+    F.sparkPos[j*3+1]=0.6+Math.random()*1.6;
+    F.sparkPos[j*3+2]=-1.1+Math.random()*0.8;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xf28bb4,
+      size:0.08,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(x,F.gy,z);}
+function ice178Cat(line){
+  var F=ICE178,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function ice178NewOrder(){
+  var F=ICE178;
+  F.order=F.perms[F.orderIdx%6].slice();
+  F.stack=[];F.splats=0;
+  for(var i=0;i<3;i++)
+    if(F.scoops[i])F.scoops[i].visible=false;
+  if(F.cone)F.cone.position.set(
+    F.x-1.02,F.gy+1.20,F.z-0.28);}
+function ice178FinishServe(){
+  var F=ICE178;
+  F.served++;
+  if(F.perfect){
+    F.perfects++;
+    F.seen[F.orderIdx%6]=1;
+    if(typeof REC140!=='undefined'){
+      REC140.coins++;
+      if(typeof rec140Save==='function')rec140Save();}}
+  F.orderIdx++;
+  F.phase='idle';F.pulse=1;
+  F.msg=F.perfect
+    ?'🍦 完美出餐!客人付了一枚扭蛋幣・圖鑑 '
+      +ice178N()+'/6'
+    :'🍦 出餐了,客人說順序不對但還是好吃喵';
+  F.msgT=4.2;
+  F.lastResult=F.perfect?'perfect':'served';
+  ice178Cat(F.perfect
+    ?'三球順序全對喵,這攤是專業的'
+    :'順序錯了喵,但冰淇淋還是冰淇淋');
+  ice178Save();
+  ice178NewOrder();
+  updateRidePrompt();}
+function ice178Press(){
+  var F=ICE178;
+  ice178Build();
+  var px=X(player.px),pz=Z(player.py);
+  var d2=(px-F.x)*(px-F.x)+(pz-F.z)*(pz-F.z);
+  if(d2>4.5*4.5)return false;
+  if(F.phase==='serve'){
+    F.msg='🍦 出餐中,等客人接過去';
+    F.msgT=1.4;
+    updateRidePrompt();return true;}
+  if(F.phase==='idle'){
+    ice178NewOrder();
+    F.phase='scoop';F.swing=0;
+    F.msg='🍦 客人要 '+ice178OrderStr()
+      +'・挖勺停在桶上按(E)'
+      +((typeof WX!=='undefined'&&WX.rain>0.5)
+        ?'・雨天傘下慢慢挖':'');
+    F.msgT=3.0;
+    F.lastResult='order';
+    vend123Tone('square',1319,1310,0.09,0.03,0);
+    vend123Tone('square',1760,1750,0.13,0.03,0.09);
+    updateRidePrompt();return true;}
+  /* scooping: stop the arm, nearest tub wins */
+  var best=-1,bd=1e9;
+  for(var i=0;i<3;i++){
+    var dd=Math.abs(F.armX-F.tubX[i]);
+    if(dd<bd){bd=dd;best=i;}}
+  if(bd>0.20){
+    F.splats++;F.totalSplats++;F.splatT=2.2;
+    if(F.splat){
+      F.splat.position.x=F.x+F.armX;
+      F.splat.material.color.setHex(
+        F.flavors[F.order[F.stack.length]].col);
+      F.splat.visible=F.inScene;}
+    vend123Noise(0.16,'lowpass',700,240,1,0.09,0);
+    if(F.splats>=2){
+      F.phase='idle';
+      F.orderIdx++;
+      F.msg='🍦 掉兩球了,客人搖搖頭走了…再接一單?';
+      F.msgT=3.6;
+      F.lastResult='failed';
+      ice178Save();
+      ice178NewOrder();
+    }else{
+      F.msg='🍦 啪!掉在地上了(掉球 '
+        +F.splats+'/2)・再挖一次';
+      F.msgT=2.6;
+      F.lastResult='splat';}
+    ice178Save();
+    updateRidePrompt();return true;}
+  var want=F.order[F.stack.length];
+  F.stack.push(best);
+  var sc=F.scoops[F.stack.length-1];
+  if(sc){
+    sc.material.color.setHex(F.flavors[best].col);
+    sc.visible=true;}
+  vend123Noise(0.10,'bandpass',1500,900,2,0.05,0);
+  vend123Tone('triangle',
+    660+F.stack.length*180,
+    650+F.stack.length*180,0.16,0.04,0.03);
+  if(F.stack.length>=3){
+    F.perfect=(F.stack[0]===F.order[0]
+      &&F.stack[1]===F.order[1]
+      &&F.stack[2]===F.order[2]);
+    F.phase='serve';F.serveT=2.4;
+    F.msg='🍦 三球疊好 '+ice178OrderStr()+'・出餐!';
+    F.msgT=2.6;
+    F.lastResult='serve';
+  }else{
+    F.msg=(best===want?'🍦 對!':'🍦 咦,這球是'
+      +F.flavors[best].icon+F.flavors[best].n+'…')
+      +' '+ice178OrderStr()+'・下一球挖勺變快';
+    F.msgT=2.4;
+    F.lastResult='scoop'+best;}
+  updateRidePrompt();return true;}
+function ice178Update(dt){
+  var F=ICE178;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var d2=(px-F.x)*(px-F.x)+(pz-F.z)*(pz-F.z);
+  if(d2<26*26){
+    ice178Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.arm);scene.add(F.cone);
+      scene.add(F.vendor);scene.add(F.customer);
+      scene.add(F.splat);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.arm);scene.remove(F.cone);
+      scene.remove(F.vendor);scene.remove(F.customer);
+      scene.remove(F.splat);
+      if(F.spark&&F.spark.parent)
+        scene.remove(F.spark);
+      F.inScene=false;}
+    /* a serve left behind completes silently so
+       the coin/atlas are never lost; a half-built
+       order simply waits, swing frozen */
+    if(F.phase==='serve')ice178FinishServe();
+    return;}
+  var near=d2<4.2*4.2;
+  if(F.phase==='scoop'&&near){
+    var speed=1.55+F.stack.length*0.38;
+    if(typeof WX!=='undefined'&&WX.rain>0.5)
+      speed*=0.8;
+    F.swing+=dt*speed;
+    F.armX=Math.sin(F.swing)*0.86;}
+  if(F.phase==='serve'&&near){
+    F.serveT-=dt;
+    var k=1-Math.max(0,F.serveT)/2.4;
+    var e=k*k*(3-2*k);
+    F.cone.position.set(
+      F.x-1.02+(1.02+1.30)*e,
+      F.gy+1.20-0.42*e+Math.sin(k*Math.PI)*0.22,
+      F.z-0.28-0.30*e);
+    if(F.serveT<=0){
+      if(F.perfect){
+        F.sparkT=1.6;
+        if(F.spark&&!F.spark.parent)
+          scene.add(F.spark);
+        [784,988,1175,1568].forEach(
+          function(fr,i){
+            vend123Tone('triangle',fr,fr,0.3,
+              0.035,0.05+i*0.11);});}
+      else vend123Tone('triangle',587,580,0.3,0.035,0);
+      ice178FinishServe();}}
+  F.arm.position.x=F.x+F.armX;
+  F.arm.position.y=F.gy+1.42
+    +(F.phase==='scoop'?Math.sin(F.swing*2)*0.02:0);
+  if(F.pulse>0)F.pulse=Math.max(0,F.pulse-dt*3);
+  var now=performance.now()*0.001;
+  F.customer.position.y=F.gy+0.02+F.pulse*0.16
+    +Math.abs(Math.sin(now*2.4))*0.012;
+  F.vendor.position.y=F.gy+0.52
+    +Math.sin(now*1.9)*0.008;
+  F.vendor.rotation.x=(F.phase==='scoop')
+    ?Math.sin(F.swing)*0.06:0;
+  if(F.splatT>0){
+    F.splatT-=dt;
+    if(F.splatT<=0&&F.splat)F.splat.visible=false;}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    var pos=F.sparkPos;
+    for(var j=0;j<30;j++){
+      pos[j*3+1]+=dt*0.5;
+      if(pos[j*3+1]>2.3)pos[j*3+1]=0.6;}
+    F.spark.geometry.attributes.position
+      .needsUpdate=true;
+    if(F.sparkT<=0&&F.spark.parent)
+      scene.remove(F.spark);}}
+window.__ice178state=function(){
+  var F=ICE178;
+  return {phase:F.phase,armX:+F.armX.toFixed(3),
+    order:F.order.slice(),stack:F.stack.slice(),
+    splats:F.splats,perfect:F.perfect,
+    served:F.served,perfects:F.perfects,
+    totalSplats:F.totalSplats,n:ice178N(),
+    coins:(typeof REC140!=='undefined')
+      ?REC140.coins:-1,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:ice178Label()};};
+
+
+/* ---- v0.10.179 east-platform cat luggage cart ---- */
+/* Interaction loop round (the v0.10.178 candidate):
+   a luggage cart on the east station deck west strip
+   (17.75,21.55), clear of the stamp stand (z19.6) and
+   the departure bell (z24.6); a customer cat waits
+   east of it with three bags (big/med/small) in a row.
+   Press E to take the order, then stand by a bag and
+   press E to load it -- big->med->small stacks
+   steady, any other order makes the cart visibly
+   wobble and build wobble faster. Loaded, the cart
+   rides in front of the player (heading smoothed,
+   move speed capped while pushing, joystick same
+   path) to the glowing delivery ring: north end
+   (18.60,12.90) and south end (19.00,26.60)
+   alternate, and if the sea train happens to be
+   dwelling with doors open when loading finishes
+   the ring moves to the nearest door instead (read
+   only -- train schedule/boarding untouched).
+   Sharp turns and trying to run build wobble; rain
+   on the deck builds it faster; full wobble drops
+   the top bag (push pauses, E by the bag reloads
+   it, wobble resets). In the ring, E unloads one
+   bag at a time to the waiting recipient cat.
+   Correct stack order and no drops = perfect
+   delivery (destination atlas + customer pays a
+   recycling gacha coin into REC140); otherwise it
+   still completes with a comment and no coin.
+   Walking away pauses the push and freezes the
+   order (v0.10.175 tug lesson); come back and press
+   E by the cart to resume. After delivery the empty
+   cart can be pushed back to its home ring, or left
+   where it is. Done/perfects/drops/atlas persist in
+   localStorage; a nearby idle cat sometimes
+   comments. Purely local visual/sound: judgement/
+   chart/multiplayer protocol/collision/layout,
+   cabinets/furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun, train schedule
+   untouched, message board stays removed, no tails
+   on the cats (user ruling).
+   Optimisation: cart frame+wheels+rails merged to
+   one vertex-colour mesh, each bag one merged mesh,
+   cats reuse see172CatMesh (+sign canvas = 6 idle
+   draws; ring + recipient only during a delivery),
+   lazy-built and scene-removed beyond 26m of home
+   or cart, prompt scan gated to the east band,
+   push/wobble maths zero-alloc. */
+var CART179={x:17.75,z:21.55,gy:0.62,px:0,py:0,
+  phase:'idle',paused:false,msg:'',msgT:0,catCd:0,
+  cartX:17.75,cartZ:21.55,heading:0,prevHeading:0,
+  stackArr:[],ground:[true,true,true],
+  destKind:'north',destX:18.60,destZ:12.90,
+  destIdx:0,wobble:0,dropsOrder:0,unloaded:0,
+  done:0,perfects:0,drops:0,seen:{},
+  lastResult:'',pulse:0,sparkT:0,dropT:0,grace:0,
+  dropBag:-1,recipT:0,inScene:false,
+  cart:null,sign:null,ring:null,customer:null,
+  recipient:null,bags:[],spark:null,sparkPos:null,
+  bagDefs:[
+    {n:'大件',icon:'🧳',col:0x2e8b8b,
+     w:0.62,h:0.42,d:0.30,gx:18.95,gz:20.70},
+    {n:'中件',icon:'🎒',col:0xe85d4f,
+     w:0.50,h:0.34,d:0.26,gx:18.95,gz:21.55},
+    {n:'小件',icon:'👜',col:0xf2a541,
+     w:0.38,h:0.26,d:0.22,gx:18.95,gz:22.40}],
+  dests:{
+    north:{x:18.60,z:12.90,rx:19.45,rz:12.10,
+      n:'月台北端'},
+    south:{x:19.00,z:26.60,rx:19.55,rz:27.35,
+      n:'月台南端'},
+    train:{x:19.35,z:15.40,rx:19.55,rz:14.50,
+      n:'列車門邊'}}};
+CART179.px=50+CART179.x/SX;
+CART179.py=50+CART179.z/SZ;
+try{var _ct179=JSON.parse(
+    localStorage.getItem('cart179')||'{}');
+  CART179.seen=_ct179.seen||{};
+  CART179.done=_ct179.done||0;
+  CART179.perfects=_ct179.perfects||0;
+  CART179.drops=_ct179.drops||0;
+  CART179.destIdx=_ct179.destIdx||0;}catch(e){}
+window.__cart179=CART179;
+function cart179Save(){
+  try{localStorage.setItem('cart179',
+    JSON.stringify({seen:CART179.seen,
+      done:CART179.done,
+      perfects:CART179.perfects,
+      drops:CART179.drops,
+      destIdx:CART179.destIdx}));}catch(e){}}
+function cart179N(){
+  return Object.keys(CART179.seen).length;}
+function cart179Wrong(){
+  var s=CART179.stackArr;
+  for(var i=0;i<s.length;i++)if(s[i]!==i)return true;
+  return false;}
+function cart179PickDest(){
+  /* read-only train check: dwelling with doors open
+     moves the ring to the door farthest from home;
+     otherwise north/south ends alternate */
+  var F=CART179;
+  if(typeof TRAIN132!=='undefined'
+      &&TRAIN132.state==='dwell'&&TRAIN132.doors>0.5){
+    var dz=TRAIN132.x-2.6;
+    F.dests.train.z=dz;
+    F.dests.train.rz=dz-0.9;
+    return 'train';}
+  return (F.destIdx%2===0)?'north':'south';}
+function cart179StackStr(){
+  var F=CART179,s='';
+  for(var i=0;i<F.stackArr.length;i++){
+    if(i)s+='→';
+    s+=F.bagDefs[F.stackArr[i]].n;}
+  return s||'空車';}
+function cart179NearBag(){
+  var F=CART179,px=X(player.px),pz=Z(player.py);
+  var best=-1,bd=1e9;
+  for(var i=0;i<3;i++){
+    if(!F.ground[i])continue;
+    var b=F.bags[i];if(!b)continue;
+    var dx=px-b.position.x,dz=pz-b.position.z;
+    var d=dx*dx+dz*dz;
+    if(d<bd){bd=d;best=i;}}
+  return {i:best,d:Math.sqrt(bd)};}
+function cart179Label(){
+  var F=CART179;
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='stack'){
+    var nb=cart179NearBag();
+    if(nb.i>=0&&nb.d<2.4)
+      return '🧳 按(E)把'+F.bagDefs[nb.i].n
+        +'搬上推車(大→中→小最穩)・已疊 '
+        +cart179StackStr();
+    return '🧳 站到行李旁按(E)逐件搬上推車'
+      +'・已疊 '+cart179StackStr();}
+  if(F.phase==='dropped')
+    return '🧳 行李掉了!站到旁邊按(E)撿回疊上';
+  if(F.phase==='push'||F.phase==='return'){
+    if(F.paused)
+      return '🧳 推車停在這裡・按(E)繼續推';
+    var dx=F.cartX-F.destX,dz=F.cartZ-F.destZ;
+    if(dx*dx+dz*dz<1.1*1.1){
+      if(F.phase==='return')
+        return '🧳 到家了,推車停回原位';
+      return '🧳 到交付圈了・按(E)卸下一件給客人貓'
+        +'(剩 '+(3-F.unloaded)+' 件)';}
+    var w=F.wobble>0.65?'・⚠搖晃快滿了,慢一點!'
+      :(F.wobble>0.35?'・有點搖,轉彎放慢':'');
+    return '🧳 推車去'+(F.phase==='return'
+      ?'原位':F.dests[F.destKind].n)+w;}
+  return '🧳 貓咪行李推車快遞・按(E)接單'
+    +'・交付圖鑑 '+cart179N()+'/3'
+    +'・已送 '+F.done;}
+function cart179BagMesh(def){
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  add(new THREE.BoxGeometry(def.w,def.h,def.d),
+    0,def.h/2,0,def.col);
+  /* straps + handle + paper tag */
+  add(new THREE.BoxGeometry(def.w+0.02,def.h*0.9,0.05),
+    0,def.h/2,-def.d*0.28,0x5a4632);
+  add(new THREE.BoxGeometry(def.w+0.02,def.h*0.9,0.05),
+    0,def.h/2,def.d*0.28,0x5a4632);
+  add(new THREE.BoxGeometry(def.w*0.42,0.045,0.05),
+    0,def.h+0.055,0,0x3a2c20);
+  add(new THREE.BoxGeometry(0.045,0.09,0.045),
+    -def.w*0.18,def.h+0.02,0,0x3a2c20);
+  add(new THREE.BoxGeometry(0.045,0.09,0.045),
+    def.w*0.18,def.h+0.02,0,0x3a2c20);
+  add(new THREE.BoxGeometry(0.13,0.17,0.015),
+    def.w*0.30,def.h*0.62,def.d/2+0.01,0xfdf6e8);
+  var m=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.75,metalness:0.02,
+      side:THREE.DoubleSide}));
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function cart179Build(){
+  var F=CART179;
+  if(F.cart)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    add(g,dx,dy,dz,col);}
+  /* local forward is -z (north at heading 0) */
+  box(0.80,0.06,1.06,0,0.34,0,0x8a6844);
+  box(0.84,0.05,1.10,0,0.30,0,0x6b4e30);
+  /* side rails + front rail */
+  [-0.40,0.40].forEach(function(rx){
+    box(0.045,0.045,1.06,rx,0.72,0,0xc8ccd4);
+    box(0.045,0.38,0.045,rx,0.53,-0.50,0xc8ccd4);
+    box(0.045,0.38,0.045,rx,0.53,0.50,0xc8ccd4);
+    box(0.045,0.38,0.045,rx,0.53,0,0xc8ccd4);});
+  box(0.84,0.045,0.045,0,0.72,-0.52,0xc8ccd4);
+  /* push handle at the back (+z) */
+  box(0.05,0.55,0.05,-0.34,0.62,0.60,0x8a6844,0,-0.35);
+  box(0.05,0.55,0.05,0.34,0.62,0.60,0x8a6844,0,-0.35);
+  box(0.74,0.055,0.055,0,0.88,0.69,0xd94f4f);
+  /* wheels: two big back, two small front casters */
+  [-0.36,0.36].forEach(function(wx){
+    var wh=new THREE.CylinderGeometry(0.19,0.19,0.07,18);
+    wh.rotateZ(Math.PI/2);
+    add(wh,wx,0.19,0.40,0x3a2c20);
+    var hub=new THREE.CylinderGeometry(0.07,0.07,0.09,10);
+    hub.rotateZ(Math.PI/2);
+    add(hub,wx,0.19,0.40,0xd9c9a8);
+    var ca=new THREE.CylinderGeometry(0.10,0.10,0.06,14);
+    ca.rotateZ(Math.PI/2);
+    add(ca,wx,0.10,-0.44,0x3a2c20);});
+  /* little flag pole + flag on the front rail */
+  box(0.03,0.62,0.03,0.38,1.0,-0.50,0x8a6844);
+  box(0.30,0.18,0.015,0.22,1.24,-0.50,0xf2a541);
+  F.cart=new THREE.Group();
+  var body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.65,metalness:0.15,
+      side:THREE.DoubleSide}));
+  body.castShadow=true;body.receiveShadow=true;
+  F.cart.add(body);
+  /* sign on the back rail, facing the pusher */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#2e8b8b';sg.lineWidth=10;
+  sg.strokeRect(10,10,492,130);
+  sg.textAlign='center';
+  sg.font='58px sans-serif';
+  sg.fillText('🧳',84,102);
+  sg.font='bold 52px sans-serif';sg.fillStyle='#1f5a5a';
+  sg.fillText('行李快遞',318,84);
+  sg.font='bold 30px sans-serif';sg.fillStyle='#c96a2a';
+  sg.fillText('大→中→小・慢慢推',318,128);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.72,0.21),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.16,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(0,0.62,0.545);
+  F.cart.add(F.sign);
+  F.cart.position.set(F.cartX,F.gy,F.cartZ);
+  /* three bags in a row east of the cart */
+  F.bags=[];
+  for(var i=0;i<3;i++){
+    var b=cart179BagMesh(F.bagDefs[i]);
+    b.position.set(F.bagDefs[i].gx,F.gy,
+      F.bagDefs[i].gz);
+    b.rotation.y=Math.PI/2;
+    F.bags.push(b);}
+  /* customer cat east-north, facing the cart; no tail */
+  F.customer=see172CatMesh(0xd9b48a,0x2e8b8b);
+  F.customer.position.set(19.30,F.gy,23.25);
+  F.customer.rotation.y=Math.PI*0.82;
+  F.customer.scale.set(1.25,1.25,1.25);
+  /* recipient cat, shown at the destination ring */
+  F.recipient=see172CatMesh(0x8a93a8,0xe85d4f);
+  F.recipient.scale.set(1.25,1.25,1.25);
+  F.recipient.visible=false;
+  /* glowing delivery ring, shown during a delivery */
+  var rp=[];
+  var ring=new THREE.RingGeometry(0.78,0.95,40);
+  ring.rotateX(-Math.PI/2);ring.translate(0,0.02,0);
+  rp.push(umb137Paint(ring,0xf2c14e));
+  var disc=new THREE.CircleGeometry(0.78,40);
+  disc.rotateX(-Math.PI/2);disc.translate(0,0.012,0);
+  rp.push(umb137Paint(disc,0xfdf3d8));
+  F.ring=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(rp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,emissive:0xf2c14e,
+      emissiveIntensity:0.35,
+      side:THREE.DoubleSide,transparent:true,
+      opacity:0.92}));
+  F.ring.visible=false;
+  /* perfect-delivery sparkles, preallocated */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(30*3);
+  for(var j=0;j<30;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.8;
+    F.sparkPos[j*3+1]=0.4+Math.random()*1.7;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.8;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xf2c14e,
+      size:0.08,transparent:true,opacity:0.95,
+      depthWrite:false}));}
+function cart179Cat(line){
+  var F=CART179,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function cart179StackY(){
+  var F=CART179,y=0.37;
+  for(var i=0;i<F.stackArr.length;i++)
+    y+=F.bagDefs[F.stackArr[i]].h+0.02;
+  return y;}
+function cart179Load(i){
+  var F=CART179;
+  F.ground[i]=false;
+  F.stackArr.push(i);
+  var b=F.bags[i];
+  F.cart.add(b);
+  b.position.set(0,cart179StackY()
+    -F.bagDefs[i].h-0.02,0);
+  b.rotation.set(0,0,0);
+  vend123Noise(0.10,'bandpass',900,500,2,0.06,0);
+  vend123Tone('triangle',520+F.stackArr.length*90,
+    515+F.stackArr.length*90,0.14,0.035,0.02);}
+function cart179ShowDest(){
+  var F=CART179,d=F.dests[F.destKind];
+  F.destX=d.x;F.destZ=d.z;
+  if(F.ring){
+    F.ring.position.set(d.x,F.gy,d.z);
+    F.ring.visible=true;}
+  if(F.recipient){
+    F.recipient.position.set(d.rx,F.gy,d.rz);
+    F.recipient.rotation.y=Math.PI;
+    F.recipient.visible=true;}}
+function cart179Finish(){
+  var F=CART179;
+  var perfect=!cart179Wrong()&&F.dropsOrder===0;
+  F.done++;
+  if(perfect){
+    F.perfects++;
+    F.seen[F.destKind]=1;
+    if(typeof REC140!=='undefined'){
+      REC140.coins++;
+      if(typeof rec140Save==='function')rec140Save();}
+    F.sparkT=1.6;
+    if(F.spark&&!F.spark.parent&&F.inScene){
+      F.spark.position.set(F.destX,F.gy,F.destZ);
+      scene.add(F.spark);}
+    [784,988,1175,1568].forEach(function(fr,i){
+      vend123Tone('triangle',fr,fr,0.3,0.035,
+        0.05+i*0.11);});
+  }else vend123Tone('triangle',587,580,0.3,0.035,0);
+  F.destIdx++;
+  F.phase='return';F.paused=false;F.wobble=0;
+  F.pulse=1;F.recipT=6;
+  F.destX=F.x;F.destZ=F.z;
+  if(F.ring){
+    F.ring.position.set(F.x,F.gy,F.z);
+    F.ring.visible=true;}
+  F.msg=perfect
+    ?'🧳 完美快遞!客人付了一枚扭蛋幣・圖鑑 '
+      +cart179N()+'/3・空車推回原位或放著都行'
+    :'🧳 送到了,客人說'
+      +(F.dropsOrder>0?'行李有摔到喵…':'疊法有點歪喵')
+      +'・空車推回原位或放著都行';
+  F.msgT=4.5;
+  F.lastResult=perfect?'perfect':'delivered';
+  cart179Cat(perfect
+    ?'三件疊得穩穩的喵,專業快遞'
+    :'送到了喵,下次大件先疊比較穩');
+  cart179Save();
+  updateRidePrompt();}
+function cart179Dock(){
+  var F=CART179;
+  F.phase='idle';F.paused=false;F.wobble=0;
+  F.cartX=F.x;F.cartZ=F.z;F.heading=0;
+  F.stackArr=[];F.unloaded=0;F.dropsOrder=0;
+  if(F.ring)F.ring.visible=false;
+  if(F.recipient)F.recipient.visible=false;
+  for(var i=0;i<3;i++){
+    F.ground[i]=true;
+    var b=F.bags[i];
+    if(b){
+      if(b.parent!==scene&&F.inScene)scene.add(b);
+      b.position.set(F.bagDefs[i].gx,F.gy,
+        F.bagDefs[i].gz);
+      b.rotation.set(0,Math.PI/2,0);}}
+  F.msg='🧳 推車停回原位,客人又帶了三件行李來';
+  F.msgT=3.2;
+  F.lastResult='docked';
+  vend123Tone('square',880,875,0.10,0.03,0);
+  updateRidePrompt();}
+function cart179Press(){
+  var F=CART179;
+  cart179Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dcx=px-F.cartX,dcz=pz-F.cartZ;
+  var dCart=Math.sqrt(dcx*dcx+dcz*dcz);
+  if(F.phase==='idle'){
+    if(dCart>2.8)return false;
+    F.destKind=cart179PickDest();
+    F.phase='stack';F.stackArr=[];
+    F.dropsOrder=0;F.unloaded=0;F.wobble=0;
+    cart179ShowDest();
+    F.msg='🧳 接單!三件行李疊上推車(大→中→小最穩)'
+      +',送到'+F.dests[F.destKind].n;
+    F.msgT=3.4;
+    F.lastResult='order';
+    vend123Tone('square',1319,1310,0.09,0.03,0);
+    vend123Tone('square',1760,1750,0.13,0.03,0.09);
+    updateRidePrompt();return true;}
+  if(F.phase==='stack'){
+    var nb=cart179NearBag();
+    if(nb.i<0||nb.d>2.4){
+      if(dCart>3.2)return false;
+      F.msg='🧳 站到要搬的那件行李旁邊再按(E)';
+      F.msgT=2.0;updateRidePrompt();return true;}
+    cart179Load(nb.i);
+    if(F.stackArr.length>=3){
+      /* re-check the train now loading is done */
+      var dk=cart179PickDest();
+      if(dk==='train'&&F.destKind!=='train'){
+        F.destKind='train';cart179ShowDest();}
+      F.phase='push';F.paused=false;F.grace=1.2;
+      F.prevHeading=player.heading;
+      F.msg=cart179Wrong()
+        ?'🧳 疊法不穩,推車開始搖了…慢慢推去'
+          +F.dests[F.destKind].n
+        :'🧳 疊得穩穩的,推去'+F.dests[F.destKind].n
+          +'的發光圈';
+      F.msgT=3.2;
+      F.lastResult='pushing';
+    }else{
+      F.msg='🧳 '+F.bagDefs[nb.i].n+'上車了・已疊 '
+        +cart179StackStr();
+      F.msgT=2.2;
+      F.lastResult='loaded'+nb.i;}
+    updateRidePrompt();return true;}
+  if(F.phase==='dropped'){
+    var b=F.bags[F.dropBag];
+    if(!b)return false;
+    var dx=px-b.position.x,dz=pz-b.position.z;
+    if(dx*dx+dz*dz>2.4*2.4)return false;
+    var di=F.dropBag;F.dropBag=-1;
+    cart179Load(di);
+    F.phase='push';F.paused=false;F.wobble=0;F.grace=1.2;
+    F.prevHeading=player.heading;
+    F.msg='🧳 撿回來疊好了,這次慢慢推';
+    F.msgT=2.6;
+    F.lastResult='reloaded';
+    updateRidePrompt();return true;}
+  if(F.phase==='push'||F.phase==='return'){
+    if(F.paused){
+      if(dCart>2.8)return false;
+      F.paused=false;F.grace=1.2;
+      F.prevHeading=player.heading;
+      F.msg='🧳 繼續推車';
+      F.msgT=1.6;
+      F.lastResult='resumed';
+      updateRidePrompt();return true;}
+    var rx=F.cartX-F.destX,rz=F.cartZ-F.destZ;
+    if(rx*rx+rz*rz>1.1*1.1)return false;
+    if(F.phase==='return'){cart179Dock();return true;}
+    /* unload the top bag to the recipient */
+    var top=F.stackArr.pop();
+    var bag=F.bags[top],d=F.dests[F.destKind];
+    if(bag){
+      if(F.inScene)scene.add(bag);
+      var slot=F.unloaded;
+      bag.position.set(d.rx-0.15,F.gy,
+        d.rz+0.75-slot*0.72);
+      bag.rotation.set(0,Math.PI/2,0);}
+    F.unloaded++;
+    vend123Noise(0.10,'bandpass',800,450,2,0.06,0);
+    if(F.unloaded>=3){cart179Finish();return true;}
+    F.msg='🧳 卸下'+F.bagDefs[top].n
+      +'(剩 '+(3-F.unloaded)+' 件)';
+    F.msgT=2.2;
+    F.lastResult='unloaded'+F.unloaded;
+    updateRidePrompt();return true;}
+  return false;}
+function cart179Update(dt){
+  var F=CART179;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dhx=px-F.x,dhz=pz-F.z;
+  var dcx=px-F.cartX,dcz=pz-F.cartZ;
+  var dHome2=dhx*dhx+dhz*dhz;
+  var dCart2=dcx*dcx+dcz*dcz;
+  if(dHome2<26*26||dCart2<26*26){
+    cart179Build();
+    if(!F.inScene){
+      scene.add(F.cart);scene.add(F.customer);
+      scene.add(F.recipient);scene.add(F.ring);
+      for(var i=0;i<3;i++)
+        if(F.ground[i])scene.add(F.bags[i]);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.cart);scene.remove(F.customer);
+      scene.remove(F.recipient);scene.remove(F.ring);
+      for(var j=0;j<3;j++)
+        if(F.bags[j]&&F.bags[j].parent===scene)
+          scene.remove(F.bags[j]);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    /* order freezes where it is; nothing runs
+       unattended, no penalty accrues */
+    if(F.phase==='push'||F.phase==='return')
+      F.paused=true;
+    return;}
+  var now=performance.now()*0.001;
+  if(F.pulse>0)F.pulse=Math.max(0,F.pulse-dt*3);
+  F.customer.position.y=F.gy+F.pulse*0.10
+    +Math.abs(Math.sin(now*2.2))*0.012;
+  if(F.recipient.visible){
+    F.recipient.position.y=F.gy+F.pulse*0.16
+      +Math.abs(Math.sin(now*2.6))*0.012;
+    if(F.recipT>0){
+      F.recipT-=dt;
+      var rdx=px-F.recipient.position.x,
+          rdz=pz-F.recipient.position.z;
+      if(F.recipT<=0&&rdx*rdx+rdz*rdz>16)
+        F.recipient.visible=false;}}
+  if(F.ring.visible){
+    var rp=1+Math.sin(now*3.2)*0.045;
+    F.ring.scale.set(rp,1,rp);}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    var pos=F.sparkPos;
+    for(var k=0;k<30;k++){
+      pos[k*3+1]+=dt*0.5;
+      if(pos[k*3+1]>2.3)pos[k*3+1]=0.4;}
+    F.spark.geometry.attributes.position
+      .needsUpdate=true;
+    if(F.sparkT<=0&&F.spark.parent)
+      scene.remove(F.spark);}
+  /* falling top bag */
+  if(F.dropT>0&&F.dropBag>=0){
+    F.dropT-=dt;
+    var fb=F.bags[F.dropBag];
+    if(fb)fb.position.y=Math.max(F.gy,
+      fb.position.y-dt*2.6);
+    if(F.dropT<=0&&fb){
+      fb.position.y=F.gy;
+      fb.rotation.set(0.12,Math.PI/2,0.08);}}
+  var pushing=(F.phase==='push'||F.phase==='return')
+    &&!F.paused;
+  if(pushing&&dCart2>6*6){
+    /* walked off: pause and freeze, resume by E */
+    F.paused=true;pushing=false;
+    F.msg='🧳 推車停在月台上等你,回來按(E)繼續';
+    F.msgT=2.6;
+    updateRidePrompt();}
+  if(pushing){
+    var fx=Math.sin(player.heading),
+        fz=-Math.cos(player.heading);
+    var tx=px+fx*1.02,tz=pz+fz*1.02;
+    var k2=Math.min(1,dt*6);
+    F.cartX+=(tx-F.cartX)*k2;
+    F.cartZ+=(tz-F.cartZ)*k2;
+    F.heading=angleLerp(F.heading,player.heading,
+      Math.min(1,dt*5));
+    if(F.phase==='push'){
+      var dH=player.heading-F.prevHeading;
+      while(dH>Math.PI)dH-=Math.PI*2;
+      while(dH<-Math.PI)dH+=Math.PI*2;
+      var add=Math.max(0,Math.min(Math.abs(dH),0.5)-0.02)*0.28;
+      if(F.grace>0){F.grace-=dt;add=0;}
+      var sp=player.speedSm||0;
+      if(sp>3.15)add+=(sp-3.15)*dt*0.9;
+      if(cart179Wrong())add*=1.7;
+      if(typeof WX!=='undefined'&&WX.rain>0.5)
+        add*=1.35;
+      F.wobble+=add;
+      if(add<dt*0.05)
+        F.wobble=Math.max(0,F.wobble-dt*0.22);
+      if(F.wobble>=1&&F.stackArr.length>0){
+        var top=F.stackArr.pop();
+        F.dropBag=top;F.dropsOrder++;F.drops++;
+        F.phase='dropped';F.wobble=0;F.dropT=0.45;
+        var bag=F.bags[top];
+        if(bag){
+          scene.add(bag);
+          bag.position.set(
+            F.cartX+Math.cos(F.heading)*0.85,
+            F.gy+0.85,
+            F.cartZ+Math.sin(F.heading)*0.85);
+          bag.rotation.set(0.3,Math.PI/2,0.2);}
+        F.msg='🧳 搖太兇,'+F.bagDefs[top].n
+          +'掉地上了!站到旁邊按(E)撿回';
+        F.msgT=3.4;
+        F.lastResult='dropped';
+        vend123Noise(0.22,'lowpass',650,200,1,0.10,0);
+        cart179Save();
+        updateRidePrompt();}}
+    F.prevHeading=player.heading;}
+  /* cart transform + wobble tilt */
+  var gy=F.gy;
+  if(typeof platformHeightAt==='function')
+    gy=platformHeightAt(50+F.cartX/SX,50+F.cartZ/SZ);
+  F.cart.position.set(F.cartX,gy,F.cartZ);
+  F.cart.rotation.y=-F.heading;
+  var amp=(F.phase==='push'||F.phase==='dropped')
+    ?0.015+F.wobble*0.11
+      +(cart179Wrong()&&F.stackArr.length===3
+        ?0.05:0)
+    :0.008;
+  F.cart.rotation.z=Math.sin(now*7.3)*amp;
+  F.cart.rotation.x=Math.sin(now*5.9)*amp*0.6;}
+window.__cart179pick=cart179PickDest;
+window.__cart179state=function(){
+  var F=CART179;
+  return {phase:F.phase,paused:F.paused,
+    stack:F.stackArr.slice(),wrong:cart179Wrong(),
+    destKind:F.destKind,destX:F.destX,destZ:F.destZ,
+    cartX:+F.cartX.toFixed(2),cartZ:+F.cartZ.toFixed(2),
+    wobble:+F.wobble.toFixed(3),
+    dropsOrder:F.dropsOrder,unloaded:F.unloaded,
+    done:F.done,perfects:F.perfects,drops:F.drops,
+    n:cart179N(),
+    coins:(typeof REC140!=='undefined')
+      ?REC140.coins:-1,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:cart179Label()};};
+
+
+/* ---- v0.10.180 east-wall cat vinyl listening corner ---- */
+/* Interaction loop round (the v0.10.179 candidate,
+   moved from the counter to the empty east-wall slot
+   north of the photo booth's photo wall (12.45,5.70) so it joins
+   the photo/wand/jukebox music corner instead of
+   crowding Yu's counter): a low wooden cabinet with
+   a turntable, a crate of six records, two speakers,
+   headphones on a stand, and a shop cat asleep on a
+   rug cushion beside it (no tail, user ruling).
+   The prompt previews the next record in the crate;
+   press E (or tap the prompt) to put it on: the
+   platter spins up, the tonearm drops, crackle and
+   a lo-fi loop for that record play (each of the
+   six has its own tempo/base/pattern), music notes
+   drift up and the rug cat sways in its sleep.
+   Three times per side a speck of dust reaches the
+   needle: the prompt warns, then a short window
+   opens -- press E inside it to nudge the needle
+   past the dust (save), miss it and the record
+   skips back a couple of seconds with a scratch.
+   E outside a dust window lifts the needle and
+   stops the side. Finishing a side with no skips
+   collects that record in the atlas (x/6); plays /
+   saves / skips / atlas / next record persist in
+   localStorage. Walking away leaves the record
+   playing in the shop; far away only the side
+   timer advances (one scalar) and it finishes
+   silently. A nearby idle cat sometimes comments.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/collision/layout, cabinets/
+   furniture (nothing existing moved or remodelled),
+   indoor ~4000K + lights, NPC purple/white pool
+   and tejun untouched, message board stays removed
+   (west lobby left empty), no tails.
+   Optimisation: cabinet+crate+speakers+headphones+
+   rug merged to one vertex-colour mesh, plus sign
+   canvas, cover canvas, platter, tonearm and the
+   rug cat = 6 idle draws (note Points only while
+   playing); cover canvas redraws only when the
+   record changes; lazy-built on first approach to
+   the east band and scene-removed beyond 26m;
+   prompt scan gated to the east band; sequencer
+   and dust maths zero-alloc. */
+var VINYL180={x:12.45,z:5.70,px:0,py:0,
+  phase:'idle',cur:-1,nextIdx:0,t:0,dur:22,
+  dustIdx:0,skips:0,saves:0,plays:0,totalSaves:0,
+  totalSkips:0,seen:{},msg:'',msgT:0,catCd:0,
+  step:0,nextStepT:0,crackleT:0,armT:0,nudgeT:0,
+  spin:0,lastResult:'',inScene:false,
+  body:null,sign:null,cover:null,coverCtx:null,
+  coverTex:null,platter:null,labelMat:null,
+  arm:null,cat:null,notes:null,notesPos:null,
+  records:[
+    {n:'海風圓舞曲',icon:'🌊',col:0x2e8b8b,bpm:72,
+     base:196,dust:[0.30,0.55,0.80]},
+    {n:'貓咪午睡爵士',icon:'🐱',col:0xf2a541,bpm:84,
+     base:220,dust:[0.26,0.52,0.78]},
+    {n:'黃昏列車民謠',icon:'🚆',col:0xe85d4f,bpm:66,
+     base:174,dust:[0.34,0.58,0.82]},
+    {n:'燈塔守夜人',icon:'🗼',col:0x5a6fb8,bpm:60,
+     base:164,dust:[0.28,0.50,0.76]},
+    {n:'機廳打烊後',icon:'🕹',col:0x9b5de5,bpm:92,
+     base:233,dust:[0.32,0.56,0.84]},
+    {n:'雨聲與貝殼',icon:'🐚',col:0x7fc4e8,bpm:76,
+     base:185,dust:[0.24,0.54,0.79]}]};
+VINYL180.px=50+VINYL180.x/SX;
+VINYL180.py=50+VINYL180.z/SZ;
+try{var _vi180=JSON.parse(
+    localStorage.getItem('vinyl180')||'{}');
+  VINYL180.seen=_vi180.seen||{};
+  VINYL180.plays=_vi180.plays||0;
+  VINYL180.totalSaves=_vi180.totalSaves||0;
+  VINYL180.totalSkips=_vi180.totalSkips||0;
+  VINYL180.nextIdx=(_vi180.nextIdx||0)%6;}catch(e){}
+window.__vinyl180=VINYL180;
+function vinyl180Save(){
+  try{localStorage.setItem('vinyl180',
+    JSON.stringify({seen:VINYL180.seen,
+      plays:VINYL180.plays,
+      totalSaves:VINYL180.totalSaves,
+      totalSkips:VINYL180.totalSkips,
+      nextIdx:VINYL180.nextIdx}));}catch(e){}}
+function vinyl180N(){
+  return Object.keys(VINYL180.seen).length;}
+function vinyl180DustT(){
+  var F=VINYL180;
+  if(F.cur<0||F.dustIdx>=3)return 1e9;
+  return F.records[F.cur].dust[F.dustIdx]*F.dur;}
+function vinyl180Label(){
+  var F=VINYL180;
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='playing'){
+    var r=F.records[F.cur],dt2=vinyl180DustT()-F.t;
+    if(dt2<=0&&dt2>-1.3)
+      return '💿 ⚠ 灰塵到唱針了!按(E)輕推唱針';
+    if(dt2>0&&dt2<1.6)
+      return '💿 「'+r.n+'」播放中…灰塵快到唱針了,準備推針';
+    return '💿 「'+r.n+'」播放中 '
+      +Math.floor(F.t)+'/'+F.dur+' 秒・救針 '
+      +F.saves+'/3・按(E)抬針停止';}
+  var nx=F.records[F.nextIdx];
+  return '💿 黑膠試聽角・下一張 '+nx.icon+'「'
+    +nx.n+'」按(E)放上唱盤・圖鑑 '
+    +vinyl180N()+'/6';}
+function vinyl180DrawCover(idx){
+  var F=VINYL180;
+  if(!F.coverCtx)return;
+  var g=F.coverCtx,r=F.records[idx];
+  var hex='#'+r.col.toString(16).padStart(6,'0');
+  g.fillStyle=hex;g.fillRect(0,0,256,256);
+  g.fillStyle='rgba(255,255,255,0.16)';
+  g.beginPath();g.arc(196,52,86,0,7);g.fill();
+  g.fillStyle='#1c1c22';
+  g.beginPath();g.arc(128,118,74,0,7);g.fill();
+  g.fillStyle=hex;
+  g.beginPath();g.arc(128,118,27,0,7);g.fill();
+  g.fillStyle='#fdf6e8';
+  g.beginPath();g.arc(128,118,5,0,7);g.fill();
+  g.font='44px sans-serif';g.textAlign='center';
+  g.fillText(r.icon,128,84);
+  g.font='bold 30px sans-serif';g.fillStyle='#fdf6e8';
+  g.fillText(r.n,128,232);
+  if(F.coverTex)F.coverTex.needsUpdate=true;
+  if(F.labelMat)F.labelMat.color.setHex(r.col);}
+function vinyl180Build(){
+  var F=VINYL180;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    add(g,dx,dy,dz,col);}
+  /* local: front faces -x (west, toward the player),
+     z runs along the east wall, cabinet top y=0.92 */
+  box(0.58,0.72,1.34,0,0.50,0,0x8a6844);
+  box(0.64,0.05,1.42,0,0.895,0,0x6b4e30);
+  box(0.50,0.10,1.20,0,0.10,0,0x5a4632);
+  [-0.24,0.24].forEach(function(lx){
+    [-0.58,0.58].forEach(function(lz){
+      box(0.06,0.16,0.06,lx,0.08,lz,0x3a2c20);});});
+  /* cabinet doors + knobs on the west face */
+  [-0.34,0.34].forEach(function(dz){
+    box(0.02,0.52,0.56,-0.30,0.50,dz,0x77572f);
+    var kb=new THREE.SphereGeometry(0.028,10,8);
+    add(kb,-0.325,0.50,dz+(dz<0?0.20:-0.20),0xd9c9a8);});
+  /* turntable plinth (north half of the top) */
+  box(0.50,0.07,0.56,-0.02,0.955,-0.36,0x2e2a33);
+  /* crate of records (south half): walls + sleeves */
+  box(0.44,0.34,0.04,0.02,1.09,0.16,0xa87c50);
+  box(0.44,0.34,0.04,0.02,1.09,0.64,0xa87c50);
+  box(0.04,0.34,0.52,-0.20,1.09,0.40,0xa87c50);
+  box(0.04,0.34,0.52,0.24,1.09,0.40,0xa87c50);
+  box(0.44,0.04,0.52,0.02,0.94,0.40,0x8a6844);
+  var sleeveCols=[0x2e8b8b,0xf2a541,0xe85d4f,
+    0x5a6fb8,0x9b5de5,0x7fc4e8];
+  for(var i=0;i<6;i++)
+    box(0.34,0.36,0.018,0.02,1.13,0.24+i*0.062,
+      sleeveCols[i],0,-0.10-i*0.02);
+  /* two speakers flanking the cabinet on the floor */
+  [-0.86,0.86].forEach(function(sz){
+    box(0.34,0.52,0.30,0.10,0.26,sz,0x3a2c20);
+    var cone=new THREE.CylinderGeometry(0.105,0.13,
+      0.05,18);
+    cone.rotateZ(Math.PI/2);
+    add(cone,-0.09,0.30,sz,0x1c1c22);
+    var tw=new THREE.CylinderGeometry(0.04,0.05,
+      0.04,12);
+    tw.rotateZ(Math.PI/2);
+    add(tw,-0.09,0.46,sz,0xd9c9a8);});
+  /* headphone stand + headphones, south end of top */
+  box(0.05,0.34,0.05,0.16,1.09,-0.62,0x3a2c20);
+  box(0.16,0.03,0.16,0.16,0.935,-0.62,0x3a2c20);
+  var band=new THREE.TorusGeometry(0.11,0.016,8,20,
+    Math.PI);
+  band.rotateZ(0);band.rotateY(Math.PI/2);
+  add(band,0.16,1.24,-0.62,0xe85d4f);
+  [-0.11,0.11].forEach(function(hz){
+    var cup=new THREE.CylinderGeometry(0.055,0.055,
+      0.045,14);
+    cup.rotateX(Math.PI/2);
+    add(cup,0.16,1.24,-0.62+hz,0x2e2a33);});
+  /* rug + cushion west-north, where the shop cat naps */
+  var rug=new THREE.CylinderGeometry(0.52,0.52,0.025,
+    26);
+  add(rug,-0.95,0.013,-0.85,0xb8574f);
+  var rug2=new THREE.CylinderGeometry(0.38,0.38,0.03,
+    26);
+  add(rug2,-0.95,0.02,-0.85,0xf2e3c8);
+  var cush=new THREE.CylinderGeometry(0.30,0.34,0.11,
+    20);
+  add(cush,-0.95,0.075,-0.85,0x2e8b8b);
+  /* standing spot ring in front of the cabinet */
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,-0.85,0.012,0,0xf2c14e);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.72,metalness:0.04,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,0,F.z);
+  /* sign above, facing west */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=140;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#2e2a33';sg.fillRect(0,0,512,140);
+  sg.strokeStyle='#f2c14e';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,122);
+  sg.textAlign='center';
+  sg.font='52px sans-serif';
+  sg.fillText('💿',70,94);
+  sg.font='bold 50px sans-serif';sg.fillStyle='#fdf6e8';
+  sg.fillText('黑膠試聽角',300,72);
+  sg.font='bold 29px sans-serif';sg.fillStyle='#f2c14e';
+  sg.fillText('灰塵到唱針時輕推一下',300,116);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15,0.315),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.22,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x+0.10,1.78,F.z);
+  F.sign.rotation.y=-Math.PI/2;
+  /* now-playing cover leaning on the cabinet front */
+  var cc=document.createElement('canvas');
+  cc.width=256;cc.height=256;
+  F.coverCtx=cc.getContext('2d');
+  F.coverTex=new THREE.CanvasTexture(cc);
+  F.coverTex.colorSpace=THREE.SRGBColorSpace;
+  F.cover=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.40,0.40),
+    new THREE.MeshStandardMaterial({map:F.coverTex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:F.coverTex,emissiveIntensity:0.14,
+      side:THREE.DoubleSide}));
+  F.cover.position.set(F.x-0.42,0.30,F.z+0.42);
+  F.cover.rotation.y=-Math.PI/2;
+  F.cover.rotation.x=0;F.cover.rotation.z=0.10;
+  /* platter + record (spins), label recolours */
+  F.platter=new THREE.Group();
+  var disc=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.205,0.205,0.016,36),
+    new THREE.MeshStandardMaterial({color:0x17171c,
+      roughness:0.38,metalness:0.25}));
+  disc.castShadow=true;
+  F.platter.add(disc);
+  F.labelMat=new THREE.MeshStandardMaterial({
+    color:0x2e8b8b,roughness:0.6});
+  var lab=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07,0.07,0.02,24),
+    F.labelMat);
+  F.platter.add(lab);
+  var spin2=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012,0.012,0.05,8),
+    new THREE.MeshStandardMaterial({color:0xc8ccd4,
+      roughness:0.3,metalness:0.8}));
+  spin2.position.y=0.02;
+  F.platter.add(spin2);
+  F.platter.position.set(F.x-0.04,1.0,F.z-0.36);
+  /* tonearm on a pivot at the plinth's east-north */
+  F.arm=new THREE.Group();
+  var armParts=[];
+  var tube=new THREE.CylinderGeometry(0.011,0.011,
+    0.34,8);
+  tube.rotateZ(Math.PI/2);tube.translate(-0.15,0,0);
+  armParts.push(umb137Paint(tube,0xc8ccd4));
+  var head=new THREE.BoxGeometry(0.07,0.025,0.035);
+  head.translate(-0.33,-0.012,0);
+  armParts.push(umb137Paint(head,0xe85d4f));
+  var weight=new THREE.CylinderGeometry(0.032,0.032,
+    0.05,12);
+  weight.rotateZ(Math.PI/2);weight.translate(0.055,0,0);
+  armParts.push(umb137Paint(weight,0x3a2c20));
+  var armMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(armParts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.4,metalness:0.5,
+      side:THREE.DoubleSide}));
+  F.arm.add(armMesh);
+  F.arm.position.set(F.x+0.16,1.06,F.z-0.58);
+  /* sleeping shop cat on the cushion, facing the
+     turntable (east); no tail */
+  F.cat=see172CatMesh(0xe8e2d4,0xb8574f);
+  F.cat.position.set(F.x-0.95,0.13,F.z-0.85);
+  F.cat.scale.set(1.05,0.92,1.05);
+  /* music notes, only while playing, preallocated */
+  var ngeo=new THREE.BufferGeometry();
+  F.notesPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.notesPos[j*3]=(Math.random()-0.5)*1.1;
+    F.notesPos[j*3+1]=Math.random()*1.5;
+    F.notesPos[j*3+2]=(Math.random()-0.5)*1.1;}
+  ngeo.setAttribute('position',
+    new THREE.BufferAttribute(F.notesPos,3));
+  F.notes=new THREE.Points(ngeo,
+    new THREE.PointsMaterial({color:0xf2c14e,
+      size:0.07,transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.notes.position.set(F.x-0.3,1.15,F.z-0.2);
+  vinyl180DrawCover(F.nextIdx);}
+function vinyl180Cat(line){
+  var F=VINYL180,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function vinyl180Finish(silent){
+  var F=VINYL180,r=F.records[F.cur];
+  F.plays++;
+  var clean=F.skips===0;
+  if(clean)F.seen[F.cur]=1;
+  F.nextIdx=(F.cur+1)%6;
+  F.phase='idle';F.armT=0;
+  F.lastResult=clean?'clean':'skipped';
+  if(!silent){
+    F.msg='💿 「'+r.n+'」播完了'
+      +(clean?'・無跳針,圖鑑 '+vinyl180N()+'/6'
+        +'・救針 '+F.saves+'/3'
+        :'・跳針 '+F.skips+' 次,下次推針再準一點');
+    F.msgT=4.2;
+    [659,784,988].forEach(function(fr,i){
+      vend123Tone('triangle',fr,fr,0.3,0.03,
+        0.05+i*0.12);});
+    vinyl180Cat(clean
+      ?'整面沒跳針喵,黑膠就是要有儀式感'
+      :'跳針的那一下我耳朵都抖了喵');}
+  F.cur=-1;
+  vinyl180DrawCover(F.nextIdx);
+  vinyl180Save();
+  updateRidePrompt();}
+function vinyl180Press(){
+  var F=VINYL180;
+  vinyl180Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>2.9*2.9)return false;
+  if(F.phase==='idle'){
+    F.cur=F.nextIdx;
+    F.phase='playing';F.t=0;F.dustIdx=0;
+    F.skips=0;F.saves=0;F.step=0;
+    F.nextStepT=0;F.crackleT=0.4;F.armT=0;
+    vinyl180DrawCover(F.cur);
+    var r=F.records[F.cur];
+    F.msg='💿 唱針落下,「'+r.n+'」開始播放'
+      +'・灰塵到唱針時按(E)輕推';
+    F.msgT=3.2;
+    F.lastResult='playing';
+    vend123Noise(0.35,'lowpass',900,300,1,0.05,0);
+    vend123Tone('sine',r.base,r.base,0.6,0.04,0.25);
+    updateRidePrompt();return true;}
+  /* playing: dust window first */
+  var dt2=vinyl180DustT()-F.t;
+  if(dt2<=0.25&&dt2>-1.3){
+    F.saves++;F.totalSaves++;F.dustIdx++;
+    F.nudgeT=0.45;
+    F.msg='💿 推過去了,唱針穩穩滑過灰塵'
+      +'・救針 '+F.saves+'/3';
+    F.msgT=2.4;
+    F.lastResult='saved'+F.saves;
+    vend123Tone('triangle',1319,1310,0.12,0.03,0);
+    vend123Tone('triangle',1760,1750,0.16,0.03,0.09);
+    vinyl180Save();
+    updateRidePrompt();return true;}
+  /* otherwise lift the needle and stop the side */
+  var r2=F.records[F.cur];
+  F.phase='idle';F.armT=0;
+  F.lastResult='stopped';
+  F.msg='💿 抬針停播,「'+r2.n+'」收回唱片箱';
+  F.msgT=2.8;
+  F.cur=-1;
+  vinyl180DrawCover(F.nextIdx);
+  vend123Noise(0.18,'lowpass',700,250,1,0.04,0);
+  updateRidePrompt();return true;}
+function vinyl180Note(step){
+  var F=VINYL180,r=F.records[F.cur];
+  var duck=(typeof playing!=='undefined'&&playing)
+    ?0.35:1;
+  /* lo-fi loop: bass on 1, soft chord, sparse melody
+     from a fixed pentatonic pattern per record */
+  var pent=[0,2,4,7,9,12,14,16];
+  var mel=[0,-1,2,-1,4,-1,2,1,-1,0,-1,2,4,-1,5,-1];
+  var s=step%16,bar=Math.floor(step/16)%4;
+  var roots=[0,-4,5,-2];
+  if(s%8===0)vend123Tone('sine',
+    r.base*Math.pow(2,roots[bar]/12),
+    r.base*Math.pow(2,roots[bar]/12),
+    0.9,0.045*duck,0);
+  if(s===0||s===10){
+    var cr=r.base*2*Math.pow(2,roots[bar]/12);
+    vend123Tone('triangle',cr,cr,1.1,0.016*duck,0);
+    vend123Tone('triangle',cr*1.26,cr*1.26,1.1,
+      0.013*duck,0.02);}
+  var m=mel[(s+F.cur*3)%16];
+  if(m>=0&&s%2===0)vend123Tone('sine',
+    r.base*2*Math.pow(2,pent[m]/12),
+    r.base*2*Math.pow(2,pent[m]/12),
+    0.42,0.026*duck,0);
+  if(s%4===2)vend123Noise(0.03,'highpass',5000,6000,
+    1,0.006*duck,0);}
+function vinyl180Update(dt){
+  var F=VINYL180;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    vinyl180Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cover);scene.add(F.platter);
+      scene.add(F.arm);scene.add(F.cat);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cover);scene.remove(F.platter);
+      scene.remove(F.arm);scene.remove(F.cat);
+      if(F.notes&&F.notes.parent)scene.remove(F.notes);
+      F.inScene=false;}
+    /* the side keeps playing in the shop; far away
+       only the timer runs, dust skips silently */
+    if(F.phase==='playing'){
+      F.t+=dt;
+      if(F.t>=vinyl180DustT()&&F.dustIdx<3){
+        F.dustIdx++;F.skips++;F.totalSkips++;}
+      if(F.t>=F.dur)vinyl180Finish(true);}
+    return;}
+  var now=performance.now()*0.001;
+  /* sleeping cat breathes; sways while a side plays */
+  var sway=F.phase==='playing'
+    ?Math.sin(now*2.4)*0.05:0;
+  F.cat.rotation.z=sway;
+  F.cat.position.y=0.13+Math.sin(now*1.4)*0.006;
+  if(F.phase!=='playing'){
+    F.spin=Math.max(0,F.spin-dt*1.8);
+    F.platter.rotation.y-=dt*F.spin*3.4;
+    F.arm.rotation.y+= (0.55-F.arm.rotation.y)
+      *Math.min(1,dt*4);
+    if(F.notes&&F.notes.parent)scene.remove(F.notes);
+    return;}
+  F.t+=dt;
+  F.spin=Math.min(1,F.spin+dt*1.4);
+  F.platter.rotation.y-=dt*F.spin*3.4;
+  /* tonearm tracks inward across the side */
+  F.armT=Math.min(1,F.armT+dt*1.6);
+  var track=-0.62+(F.t/F.dur)*0.38;
+  var nudge=F.nudgeT>0?Math.sin(
+    (0.45-F.nudgeT)/0.45*Math.PI)*0.10:0;
+  if(F.nudgeT>0)F.nudgeT-=dt;
+  F.arm.rotation.y+=(track+nudge-F.arm.rotation.y)
+    *Math.min(1,dt*(F.nudgeT>0?14:3));
+  /* sequencer + crackle, near the corner only */
+  var r=F.records[F.cur];
+  var stepDur=60/r.bpm/2;
+  F.nextStepT-=dt;
+  if(F.nextStepT<=0){
+    vinyl180Note(F.step);
+    F.step++;
+    F.nextStepT+=stepDur;
+    if(F.nextStepT<-stepDur)F.nextStepT=0;}
+  F.crackleT-=dt;
+  if(F.crackleT<=0){
+    F.crackleT=0.25+Math.random()*0.9;
+    if(d2<64)vend123Noise(0.02,'bandpass',
+      2400+Math.random()*2000,1800,3,0.008,0);}
+  /* notes drift up while playing */
+  if(F.notes&&!F.notes.parent)scene.add(F.notes);
+  if(F.notes){
+    var pos=F.notesPos;
+    for(var k=0;k<24;k++){
+      pos[k*3+1]+=dt*0.35;
+      pos[k*3]+=Math.sin(now*1.7+k)*dt*0.05;
+      if(pos[k*3+1]>1.6){
+        pos[k*3+1]=0;
+        pos[k*3]=(Math.random()-0.5)*1.1;
+        pos[k*3+2]=(Math.random()-0.5)*1.1;}}
+    F.notes.geometry.attributes.position
+      .needsUpdate=true;}
+  /* dust reached the needle and the window passed */
+  if(F.t>vinyl180DustT()+1.3&&F.dustIdx<3){
+    F.dustIdx++;F.skips++;F.totalSkips++;
+    F.t=Math.max(0,F.t-2.5);
+    F.msg='💿 跳針了!同一小節又播了一次'
+      +'・下次灰塵到時按(E)推針';
+    F.msgT=3.0;
+    F.lastResult='skip'+F.skips;
+    vend123Noise(0.22,'bandpass',1600,500,2,0.07,0);
+    vinyl180Save();
+    updateRidePrompt();
+    return;}
+  if(F.t>=F.dur)vinyl180Finish(false);}
+window.__vinyl180state=function(){
+  var F=VINYL180;
+  return {phase:F.phase,cur:F.cur,nextIdx:F.nextIdx,
+    t:+F.t.toFixed(2),dustIdx:F.dustIdx,
+    dustIn:+(vinyl180DustT()-F.t).toFixed(2),
+    skips:F.skips,saves:F.saves,plays:F.plays,
+    totalSaves:F.totalSaves,
+    totalSkips:F.totalSkips,n:vinyl180N(),
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:vinyl180Label()};};
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -41568,6 +43188,19 @@ function nearInteract(){
           -Math.cos(player.heading)*chfz)/chfl>-0.2)
         consider('chime',null,chd+0.30,
           chime141Label());}}
+  if(Z(player.py)>2.5&&Z(player.py)<9.5
+      &&X(player.px)>8){
+    var vid=distM(player.px,player.py,
+      VINYL180.px,VINYL180.py);
+    if(vid<2.2){
+      var vifx=VINYL180.x-X(player.px),
+          vifz=VINYL180.z-Z(player.py);
+      var vifl=Math.hypot(vifx,vifz)||1;
+      if((Math.sin(player.heading)*vifx
+          -Math.cos(player.heading)*vifz)/vifl>-0.2
+          ||VINYL180.phase==='playing')
+        consider('vinyl180',null,vid-0.35,
+          vinyl180Label());}}
   if(Z(player.py)>5&&Z(player.py)<14
       &&X(player.px)>7.5){
     var phd=distM(player.px,player.py,
@@ -41724,6 +43357,31 @@ function nearInteract(){
     var dp8=distM(player.px,player.py,PA168.px,PA168.py);
     if(dp8<3.2)consider('pa168',0,dp8-0.35,
       pa168Label());}
+  if(Z(player.py)>24&&X(player.px)>-8&&X(player.px)<1){
+    var dic=distM(player.px,player.py,ICE178.px,ICE178.py);
+    if(dic<2.9)consider('ice178',0,dic-0.35,
+      ice178Label());}
+  if(X(player.px)>13.5&&Z(player.py)>5&&Z(player.py)<31){
+    var dct=distM(player.px,player.py,
+      50+CART179.cartX/SX,50+CART179.cartZ/SZ);
+    if(CART179.phase==='stack'){
+      var nbg=cart179NearBag();
+      if(nbg.i>=0&&nbg.d<2.4)
+        consider('cart179',0,nbg.d-0.35,
+          cart179Label());
+      else if(dct<3.2)
+        consider('cart179',0,dct-0.35,
+          cart179Label());}
+    else if(CART179.phase==='dropped'){
+      var dbag=CART179.bags[CART179.dropBag];
+      if(dbag){
+        var ddx=X(player.px)-dbag.position.x,
+            ddz=Z(player.py)-dbag.position.z;
+        var ddg=Math.sqrt(ddx*ddx+ddz*ddz);
+        if(ddg<2.4)consider('cart179',0,ddg-0.35,
+          cart179Label());}}
+    else if(dct<2.9)consider('cart179',0,dct-0.35,
+      cart179Label());}
   if(Z(player.py)>24&&X(player.px)>2&&X(player.px)<13){
     var dv7=distM(player.px,player.py,VOL167.px,VOL167.py);
     if(dv7<3.6)consider('volley167',0,dv7-0.35,
@@ -41908,6 +43566,9 @@ function doInteract(it){
   if(it.kind==='tug173')return tug173Press();
   if(it.kind==='taiko174')return taiko174Press();
   if(it.kind==='wheel176')return wheel176Press();
+  if(it.kind==='ice178')return ice178Press();
+  if(it.kind==='cart179')return cart179Press();
+  if(it.kind==='vinyl180')return vinyl180Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -42485,6 +44146,9 @@ function interactE(){
   if(playing){
     if(maiSong&&maiSong.state==='result'){maiResultNext();return;}
     stopPlay();return;}
+  if(typeof ICE178!=='undefined'
+      &&ICE178.phase==='scoop'){
+    if(ice178Press())return;}
   if(typeof WHEEL176!=='undefined'
       &&WHEEL176.phase==='spin'){
     if(wheel176Press())return;}
@@ -42604,6 +44268,12 @@ function interactE(){
   if(itV&&itV.kind==='taiko174'&&itV.dist<2.85){
     doInteract(itV);return;}
   if(itV&&itV.kind==='wheel176'&&itV.dist<2.25){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='ice178'&&itV.dist<2.55){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='cart179'&&itV.dist<2.55){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='vinyl180'&&itV.dist<2.55){
     doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
@@ -42871,6 +44541,15 @@ function updateRidePrompt(){
   }else if(itVp&&itVp.kind==='sandcastle'&&itVp.dist<2.05){
     prompt166Show();
     prompt166Text(itVp.label);
+  }else if(itVp&&itVp.kind==='vinyl180'&&itVp.dist<2.55){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='cart179'&&itVp.dist<2.55){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='ice178'&&itVp.dist<2.55){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='wheel176'&&itVp.dist<2.25){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
@@ -43513,6 +45192,9 @@ function frame(now){
   if(!loadGateEntered()){f=0;r=0;}
   var len=Math.hypot(f,r);if(len>1){f/=len;r/=len;}
   var speedM=(keys.ShiftLeft||keys.ShiftRight||touchRunHeld)?FAST_MS:WALK_MS;
+  if(typeof CART179!=='undefined'
+      &&(CART179.phase==='push'||CART179.phase==='return')
+      &&!CART179.paused&&speedM>3.6)speedM=3.6;
   var sy=Math.sin(camYaw),cy=Math.cos(camYaw);
   /* movement relative to camera facing */
   var mvx=sy*f+cy*r, mvy=-cy*f+sy*r;
@@ -43567,6 +45249,9 @@ function frame(now){
   tug173Update(dt); /* v0.10.173 */
   taiko174Update(dt); /* v0.10.174 */
   wheel176Update(dt); /* v0.10.176 */
+  ice178Update(dt); /* v0.10.178 */
+  cart179Update(dt); /* v0.10.179 */
+  vinyl180Update(dt); /* v0.10.180 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -43669,7 +45354,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.177',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.180',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
