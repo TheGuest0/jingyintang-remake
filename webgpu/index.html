@@ -12853,6 +12853,8 @@ function applyDoorState(st){
   wcDoors.forEach(function(w,i){w.target=wcDoorState.v[i];});
 }
 function nearWCDoor(){
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return null; /* v0.10.207 */
   var best=null,bd=1e9;
   wcDoors.forEach(function(w){
     var dd=Math.hypot((player.px-w.def.x)*SX,(player.py-w.def.y)*SZ);
@@ -16512,6 +16514,8 @@ function collides(px,py,rad,ignoreObj){
 /* Height of a walkable pad platform under a plan position
    (DDR arrow pad / dancewalk LED floor), 0 elsewhere. */
 function platformHeightAt(px,py){
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return city207Height(X(px),Z(py)); /* v0.10.207 */
   /* storefront forecourt slab (top 0.12m, ramp down to the
      parking lot) so feet/wheels sit on it, not in it */
   var wx=X(px),wz=Z(py);
@@ -17230,6 +17234,8 @@ var MAP149_MARKERS=[
    [-4,43,'🏐 排球計分板','#2e8b8b',12,12],
    [15.25,0.80,'🕰️ 車站時鐘','#2e8b8b',14,-12],
    [-28.00,23.00,'🌊 潮汐觀測台','#14506e',-14,12],
+   [-25.00,3.00,'🍱 月台便當攤','#b85c1e',-14,-12],
+   [-25.30,31.30,'🎹 貓爪鋼琴','#e8a0b4',-14,14],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -18454,6 +18460,8 @@ function seatPlanPos(v,seat){
 }
 function distM(ax,ay,bx,by){var dx=(ax-bx)*SX,dy=(ay-by)*SZ;return Math.hypot(dx,dy);}
 function nearVehicle(){
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return null; /* v0.10.207 vehicles unloaded */
   var best=null,bd=1e9;
   VEHICLES.forEach(function(v){
     var dd=distM(player.px,player.py,v.px,v.py);
@@ -18627,6 +18635,8 @@ function nearCabinetInfo(){
      the maimai across the wall, whose centre is closer).
      maimai offers two stands (left/right screen); whichever
      side the player stands nearer is the side they coin up. */
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return null; /* v0.10.207 cabinets unloaded */
   var best=null,bd=1e9;
   OBJECTS.forEach(function(o){
     var type=PLAY_TYPES[o.model];if(!type)return;
@@ -27049,6 +27059,1359 @@ window.__portal187state=function(){
     clipMats:P.clipMats||0,opens:P.opens,
     closes:P.closes,flashes:P.flashes,
     trainState:T.state,trainX:+T.x.toFixed(1)};};
+
+
+/* ---- v0.10.206 cosmic tunnel beyond the portals ---- */
+/* User 2026-12-30: 「傳送門進去後是個宇宙通道」.
+   Riding the sea train through a sea-end portal
+   (v0.10.187) now enters a cosmic tunnel for the
+   off-map stretch that already existed (~4s beyond
+   the north portal + ~6s before the south portal,
+   schedule unchanged): nebula tube, tunnel rings
+   sweeping past, starfield + meteors streaming
+   backwards, then the exit light-gate ahead and
+   the train emerges over the sea back into the
+   station. Cabin, seats and riding cats stay lit
+   as before; starlight only shows through the
+   windows. Not aboard = unchanged (nothing of the
+   tunnel is visible from outside). Any key / tap
+   fast-forwards the tunnel stretch. Plain
+   materials + canvas nebula (no custom shader, so
+   the WebGPU copy runs the same code). Judgement/
+   chart/multiplayer protocol/collision/layout,
+   cabinets/furniture, indoor ~4000K + lights,
+   NPC pool/tejun, loading lines, opening movie
+   untouched; message board/rocks/iron fence/
+   awning stay removed, no fur/tail. Optimisation:
+   lazy-built on first crossing, visible=false
+   (zero draws) otherwise, pooled points/rings,
+   no new real lights. */
+var TUNNEL206={built:false,grp:null,alpha:0,active:false,
+  rings:[],starPos:null,starSeed:null,metPos:null,
+  metSeed:null,exitRing:null,exitMat:null,hintEl:null,
+  humT:0,skips:0,entries:0,wasActive:false,skipExit:false};
+window.__tunnel206=TUNNEL206;
+function tunnel206NebulaTex(){
+  var c=document.createElement('canvas');
+  c.width=1024;c.height=512;
+  var g=c.getContext('2d');
+  g.fillStyle='#05030f';g.fillRect(0,0,1024,512);
+  var cols=['rgba(64,32,140,','rgba(20,70,160,',
+    'rgba(150,40,120,','rgba(10,120,150,',
+    'rgba(90,40,180,','rgba(200,80,60,'];
+  for(var i=0;i<130;i++){
+    var x=Math.random()*1024,y=Math.random()*512;
+    var r=40+Math.random()*170;
+    var col=cols[i%cols.length];
+    var gr=g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,col+(0.10+Math.random()*0.20)+')');
+    gr.addColorStop(1,col+'0)');
+    g.fillStyle=gr;
+    g.beginPath();g.arc(x,y,r,0,6.283);g.fill();}
+  for(var s=0;s<1400;s++){
+    var sx=Math.random()*1024,sy=Math.random()*512;
+    var b=Math.random();
+    g.fillStyle='rgba(255,255,255,'+(0.25+b*0.75)+')';
+    var rad=b>0.97?1.8:(b>0.85?1.2:0.7);
+    g.beginPath();g.arc(sx,sy,rad,0,6.283);g.fill();}
+  var tex=new THREE.CanvasTexture(c);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.repeat.set(3,1);
+  return tex;}
+function tunnel206Build(){
+  var U=TUNNEL206;
+  if(U.built)return;
+  U.built=true;
+  var grp=new THREE.Group();
+  U.tubeMat=new THREE.MeshBasicMaterial({
+    map:tunnel206NebulaTex(),side:THREE.BackSide,
+    transparent:true,opacity:0,depthWrite:false,
+    fog:false});
+  var tube=new THREE.Mesh(
+    new THREE.CylinderGeometry(9.5,9.5,120,36,1,true),
+    U.tubeMat);
+  tube.rotation.x=Math.PI/2;
+  tube.position.set(0,3.0,-18);
+  tube.frustumCulled=false;
+  grp.add(tube);
+  U.ringMats=[];
+  var ringCols=[0x35d6f2,0xf5a83c,0x9a6bff,0x4fe8c8];
+  for(var i=0;i<14;i++){
+    var rm=new THREE.MeshBasicMaterial({
+      color:ringCols[i%4],transparent:true,opacity:0,
+      blending:THREE.AdditiveBlending,depthWrite:false,
+      fog:false});
+    var ring=new THREE.Mesh(
+      new THREE.TorusGeometry(8.7,0.13,8,56),rm);
+    ring.position.set(0,3.0,-74+i*8);
+    ring.frustumCulled=false;
+    grp.add(ring);
+    U.rings.push(ring);U.ringMats.push(rm);}
+  /* starfield streaming past the windows */
+  var N=900;
+  U.starPos=new Float32Array(N*3);
+  U.starSeed=new Float32Array(N*3);
+  for(var j=0;j<N;j++){
+    var a=Math.random()*6.283;
+    var r=5.2+Math.random()*3.6;
+    U.starSeed[j*3]=Math.cos(a)*r;
+    U.starSeed[j*3+1]=3.0+Math.sin(a)*r;
+    U.starSeed[j*3+2]=-76+Math.random()*112;}
+  var sgeo=new THREE.BufferGeometry();
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(U.starPos,3));
+  U.starMat=new THREE.PointsMaterial({color:0xcfeaff,
+    size:0.16,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    fog:false,sizeAttenuation:true});
+  var stars=new THREE.Points(sgeo,U.starMat);
+  stars.frustumCulled=false;
+  grp.add(stars);U.stars=stars;
+  /* meteors: brighter, faster points */
+  var M=90;
+  U.metPos=new Float32Array(M*3);
+  U.metSeed=new Float32Array(M*3);
+  for(var k=0;k<M;k++){
+    var a2=Math.random()*6.283;
+    var r2=4.6+Math.random()*3.4;
+    U.metSeed[k*3]=Math.cos(a2)*r2;
+    U.metSeed[k*3+1]=3.0+Math.sin(a2)*r2;
+    U.metSeed[k*3+2]=-76+Math.random()*112;}
+  var mgeo=new THREE.BufferGeometry();
+  mgeo.setAttribute('position',
+    new THREE.BufferAttribute(U.metPos,3));
+  U.metMat=new THREE.PointsMaterial({color:0xffe9b0,
+    size:0.42,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    fog:false,sizeAttenuation:true});
+  var mets=new THREE.Points(mgeo,U.metMat);
+  mets.frustumCulled=false;
+  grp.add(mets);U.mets=mets;
+  /* exit light-gate ahead */
+  U.exitMat=new THREE.MeshBasicMaterial({
+    color:0xbdf3ff,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    side:THREE.DoubleSide,fog:false});
+  U.exitRing=new THREE.Mesh(
+    new THREE.TorusGeometry(7.6,0.34,10,64),U.exitMat);
+  U.exitRing.position.set(0,3.0,-62);
+  U.exitRing.frustumCulled=false;
+  grp.add(U.exitRing);
+  var discMat=new THREE.MeshBasicMaterial({
+    color:0x9feaff,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    side:THREE.DoubleSide,fog:false});
+  U.exitDiscMat=discMat;
+  var disc=new THREE.Mesh(
+    new THREE.CircleGeometry(7.6,48),discMat);
+  disc.position.set(0,3.0,-62.2);
+  disc.frustumCulled=false;
+  grp.add(disc);
+  grp.visible=false;
+  scene.add(grp);
+  U.grp=grp;
+  var hint=document.createElement('div');
+  hint.textContent='🌌 宇宙通道——按任意鍵或點畫面快轉';
+  hint.style.cssText='position:fixed;left:50%;'+
+    'bottom:64px;transform:translateX(-50%);'+
+    'pointer-events:none;opacity:0;z-index:41;'+
+    'color:#dff6ff;font-size:14px;letter-spacing:1px;'+
+    'text-shadow:0 0 8px rgba(60,180,255,.9),'+
+    '0 1px 3px rgba(0,0,0,.8);transition:opacity .4s';
+  document.body.appendChild(hint);
+  U.hintEl=hint;
+  function trySkip(ev){
+    if(!U.active||U.alpha<0.45)return;
+    var ae=document.activeElement;
+    if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))
+      return;
+    tunnel206Skip();}
+  window.addEventListener('keydown',trySkip);
+  window.addEventListener('pointerdown',trySkip);}
+function tunnel206Skip(){
+  var U=TUNNEL206,T=TRAIN132;
+  if(!U.active)return false;
+  U.skips++;
+  if(T.state==='depart'){
+    /* jump to the off-map loop, then straight to
+       just outside the south portal */
+    T.t=19.95;U.skipExit=true;
+  }else if(T.state==='approach'){
+    var ease=(165-87)/(165-TRK132.stopX);
+    var k=1-Math.pow(1-ease,1/2.6);
+    T.t=Math.max(T.t,k*21);}
+  vend123Tone('sine',330,1320,0.7,0.035,0);
+  return true;}
+window.__tunnel206Skip=tunnel206Skip;
+function tunnel206Update(dt){
+  var U=TUNNEL206,T=TRAIN132,P=PORTAL187;
+  if(typeof catNpcs==='undefined')return;
+  var aboard=train149PlayerAboard();
+  var depth=-99;
+  if(T.state==='depart')depth=-(T.x-P.zN);
+  else if(T.state==='approach')depth=T.x-P.zS;
+  var want=aboard&&depth>-3;
+  if(want&&!U.built)tunnel206Build();
+  if(U.skipExit&&T.state==='approach'){
+    U.skipExit=false;
+    var ease2=(165-87)/(165-TRK132.stopX);
+    T.t=Math.max(T.t,(1-Math.pow(1-ease2,1/2.6))*21);}
+  var target=want?Math.max(0,Math.min(1,(depth+3)/7)):0;
+  U.alpha=target; /* depth itself fades the curtain */
+  if(U.alpha<0.01&&target===0)U.alpha=0;
+  U.active=U.alpha>0.02;
+  if(U.active&&!U.wasActive)U.entries++;
+  U.wasActive=U.active;
+  if(!U.built)return;
+  U.grp.visible=U.active;
+  if(U.hintEl)
+    U.hintEl.style.opacity=U.alpha>0.5?'1':'0';
+  if(!U.active)return;
+  var a=U.alpha;
+  /* inside the tunnel the whole train is here:
+     lift the portal clipping planes (v187)
+     so the cabin is not cut away around the
+     player; they re-park as alpha fades at
+     the exit curtain */
+  if(a>0.3&&P.planeS){P.planeS.constant=10000;
+    P.planeN.constant=10000;}
+  U.grp.position.set(TRK132.z,0,T.x);
+  U.tubeMat.opacity=0.98*a;
+  U.tubeMat.map.offset.x+=dt*0.006;
+  U.tubeMat.map.offset.y-=dt*0.045;
+  for(var i=0;i<U.rings.length;i++){
+    var ring=U.rings[i];
+    ring.position.z+=dt*27;
+    if(ring.position.z>38)ring.position.z-=112;
+    ring.rotation.z+=dt*0.25*(i%2?1:-1);
+    U.ringMats[i].opacity=0.75*a;}
+  var N=U.starSeed.length/3;
+  for(var j=0;j<N;j++){
+    var z=U.starSeed[j*3+2]+dt*30;
+    if(z>38)z-=114;
+    U.starSeed[j*3+2]=z;
+    U.starPos[j*3]=U.starSeed[j*3];
+    U.starPos[j*3+1]=U.starSeed[j*3+1];
+    U.starPos[j*3+2]=z;}
+  U.stars.geometry.attributes.position.needsUpdate=true;
+  U.starMat.opacity=0.95*a;
+  var M=U.metSeed.length/3;
+  for(var k=0;k<M;k++){
+    var mz=U.metSeed[k*3+2]+dt*62;
+    if(mz>38)mz-=114;
+    U.metSeed[k*3+2]=mz;
+    U.metPos[k*3]=U.metSeed[k*3];
+    U.metPos[k*3+1]=U.metSeed[k*3+1];
+    U.metPos[k*3+2]=mz;}
+  U.mets.geometry.attributes.position.needsUpdate=true;
+  U.metMat.opacity=0.9*a;
+  /* exit gate grows as the south portal nears */
+  var exitNear=(T.state==='approach')?
+    Math.max(0,Math.min(1,(150-T.x)/66)):0;
+  U.exitRing.position.z=-62+exitNear*34;
+  var es=0.55+exitNear*0.75;
+  U.exitRing.scale.set(es,es,1);
+  U.exitRing.rotation.z-=dt*0.5;
+  U.exitMat.opacity=0.85*a*Math.min(1,exitNear*2.2);
+  U.exitDiscMat.opacity=0.16*a*exitNear;
+  U.humT-=dt;
+  if(U.humT<=0&&a>0.4){
+    U.humT=2.3;
+    vend123Tone('sine',58,64,2.2,0.028*a,0);
+    vend123Tone('sine',1174,1568,1.4,0.006*a,0.3);}}
+window.__tunnel206state=function(){
+  var U=TUNNEL206,T=TRAIN132;
+  return {built:U.built,active:U.active,
+    alpha:+U.alpha.toFixed(2),entries:U.entries,
+    skips:U.skips,visible:!!(U.grp&&U.grp.visible),
+    rings:U.rings.length,
+    aboard:train149PlayerAboard(),
+    trainState:T.state,trainX:+T.x.toFixed(1)};};
+
+/* ---- v0.10.207 city sea island + island unload ---- */
+/* User 2026-12-30: 「建一座城市海島」「傳送門可以通到
+   另外一座城市海島」「到城市海島的時候 不載入靜音島」
+   「反之也一樣」, together with the cosmic tunnel
+   (v0.10.206). Riding the train through a portal now
+   crosses the tunnel to a second island -- a small
+   sea city with streets, lit towers, shop signs,
+   street lamps, a park + lookout tower, a harbour,
+   its own platform at the same coordinates, city
+   cats and three interactions (convenience store,
+   lookout tower, street-performer cat). Mid-tunnel
+   (alpha>0.85, curtain opaque) the island left behind
+   is UNLOADED: every scene child except the core
+   (train, portals, tunnel, player, sky, lights) is
+   detached and its geometry/material/textures
+   disposed (GPU freed); colliders swap to the city
+   set. The return crossing unloads the city and
+   re-attaches the mute island the same way, so the
+   two islands are never loaded at once. Core systems
+   (player, judgement, charts, multiplayer protocol)
+   stay resident and untouched; multiplayer positions
+   still share one coordinate space (protocol not
+   changed -- a player on the other island would
+   appear at matching coordinates; honest limit).
+   Mute-island interaction updates may lazily rebuild
+   props near the player, so while in the city any
+   non-core scene child is swept out again at frame
+   end, just before render (weather particles
+   included), and re-attached on the return swap so
+   lazy inScene flags stay truthful. The mute
+   minimap hides in the city (full map still shows
+   the mute island -- honest limit). Plain
+   materials, merged
+   vertex-colour meshes, no new real lights. */
+var CITY207={active:false,built:false,grp:null,
+  muteChildren:null,muteColliders:null,cityColliders:[],
+  swapped:false,crossings:0,disposed:0,swept:0,
+  cats:[],storeIdx:0,claps:0,msgEl:null,msgUntil:0,
+  sweptObjs:[],sweptHeld:[],
+  sweepT:0,arrivals:0};
+window.__city207=CITY207;
+function city207Msg(t){
+  var C=CITY207;
+  if(!C.msgEl){
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;left:50%;bottom:96px;'+
+      'transform:translateX(-50%);pointer-events:none;'+
+      'opacity:0;z-index:41;color:#fff;font-size:15px;'+
+      'background:rgba(20,24,40,.72);padding:8px 16px;'+
+      'border-radius:999px;transition:opacity .3s;'+
+      'text-shadow:0 1px 3px rgba(0,0,0,.8);'+
+      'max-width:88vw;text-align:center';
+    document.body.appendChild(d);C.msgEl=d;}
+  C.msgEl.textContent=t;C.msgEl.style.opacity='1';
+  C.msgUntil=performance.now()+3400;}
+function city207Keep(o){
+  if(o===skyDome||o===sunSprite)return true;
+  if(o.isLight)return true;
+  if(typeof sunLight!=='undefined'&&o===sunLight.target)
+    return true;
+  if(typeof localAvatar!=='undefined'&&
+     o===localAvatar.group)return true;
+  if(TRAIN132.group&&o===TRAIN132.group)return true;
+  if(TRAIN132.gangway&&o===TRAIN132.gangway)return true;
+  if(typeof mpSelfName!=='undefined'&&o===mpSelfName)
+    return true;
+  if(typeof mpSelfBubble!=='undefined'&&o===mpSelfBubble)
+    return true;
+  if(TRAIN132.wake&&o===TRAIN132.wake)return true;
+  if(PORTAL187.south&&o===PORTAL187.south)return true;
+  if(PORTAL187.north&&o===PORTAL187.north)return true;
+  if(TUNNEL206.grp&&o===TUNNEL206.grp)return true;
+  if(CITY207.grp&&o===CITY207.grp)return true;
+  return false;}
+function city207Dispose(root){
+  var n=0;
+  root.traverse(function(o){
+    if(o.geometry){o.geometry.dispose();n++;}
+    var ms=Array.isArray(o.material)?o.material:
+      (o.material?[o.material]:[]);
+    ms.forEach(function(m){
+      for(var k in m){
+        var v=m[k];
+        if(v&&v.isTexture)v.dispose();}
+      m.dispose();n++;});});
+  return n;}
+function city207Build(){
+  var C=CITY207;
+  if(C.built)return;
+  C.built=true;
+  var grp=new THREE.Group();
+  /* merged vertex-colour box builder */
+  var pos=[],nor=[],col=[];
+  var tmpC=new THREE.Color();
+  function box(cx,cy,cz,sx,sy,sz,hex){
+    tmpC.setHex(hex);
+    var x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,
+        z0=cz-sz/2,z1=cz+sz/2;
+    var F=[
+      [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]],
+      [[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]],
+      [[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]],
+      [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]],
+      [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0]],
+      [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]]];
+    F.forEach(function(f){
+      var idx=[0,1,2,0,2,3];
+      idx.forEach(function(i){
+        pos.push(f[i][0],f[i][1],f[i][2]);
+        nor.push(f[4][0],f[4][1],f[4][2]);
+        var sh=f[4][1]===1?1.12:(f[4][1]===-1?0.55:
+          (f[4][0]!==0?0.86:0.96));
+        col.push(Math.min(1,tmpC.r*sh),
+          Math.min(1,tmpC.g*sh),Math.min(1,tmpC.b*sh));});});}
+  function collider(cx,cz,sx,sz){
+    C.cityColliders.push([50+(cx-sx/2)/SX,50+(cz-sz/2)/SZ,
+      50+(cx+sx/2)/SX,50+(cz+sz/2)/SZ]);}
+  /* island base + sea */
+  box(-6,-0.55,10.5,52,1.1,84,0x8a7a5f);
+  box(-6,0.01,10.5,50,0.06,82,0x9aa0a3);
+  var sea=new THREE.Mesh(new THREE.PlaneGeometry(420,420),
+    new THREE.MeshStandardMaterial({color:0x1d5f7a,
+      roughness:0.32,metalness:0.05}));
+  sea.rotation.x=-Math.PI/2;sea.position.set(0,-0.38,10);
+  grp.add(sea);
+  /* avenues: NS x[-2,2], EW z[16,20]; platform east */
+  box(0,0.06,10.5,4.4,0.04,82,0x33373d);
+  box(-6,0.06,18,50,0.04,4.4,0x33373d);
+  for(var dz=-28;dz<50;dz+=4)box(0,0.09,dz,0.22,0.02,1.8,0xf2e6b8);
+  for(var dx=-29;dx<18;dx+=4)box(dx,0.09,18,1.8,0.02,0.22,0xf2e6b8);
+  /* platform deck (same footprint as mute island) */
+  box(18.6,0.31,18,3.2,0.62,22,0xb8b0a2);
+  box(18.6,0.64,18,3.2,0.05,22,0xd8cfbc);
+  box(16.1,0.31,18,1.8,0.62,3.2,0xb8b0a2);
+  for(var pz=9;pz<=27;pz+=6){
+    box(17.4,1.9,pz,0.18,2.6,0.18,0x5a6a72);
+    box(18.6,3.25,pz,3.4,0.14,2.6,0x3f6d7a);}
+  box(18.6,2.7,18,0.12,0.8,3.0,0x24404f);
+  /* west railing (ramp gap z16.35-19.65) + deck ends,
+     same rects as the mute platform colliders */
+  [[11.68,9.35],[24.33,9.35]].forEach(function(r){
+    box(17.0,1.52,r[0],0.08,0.08,r[1],0x6b4a33);
+    box(17.0,1.08,r[0],0.06,0.06,r[1],0x8a6a48);
+    for(var rp=r[0]-r[1]/2;rp<=r[0]+r[1]/2;rp+=1.55)
+      box(17.0,1.07,rp,0.09,0.9,0.09,0x5a3f2a);});
+  [7.0,29.0].forEach(function(rz){
+    box(18.6,1.52,rz,3.2,0.08,0.08,0x6b4a33);
+    box(18.6,1.08,rz,3.2,0.06,0.06,0x8a6a48);});
+  function rect(x0,z0,x1,z1){
+    C.cityColliders.push([50+x0/SX,50+z0/SZ,
+      50+x1/SX,50+z1/SZ]);}
+  rect(16.82,7.0,17.18,16.35);
+  rect(16.82,19.65,17.18,29.0);
+  rect(17.0,6.82,20.2,7.18);
+  rect(17.0,28.82,20.2,29.18);
+  rect(15.10,16.05,17.0,16.38);
+  rect(15.10,19.62,17.0,19.95);
+  /* busker stage on the north sidewalk */
+  box(-10.5,0.09,14.2,2.4,0.18,1.7,0x7a5a3c);
+  box(-9.7,0.85,14.9,0.07,1.5,0.07,0x3c444a);
+  box(-9.7,1.62,14.9,0.22,0.22,0.22,0x22262b);
+  box(-11.4,0.24,15.1,0.5,0.12,0.5,0xe2543e);
+  /* buildings: blocks avoiding avenues/park/harbour */
+  var palette=[0xc9b8a3,0xa8b6c2,0xd6c4b2,0x9fb4a8,
+    0xc4a9a0,0xb9c6d4,0xd9d0ba,0xa9a3c4];
+  var winPos=[],winCol=[];
+  function windows(cx,cz,sx,sz,h,seed){
+    var cols=Math.max(2,Math.floor(sx/1.1));
+    var rows=Math.max(2,Math.floor(h/1.6));
+    for(var r=0;r<rows;r++)for(var cix=0;cix<cols;cix++){
+      if(((seed+r*7+cix*13)%5)===0)continue;
+      var wx=cx-sx/2+ (cix+0.5)*(sx/cols);
+      var wy=1.2+r*1.6;
+      var warm=((seed+r+cix)%3)!==0;
+      var cc=warm?[1,0.82,0.5]:[0.65,0.85,1];
+      [[wx,wy,cz+sz/2+0.03],[wx,wy,cz-sz/2-0.03]]
+      .forEach(function(p){
+        var w=0.34,hh=0.5;
+        var quad=[[p[0]-w,p[1]-hh,p[2]],[p[0]+w,p[1]-hh,p[2]],
+          [p[0]+w,p[1]+hh,p[2]],[p[0]-w,p[1]+hh,p[2]]];
+        [0,1,2,0,2,3].forEach(function(i){
+          winPos.push(quad[i][0],quad[i][1],quad[i][2]);
+          winCol.push(cc[0],cc[1],cc[2]);});});}}
+  var seed=3;
+  for(var bx=-24;bx<=12;bx+=9){
+    for(var bz=-20;bz<=42;bz+=10){
+      if(Math.abs(bx)<6)continue;          /* NS avenue */
+      if(Math.abs(bz-18)<7)continue;       /* EW avenue */
+      if(bx>4&&bz>28)continue;             /* SE park */
+      if(bx<-14&&bz>30)continue;           /* SW harbour */
+      if(bx>8&&bz>4&&bz<32)continue;       /* platform */
+      seed+=7;
+      var h=6+((seed*37)%17);
+      var sx=6.4,sz=7.2;
+      box(bx,h/2,bz,sx,h,sz,palette[seed%palette.length]);
+      box(bx,h+0.25,bz,sx+0.5,0.5,sz+0.5,0x6b5a4a);
+      windows(bx,bz,sx,sz,h,seed);
+      collider(bx,bz,sx,sz);
+      /* shop sign band on some ground floors */
+      if(seed%3===0)
+        box(bx,1.5,bz+sz/2+0.16,sx*0.8,0.9,0.3,
+          [0xe2543e,0x2e9db8,0xf2a83c,0x7a5fd0][seed%4]);}}
+  /* convenience store west of platform, north of the
+     park (r4 shot: at z34 it covered the tower spot) */
+  box(12,2.1,26.5,7,4.2,6,0xf0ead8);
+  box(12,4.45,26.5,7.6,0.5,6.6,0x2e9db8);
+  box(12,3.1,23.35,6.4,1.0,0.25,0xe2543e);
+  box(12,1.2,23.4,5.6,2.4,0.18,0xbfe6f2);
+  collider(12,26.5,7,6);
+  /* SE park + lookout tower */
+  box(9,0.07,38,15,0.05,17,0x5d8a4e);
+  for(var ti=0;ti<9;ti++){
+    var tx=4+(ti%3)*5,tz=33+Math.floor(ti/3)*5;
+    if(Math.abs(tx-10)<2.4&&Math.abs(tz-38)<2.4)continue;
+    if(tx===9&&tz===33)continue; /* tower approach */
+    box(tx,1.1,tz,0.35,2.2,0.35,0x6b4a33);
+    box(tx,3.1,tz,2.0,2.2,2.0,0x4a7a42);}
+  box(10,5.5,38,1.6,11,1.6,0xd8cfbc);
+  box(10,11.6,38,4.2,1.4,4.2,0x3f6d7a);
+  box(10,12.7,38,4.8,0.5,4.8,0xe2543e);
+  collider(10,38,1.8,1.8);
+  /* SW harbour: quay + boats */
+  box(-21,0.25,40,15,0.5,9,0x8d9299);
+  [[-25,47],[-18,48],[-12,46.5]].forEach(function(b,i){
+    box(b[0],0.1,b[1],4.6,0.9,1.9,
+      [0xe2543e,0x2e9db8,0xf2a83c][i]);
+    box(b[0],1.0,b[1],1.8,1.0,1.4,0xf0ead8);
+    box(b[0]+1.4,2.2,b[1],0.14,3.2,0.14,0x6b4a33);});
+  /* street lamps along avenues */
+  for(var lz=-24;lz<=46;lz+=8){
+    [-2.9,2.9].forEach(function(lx){
+      box(lx,2.1,lz,0.14,4.2,0.14,0x3c444a);
+      box(lx,4.35,lz,0.5,0.3,0.5,0xffd98a);});}
+  for(var lx2=-27;lx2<=15;lx2+=8){
+    [15.1,20.9].forEach(function(lzz){
+      box(lx2,2.1,lzz,0.14,4.2,0.14,0x3c444a);
+      box(lx2,4.35,lzz,0.5,0.3,0.5,0xffd98a);});}
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',
+    new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('normal',
+    new THREE.Float32BufferAttribute(nor,3));
+  geo.setAttribute('color',
+    new THREE.Float32BufferAttribute(col,3));
+  var cityMesh=new THREE.Mesh(geo,
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02}));
+  cityMesh.castShadow=true;cityMesh.receiveShadow=true;
+  grp.add(cityMesh);
+  var wgeo=new THREE.BufferGeometry();
+  wgeo.setAttribute('position',
+    new THREE.Float32BufferAttribute(winPos,3));
+  wgeo.setAttribute('color',
+    new THREE.Float32BufferAttribute(winCol,3));
+  var wins=new THREE.Mesh(wgeo,
+    new THREE.MeshBasicMaterial({vertexColors:true,
+      side:THREE.DoubleSide}));
+  grp.add(wins);
+  /* station + store signs (canvas text) */
+  function sign(text,x,y,z,w,bg,fg,ry){
+    var c=document.createElement('canvas');
+    c.width=512;c.height=112;
+    var g=c.getContext('2d');
+    g.fillStyle=bg;g.fillRect(0,0,512,112);
+    g.fillStyle=fg;g.font='bold 58px sans-serif';
+    g.textAlign='center';g.textBaseline='middle';
+    g.fillText(text,256,58);
+    var t=new THREE.CanvasTexture(c);t.anisotropy=4;
+    var m=new THREE.Mesh(new THREE.PlaneGeometry(w,w*112/512),
+      new THREE.MeshBasicMaterial({map:t}));
+    m.position.set(x,y,z);m.rotation.y=ry||0;
+    grp.add(m);return m;}
+  /* station sign faces west (city) and east (train);
+     store sign faces north toward the avenue approach.
+     Single-sided planes: a DoubleSide back reads
+     mirrored (r1 screenshot). */
+  sign('城市海島站 CITY ISLAND',18.52,2.7,18,2.9,
+    '#24404f','#dff6ff',-Math.PI/2);
+  sign('城市海島站 CITY ISLAND',18.68,2.7,18,2.9,
+    '#24404f','#dff6ff',Math.PI/2);
+  sign('貓貓便利店',12,3.1,23.18,4.6,'#e2543e','#ffffff',
+    Math.PI);
+  /* city cats: simple merged bodies, bobbing */
+  var catCols=[0xf2a83c,0x8a8f96,0x3c3c44,0xf0ead8,0xc47a4a];
+  var catSpots=[[5.5,22.5],[-10.5,14.2],[13.5,21.8],[-13,18],
+    [7,34.5]];
+  catSpots.forEach(function(s,i){
+    var cg=new THREE.Group();
+    var mat=new THREE.MeshStandardMaterial({
+      color:catCols[i],roughness:0.9});
+    var body=new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.26,0.55,4,10),mat);
+    body.position.y=0.62;body.castShadow=true;cg.add(body);
+    var head=new THREE.Mesh(
+      new THREE.SphereGeometry(0.30,14,12),mat);
+    head.position.y=1.32;head.castShadow=true;cg.add(head);
+    [-0.16,0.16].forEach(function(ex){
+      var ear=new THREE.Mesh(
+        new THREE.ConeGeometry(0.11,0.24,6),mat);
+      ear.position.set(ex,1.62,0);cg.add(ear);});
+    cg.position.set(s[0],i===1?0.18:0,s[1]);
+    cg.rotation.y=i*1.3;
+    grp.add(cg);
+    C.cats.push({grp:cg,phase:i*1.7,x:s[0],z:s[1],
+      baseY:i===1?0.18:0});});
+  bus208Build(grp); /* v0.10.208 */
+  grp.visible=false;
+  C.grp=grp;}
+function city207Swap(){
+  var C=CITY207;
+  city207Build();
+  bus208Reset(); /* v0.10.208 */
+  C.crossings++;
+  if(!C.active){
+    /* mute -> city: unload mute island */
+    C.muteChildren=[];
+    scene.children.slice().forEach(function(o){
+      if(city207Keep(o))return;
+      scene.remove(o);
+      C.disposed+=city207Dispose(o);
+      C.muteChildren.push(o);});
+    C.muteColliders=COLLIDERS.slice();
+    COLLIDERS.length=0;
+    C.cityColliders.forEach(function(r){COLLIDERS.push(r);});
+    C.grp.visible=true;
+    scene.add(C.grp);
+    C.active=true;C.arrivals++;
+    var mm=document.getElementById('minimapWrap');
+    if(mm)mm.style.display='none'; /* mute map */
+  }else{
+    /* city -> mute: unload city, restore mute */
+    scene.remove(C.grp);
+    C.disposed+=city207Dispose(C.grp);
+    C.grp.visible=false;
+    (C.muteChildren||[]).forEach(function(o){
+      scene.add(o);});
+    C.muteChildren=null;
+    /* lazy mute props built/swept while in the city:
+       re-attach so their inScene flags stay truthful;
+       their own updates remove them again when far */
+    C.sweptObjs.forEach(function(o){
+      if(!o.parent)scene.add(o);});
+    C.sweptObjs=[];
+    C.sweptHeld.forEach(function(o){
+      if(!o.parent)scene.add(o);});
+    C.sweptHeld=[];
+    COLLIDERS.length=0;
+    (C.muteColliders||[]).forEach(function(r){
+      COLLIDERS.push(r);});
+    C.muteColliders=null;
+    C.active=false;
+    var mm2=document.getElementById('minimapWrap');
+    if(mm2)mm2.style.display='';}
+  return C.active;}
+window.__city207Swap=city207Swap;
+function city207Height(wx,wz){
+  if(typeof BUS208!=='undefined'){
+    var _bh=bus208Height(wx,wz);
+    if(_bh!==null)return _bh;} /* v0.10.208 */
+  if(wx>=16.95&&wx<=20.25&&wz>=6.95&&wz<=29.05)return 0.62;
+  if(wx>=15.10&&wx<16.95&&wz>=16.38&&wz<=19.62)
+    return 0.02+0.60*(wx-15.10)/1.85;
+  if(typeof TRAIN132!=='undefined'&&TRAIN132.state!=='away'){
+    var tz=TRAIN132.x;
+    if(wx>=20.90&&wx<=23.90&&wz>=tz-11.05&&wz<=tz+11.05)
+      return 0.85+Math.sin(performance.now()*0.0017)*0.035;
+    if(TRAIN132.state==='dwell'&&TRAIN132.doors>0.5&&
+       wx>20.15&&wx<20.95){
+      for(var j=0;j<4;j++)
+        if(Math.abs(wz-(tz+TRK132.doorX[j]))<0.62)
+          return 0.62+0.23*(wx-20.15)/0.80;}}
+  if(wx<-31||wx>19||wz<-30||wz>51){
+    var od=Math.max(-31-wx,wx-19,-30-wz,wz-51,0);
+    return -0.85*Math.min(1,od/4.5)
+      -0.75*Math.min(1,Math.max(0,od-4.5)/18);}
+  return 0;}
+var CITY207_SPOTS=[
+  {kind:'citystore',x:12,z:22.1,r:2.6,
+   label:'🏪 貓貓便利店・按(E)買東西'},
+  {kind:'citytower',x:10,z:35.6,r:2.6,
+   label:'🗼 觀景塔・按(E)登塔看海'},
+  {kind:'citybusk',x:-10.5,z:15.9,r:2.6,
+   label:'🎸 街頭藝人貓・按(E)拍手'}];
+function city207Near(){
+  var _bn=bus208Near(); /* v0.10.208 */
+  if(_bn)return _bn;
+  var best=null,bd=1e9;
+  CITY207_SPOTS.forEach(function(s){
+    var d=Math.hypot(X(player.px)-s.x,Z(player.py)-s.z);
+    if(d<s.r&&d<bd){bd=d;best={kind:s.kind,obj:null,
+      dist:d,label:s.label};}});
+  return best;}
+function city207Press(kind){
+  var C=CITY207;
+  if(kind==='citybus')
+    return bus208Press(); /* v0.10.208 */
+  if(kind==='citystore'){
+    var items=['🍙 鮭魚飯糰','🥛 貓貓牛奶','🍮 布丁',
+      '🍞 菠蘿麵包','🧃 彈珠汽水','🍫 巧克力'];
+    var it=items[C.storeIdx%items.length];C.storeIdx++;
+    city207Msg('🏪 買了 '+it+'！店員貓：「謝謝惠顧喵～」');
+    vend123Tone('sine',880,1320,0.18,0.04,0);
+    vend123Tone('sine',1320,1760,0.22,0.04,0.12);
+    return true;}
+  if(kind==='citytower'){
+    city207Msg('🗼 登上觀景塔——城市海島的街道和海，'+
+      '在黃昏裡閃閃發亮。');
+    vend123Tone('triangle',523,784,0.5,0.04,0);
+    return true;}
+  if(kind==='citybusk'){
+    C.claps++;
+    city207Msg('🎸 啪啪啪！街頭藝人貓彈得更起勁了'+
+      '（拍手 '+C.claps+' 次）');
+    vend123Tone('square',392,392,0.16,0.03,0);
+    vend123Tone('square',494,494,0.16,0.03,0.18);
+    vend123Tone('square',587,587,0.28,0.03,0.36);
+    return true;}
+  return false;}
+function city207Update(dt){
+  var C=CITY207,U=TUNNEL206;
+  if(C.msgEl&&performance.now()>C.msgUntil)
+    C.msgEl.style.opacity='0';
+  /* swap islands mid-tunnel, curtain opaque */
+  if(U.active&&U.alpha>0.85&&!C.swapped){
+    C.swapped=true;
+    var nowCity=city207Swap();
+    city207Msg(nowCity?'🌆 宇宙通道的另一端——城市海島到了'
+      :'🌙 宇宙通道的另一端——回到靜音島了');}
+  if(U.alpha<0.1)C.swapped=false;
+  if(!C.active)return;
+  var t=performance.now()*0.001;
+  C.cats.forEach(function(c){
+    c.grp.position.y=c.baseY
+      +Math.abs(Math.sin(t*2.2+c.phase))*0.08;
+    c.grp.rotation.y+=Math.sin(t*0.7+c.phase)*0.002;});}
+function city207Sweep(){
+  /* v0.10.207: run LAST before render (frame end), so
+     mute-side lazy props re-added by their updates
+     earlier this frame never reach the screen.
+     Detach only (no dispose churn); remembered so
+     the return swap can re-attach them. */
+  var C=CITY207;
+  if(!C.active)return;
+  scene.children.slice().forEach(function(o){
+    if(city207Keep(o))return;
+    scene.remove(o);
+    if(C.sweptObjs.indexOf(o)<0)C.sweptObjs.push(o);
+    C.swept++;});}
+window.__city207state=function(){
+  var C=CITY207;
+  return {active:C.active,built:C.built,
+    crossings:C.crossings,arrivals:C.arrivals,
+    disposed:C.disposed,swept:C.swept,
+    sceneChildren:scene.children.length,
+    muteHeld:C.muteChildren?C.muteChildren.length:0,
+    colliders:COLLIDERS.length,
+    claps:C.claps,storeIdx:C.storeIdx};};
+
+
+/* ---- v0.10.208 city cat bus stop + bus tour ---- */
+/* Interaction loop round: a cat bus stop at the NE
+   corner of the city avenue crossing (3.9,12.6 --
+   east sidewalk, clear of both avenues, the platform
+   ramp, store, tower and busker stage). E waits for
+   the bus: an open-top double-decker cat bus drives
+   in over a south bridge (it never pops in or out in
+   view -- it comes from and returns to the far end
+   of the bridge), stops, the waiting passenger cat
+   hops aboard, and the player may board (E) for a
+   loop tour -- north avenue, U-turn, south past the
+   park/lookout tower (wave checkpoint), U-turn, west
+   past the busker cat (clap checkpoint), U-turn,
+   back to the stop -- or stay and watch it loop.
+   Six route/passenger cats into an atlas (unseen
+   first), rides/waves persist in localStorage.
+   Walking away never strands the state machine: the
+   bus always completes its loop and resets; scoring
+   only happens while riding. The stop, bridge, bus
+   and cat all live inside the city group, so the
+   v0.10.207 island unload detaches+disposes them
+   with the rest of the city; swapping islands resets
+   the bus to idle. E in the city still only
+   dispatches city interactions (bus label wins near
+   the stop / while riding). Player seat follows the
+   bus through the existing player position path;
+   judgement/charts/multiplayer protocol/collision
+   layout untouched (multiplayer sees the rider move,
+   not the bus -- honest limit). Optimisation: stop+
+   bridge merged into one vertex-colour mesh, sign
+   canvas redrawn only on state change, bus = merged
+   body + door + 2 route signs + 4 wheels (8 draws, and
+   visible=false / zero draws while idle), spark
+   points only on checkpoint/complete. No new real
+   lights, no new assets. */
+var BUS208={built:false,phase:'idle',t:0,riding:false,
+  boarded:false,alighted:false,
+  stopX:3.9,stopZ:12.6,busX:1.1,busZ:72,heading:Math.PI,
+  speed:0,wp:0,path:[],door:0,doorTarget:0,
+  kindIdx:0,rides:0,waves:0,seen:{},completions:0,
+  ckpt:{tower:false,busker:false},
+  ckMiss:{tower:false,busker:false},honkCd:0,
+  catMode:'bench',catX:4.75,catY:0.53,catZ:12.9,
+  catT:0,catFromX:4.75,catFromY:0.53,catFromZ:12.9,
+  grp:null,bus:null,doorMesh:null,wheels:[],cat:null,
+  catMat:null,signCv:null,signTex:null,routeCv:null,
+  routeTex:null,spark:null,sparkT:0,lastResult:'',
+  kinds:[
+   {k:'dawn',route:'🌅 晨光線',cat:'橘子貓',
+    color:0xf2a83c,line:'晨光裡的大道最漂亮喵'},
+   {k:'noon',route:'☀️ 正午線',cat:'牛奶貓',
+    color:0xf0ead8,line:'正午的影子短短的喵'},
+   {k:'dusk',route:'🌇 黃昏線',cat:'三花貓',
+    color:0xc47a4a,line:'黃昏的窗戶一盞盞亮喵'},
+   {k:'night',route:'🌙 夜貓線',cat:'黑貓',
+    color:0x3c3c44,line:'夜裡的路燈像星星喵'},
+   {k:'harbour',route:'⚓ 港口線',cat:'灰貓',
+    color:0x8a8f96,line:'港口的漁船在打盹喵'},
+   {k:'park',route:'🌳 公園線',cat:'虎斑貓',
+    color:0xb98a56,line:'公園的樹蔭涼涼的喵'}]};
+try{var _b208=JSON.parse(
+    localStorage.getItem('bus208')||'{}');
+  BUS208.seen=_b208.seen||{};
+  BUS208.rides=_b208.rides||0;
+  BUS208.waves=_b208.waves||0;
+  }catch(e){}
+window.__bus208=BUS208;
+function bus208Save(){
+  try{localStorage.setItem('bus208',
+    JSON.stringify({seen:BUS208.seen,
+      rides:BUS208.rides,waves:BUS208.waves}));
+  }catch(e){}}
+function bus208Kind(){return BUS208.kinds[BUS208.kindIdx];}
+function bus208N(){
+  return Object.keys(BUS208.seen).length;}
+function bus208Pick(){
+  for(var i=0;i<BUS208.kinds.length;i++)
+    if(!BUS208.seen[BUS208.kinds[i].k])return i;
+  return BUS208.rides%BUS208.kinds.length;}
+function bus208Mesh(boxes){
+  var pos=[],nor=[],col=[],tc=new THREE.Color();
+  boxes.forEach(function(b){
+    tc.setHex(b[6]);
+    var x0=b[0]-b[3]/2,x1=b[0]+b[3]/2,
+        y0=b[1]-b[4]/2,y1=b[1]+b[4]/2,
+        z0=b[2]-b[5]/2,z1=b[2]+b[5]/2;
+    var F=[
+      [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]],
+      [[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]],
+      [[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]],
+      [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]],
+      [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0]],
+      [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]]];
+    F.forEach(function(f){
+      [0,1,2,0,2,3].forEach(function(i){
+        pos.push(f[i][0],f[i][1],f[i][2]);
+        nor.push(f[4][0],f[4][1],f[4][2]);
+        var sh=f[4][1]===1?1.12:(f[4][1]===-1?0.55:
+          (f[4][0]!==0?0.86:0.96));
+        col.push(Math.min(1,tc.r*sh),
+          Math.min(1,tc.g*sh),Math.min(1,tc.b*sh));});});});
+  var g=new THREE.BufferGeometry();
+  g.setAttribute('position',
+    new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',
+    new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('color',
+    new THREE.Float32BufferAttribute(col,3));
+  var m=new THREE.Mesh(g,
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02}));
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function bus208DrawSign(){
+  var B=BUS208;if(!B.signCv)return;
+  var g=B.signCv.getContext('2d'),kd=bus208Kind();
+  g.fillStyle='#1d5f6e';g.fillRect(0,0,512,320);
+  g.fillStyle='#f2e3c2';g.fillRect(14,14,484,292);
+  g.fillStyle='#1d5f6e';g.textAlign='center';
+  g.font='bold 62px sans-serif';
+  g.fillText('🚌 貓咪公車',256,84);
+  g.font='bold 54px sans-serif';g.fillStyle='#c4502e';
+  g.fillText(kd.route+'・'+kd.cat,256,156);
+  var st=B.phase==='idle'?'下一班・按(E)等車':
+    B.phase==='wait'?'公車從橋那頭來了…':
+    B.phase==='dwell1'?'靠站中・按(E)上車':
+    B.phase==='tour'?'繞島中…':
+    B.phase==='dwell2'?'回站了':'離站中…';
+  g.font='bold 46px sans-serif';g.fillStyle='#24404f';
+  g.fillText(st,256,224);
+  g.font='40px sans-serif';g.fillStyle='#5a6a72';
+  g.fillText('搭乘 '+B.rides+' 次・乘客圖鑑 '+
+    bus208N()+'/6',256,282);
+  B.signTex.needsUpdate=true;
+  var rg=B.routeCv.getContext('2d');
+  rg.fillStyle='#a83a20';rg.fillRect(0,0,512,128);
+  rg.fillStyle='#fff';rg.textAlign='center';
+  rg.font='bold 64px sans-serif';
+  rg.fillText('🚌 '+kd.route,256,86);
+  B.routeTex.needsUpdate=true;}
+function bus208Build(grp){
+  var B=BUS208;
+  if(B.built)return;
+  B.built=true;B.grp=grp;
+  B.kindIdx=bus208Pick();
+  /* stop + south bridge, one merged mesh (world
+     coords, inside the city group for unload) */
+  var bx=[];
+  bx.push([0,0.0,63,4.4,0.24,26,0x6a7076]);
+  for(var bz=54;bz<=74;bz+=4)
+    bx.push([0,0.14,bz,0.22,0.02,1.8,0xf2e6b8]);
+  [-2.05,2.05].forEach(function(rx){
+    bx.push([rx,0.55,63,0.12,0.12,26,0x3f6d7a]);
+    for(var pz=52;pz<=74;pz+=4.4)
+      bx.push([rx,0.3,pz,0.14,0.7,0.14,0x3c444a]);});
+  /* sign pole + cap, bench facing the avenue, ring */
+  bx.push([3.9,1.15,11.4,0.12,2.3,0.12,0x3c444a]);
+  bx.push([3.9,2.46,11.4,0.36,0.2,0.36,0xe2543e]);
+  bx.push([4.75,0.48,13.3,0.55,0.1,1.9,0x8a6a48]);
+  bx.push([5.08,0.82,13.3,0.09,0.16,1.9,0x7a5a3c]);
+  bx.push([5.08,1.12,13.3,0.09,0.16,1.9,0x7a5a3c]);
+  [12.55,14.05].forEach(function(lz){
+    bx.push([4.6,0.22,lz,0.12,0.44,0.12,0x5a3f2a]);
+    bx.push([5.02,0.55,lz,0.1,1.1,0.1,0x5a3f2a]);});
+  [[3.3,13.02,1.24,0.1],[3.3,14.18,1.24,0.1],
+   [2.72,13.6,0.1,1.26],[3.88,13.6,0.1,1.26]
+  ].forEach(function(r){
+    bx.push([r[0],0.05,r[1],r[2],0.04,r[3],0xf2a83c]);});
+  [[3.55,12.35],[3.95,12.6],[3.6,12.9]].forEach(
+    function(p){
+      bx.push([p[0],0.045,p[1],0.2,0.03,0.26,0xe2543e]);});
+  grp.add(bus208Mesh(bx));
+  function rect(x0,z0,x1,z1){
+    CITY207.cityColliders.push([50+x0/SX,50+z0/SZ,
+      50+x1/SX,50+z1/SZ]);}
+  rect(1.92,50,2.18,76);rect(-2.18,50,-1.92,76);
+  rect(-2.2,75.7,2.2,76.1);
+  rect(3.76,11.26,4.04,11.54);
+  rect(4.42,12.32,5.18,14.28);
+  /* route sign board, single-sided facing SW toward
+     the crossing approach (never mirrored) */
+  B.signCv=document.createElement('canvas');
+  B.signCv.width=512;B.signCv.height=320;
+  B.signTex=new THREE.CanvasTexture(B.signCv);
+  B.signTex.anisotropy=4;
+  B.signTex.colorSpace=THREE.SRGBColorSpace;
+  var sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.55,0.97),
+    new THREE.MeshBasicMaterial({map:B.signTex}));
+  sign.position.set(3.836,1.92,11.464);
+  sign.rotation.y=-Math.PI/4;
+  grp.add(sign);
+  /* waiting passenger cat (city-cat proportions) */
+  var cg=new THREE.Group();
+  B.catMat=new THREE.MeshStandardMaterial({
+    color:bus208Kind().color,roughness:0.9});
+  var cbody=new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.26,0.55,4,10),B.catMat);
+  cbody.position.y=0.62;cbody.castShadow=true;
+  cg.add(cbody);
+  var chead=new THREE.Mesh(
+    new THREE.SphereGeometry(0.30,14,12),B.catMat);
+  chead.position.y=1.32;chead.castShadow=true;
+  cg.add(chead);
+  [-0.16,0.16].forEach(function(ex){
+    var ear=new THREE.Mesh(
+      new THREE.ConeGeometry(0.11,0.24,6),B.catMat);
+    ear.position.set(ex,1.62,0);cg.add(ear);});
+  cg.position.set(B.catX,B.catY,B.catZ);
+  cg.rotation.y=-Math.PI/2;
+  grp.add(cg);B.cat=cg;
+  /* open-top double-decker cat bus, local +z forward,
+     door + route sign on local -x (east at the stop) */
+  var bus=new THREE.Group(),bb=[];
+  bb.push([0,0.85,0,2.0,1.1,5.6,0xf2e3c2]);
+  bb.push([0,0.42,0,2.04,0.28,5.64,0x2e9db8]);
+  [-1.01,1.01].forEach(function(wx){
+    bb.push([wx,1.12,-0.2,0.04,0.5,4.4,0xbfe6f2]);});
+  bb.push([0,1.12,2.81,1.6,0.5,0.04,0xbfe6f2]);
+  bb.push([0,0.62,2.82,1.7,0.55,0.06,0xf2a83c]);
+  [-0.62,0.62].forEach(function(hx){
+    bb.push([hx,0.62,2.87,0.28,0.28,0.06,0xffd98a]);});
+  bb.push([0,0.8,2.87,0.22,0.14,0.05,0xe27a9a]);
+  [-0.58,0.58].forEach(function(wx2){
+    bb.push([wx2,0.84,2.86,0.72,0.035,0.03,0x3c3c44]);
+    bb.push([wx2,0.7,2.86,0.72,0.035,0.03,0x3c3c44]);});
+  bb.push([0,1.48,0,2.0,0.14,5.6,0x3f6d7a]);
+  [-0.96,0.96].forEach(function(rx2){
+    bb.push([rx2,1.94,0,0.08,0.1,5.5,0x2e9db8]);
+    for(var pz2=-2.6;pz2<=2.61;pz2+=1.3)
+      bb.push([rx2,1.74,pz2,0.07,0.36,0.07,0x3f6d7a]);});
+  bb.push([0,1.94,2.72,1.95,0.1,0.08,0x2e9db8]);
+  bb.push([0,1.94,-2.72,1.95,0.1,0.08,0x2e9db8]);
+  [-1.35,-0.15,1.05,2.05].forEach(function(sz,ri){
+    [-0.5,0.5].forEach(function(sx){
+      bb.push([sx,1.68,sz,0.72,0.12,0.55,
+        ri%2?0xe2543e:0x2e9db8]);
+      bb.push([sx,1.92,sz-0.32,0.72,0.5,0.1,
+        ri%2?0xc4502e:0x247a8f]);});});
+  [-0.68,0.68].forEach(function(ex2){
+    bb.push([ex2,2.12,2.5,0.44,0.34,0.16,0xf2a83c]);
+    bb.push([ex2,2.4,2.5,0.26,0.26,0.16,0xf2a83c]);
+    bb.push([ex2,2.16,2.6,0.2,0.2,0.04,0xe27a9a]);});
+  bb.push([0.7,0.9,-2.95,0.22,0.22,0.7,0xf2a83c]);
+  bb.push([0.7,1.28,-3.22,0.2,0.72,0.2,0xf2a83c]);
+  bb.push([0.7,1.72,-3.22,0.24,0.2,0.24,0xf0ead8]);
+  [-1.03,1.03].forEach(function(px2){
+    bb.push([px2,0.62,-1.6,0.03,0.3,0.36,0xe2543e]);
+    bb.push([px2,0.62,0.9,0.03,0.3,0.36,0xe2543e]);});
+  bus.add(bus208Mesh(bb));
+  B.doorMesh=new THREE.Mesh(
+    new THREE.BoxGeometry(0.06,1.05,0.95),
+    new THREE.MeshStandardMaterial({color:0x247a8f,
+      roughness:0.7}));
+  B.doorMesh.position.set(-1.03,0.88,1.75);
+  bus.add(B.doorMesh);
+  B.routeCv=document.createElement('canvas');
+  B.routeCv.width=512;B.routeCv.height=128;
+  B.routeTex=new THREE.CanvasTexture(B.routeCv);
+  B.routeTex.anisotropy=4;
+  B.routeTex.colorSpace=THREE.SRGBColorSpace;
+  var rs=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.9,0.48),
+    new THREE.MeshBasicMaterial({map:B.routeTex}));
+  rs.position.set(-1.05,1.66,0.1);
+  rs.rotation.y=-Math.PI/2;
+  bus.add(rs);
+  var rs2=new THREE.Mesh(rs.geometry,rs.material);
+  rs2.position.set(1.05,1.66,0.1);
+  rs2.rotation.y=Math.PI/2;
+  bus.add(rs2);
+  var wheelMat=new THREE.MeshStandardMaterial({
+    color:0x2b2f36,roughness:0.95});
+  [1.85,-1.85].forEach(function(az){
+    var axle=new THREE.Group();
+    axle.position.set(0,0.42,az);
+    [-0.92,0.92].forEach(function(wx3){
+      var wh=new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42,0.42,0.3,18),
+        wheelMat);
+      wh.rotation.z=Math.PI/2;
+      wh.position.x=wx3;wh.castShadow=true;
+      axle.add(wh);});
+    bus.add(axle);B.wheels.push(axle);});
+  bus.position.set(B.busX,0,B.busZ);
+  bus.rotation.y=B.heading;
+  bus.visible=false;
+  grp.add(bus);B.bus=bus;
+  /* checkpoint / completion sparkles */
+  var sp=new Float32Array(24*3);
+  for(var si=0;si<24;si++){
+    var sa=si/24*Math.PI*2;
+    sp[si*3]=Math.cos(sa)*0.9;
+    sp[si*3+1]=Math.sin(si*2.7)*0.5;
+    sp[si*3+2]=Math.sin(sa)*0.9;}
+  var sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',
+    new THREE.Float32BufferAttribute(sp,3));
+  B.spark=new THREE.Points(sg,
+    new THREE.PointsMaterial({color:0xffd98a,size:0.16,
+      transparent:true,opacity:0.95}));
+  B.spark.visible=false;
+  grp.add(B.spark);
+  bus208DrawSign();}
+function bus208Reset(){
+  var B=BUS208;
+  if(!B.built)return;
+  if(B.riding){
+    player.px=50+3.3/SX;player.py=50+13.6/SZ;}
+  B.phase='idle';B.riding=false;B.boarded=false;
+  B.alighted=false;B.speed=0;B.path=[];B.wp=0;
+  B.door=0;B.doorTarget=0;
+  B.busX=1.1;B.busZ=72;B.heading=Math.PI;
+  if(B.bus){B.bus.visible=false;
+    B.bus.position.set(B.busX,0,B.busZ);
+    B.bus.rotation.y=B.heading;}
+  B.catMode='bench';
+  B.catX=4.75;B.catY=0.53;B.catZ=12.9;
+  B.ckpt={tower:false,busker:false};
+  B.ckMiss={tower:false,busker:false};
+  bus208DrawSign();}
+function bus208Height(wx,wz){
+  var B=BUS208;
+  if(B.riding)return 1.58;
+  if(Math.abs(wx)<2.2&&wz>50.5&&wz<76)return 0.12;
+  return null;}
+function bus208Ckpt(){
+  var B=BUS208;
+  if(B.phase!=='tour'||!B.riding)return null;
+  var fx=Math.sin(B.heading),fz=Math.cos(B.heading);
+  if(!B.ckpt.tower&&B.busX<-0.5&&fz>0.7&&
+     B.busZ>14&&B.busZ<37)return 'tower';
+  if(!B.ckpt.busker&&fx<-0.7&&
+     B.busX>-19&&B.busX<-3&&
+     B.busZ>15.5&&B.busZ<18.5)return 'busker';
+  return null;}
+function bus208Label(){
+  var B=BUS208,kd=bus208Kind();
+  if(B.riding){
+    var ck=bus208Ckpt();
+    if(ck==='tower')return '🗼 觀景塔到了・按(E)揮手！';
+    if(ck==='busker')
+      return '🎸 街頭藝人貓・按(E)拍手！';
+    return '🚌 繞島中・'+kd.route+
+      '（揮手點到了按E）';}
+  if(B.phase==='idle')
+    return '🚌 貓咪公車站牌・按(E)等車（'+
+      kd.route+'・'+kd.cat+'）';
+  if(B.phase==='wait')return '🚌 公車從橋那頭來了…';
+  if(B.phase==='dwell1')
+    return '🚌 公車到了・按(E)上車繞島';
+  if(B.phase==='tour')return '🚌 公車繞島中…等它回站';
+  if(B.phase==='dwell2')return '🚌 公車回站了';
+  return '🚌 公車離站回橋那頭…';}
+function bus208Near(){
+  var B=BUS208;
+  if(!B.built)return null;
+  if(B.riding)return {kind:'citybus',obj:null,dist:0,
+    label:bus208Label()};
+  var d=Math.hypot(X(player.px)-3.9,Z(player.py)-12.9);
+  if(d<2.9)return {kind:'citybus',obj:null,dist:d,
+    label:bus208Label()};
+  return null;}
+function bus208Spark(x,y,z){
+  var B=BUS208;
+  if(!B.spark)return;
+  B.spark.position.set(x,y,z);
+  B.spark.visible=true;B.sparkT=1.1;}
+function bus208Press(){
+  var B=BUS208,kd=bus208Kind();
+  if(B.riding){
+    var ck=bus208Ckpt();
+    if(ck){
+      B.ckpt[ck]=true;B.waves++;bus208Save();
+      bus208Spark(B.busX,2.6,B.busZ);
+      city207Msg(ck==='tower'?
+        '🗼 對著觀景塔揮手——塔上的貓也揮回來了！':
+        '🎸 對著街頭藝人貓拍手——它彈得更起勁了！');
+      vend123Tone('sine',880,1320,0.16,0.04,0);
+      vend123Tone('sine',1320,1760,0.2,0.04,0.12);
+    }else if(B.honkCd<=0){
+      B.honkCd=1.2;
+      city207Msg('🚌 還沒到揮手點喵——看風景先');
+      vend123Tone('square',370,370,0.14,0.025,0);}
+    return true;}
+  if(B.phase==='idle'){
+    B.phase='wait';B.boarded=false;B.alighted=false;
+    B.ckpt={tower:false,busker:false};
+    B.ckMiss={tower:false,busker:false};
+    B.busX=1.1;B.busZ=72;B.heading=Math.PI;B.speed=0;
+    B.path=[[1.1,12.6,0]];B.wp=0;
+    if(B.bus)B.bus.visible=true;
+    if(B.catMode==='leave'||B.catMode==='arrive'){
+      /* passenger hurries back to the bench */
+      B.catMode='arrive';}
+    city207Msg('🚌 '+kd.route+'・'+kd.cat+
+      '：「'+kd.line+'」公車從橋那頭來了');
+    vend123Tone('square',370,370,0.16,0.03,0.4);
+    vend123Tone('square',370,370,0.16,0.03,0.65);
+    bus208DrawSign();
+    return true;}
+  if(B.phase==='dwell1'){
+    B.riding=true;B.boarded=true;
+    if(B.t>1.4)B.t=1.4;
+    city207Msg('🚌 上車了！敞篷上層・'+kd.cat+
+      '坐你旁邊，繞島出發');
+    vend123Tone('sine',660,990,0.18,0.04,0);
+    return true;}
+  if(B.honkCd<=0){
+    B.honkCd=1.2;
+    city207Msg(bus208Label());
+    vend123Tone('square',440,440,0.12,0.02,0);}
+  return true;}
+function bus208SetPath(path){BUS208.path=path;BUS208.wp=0;}
+function bus208Arrive(){
+  var B=BUS208,kd=bus208Kind();
+  B.speed=0;
+  if(B.phase==='wait'){
+    B.phase='dwell1';B.t=6;B.doorTarget=1;
+    B.catMode='board';B.catT=0;
+    B.catFromX=B.catX;B.catFromY=B.catY;
+    B.catFromZ=B.catZ;
+    city207Msg('🚌 公車靠站——'+kd.cat+
+      '先上車了，你也上來嗎？（E）');
+    vend123Tone('sine',784,784,0.14,0.035,0);
+    vend123Tone('sine',1046,1046,0.2,0.035,0.16);
+  }else if(B.phase==='tour'){
+    B.phase='dwell2';B.t=4.2;B.doorTarget=1;
+    B.alighted=false;
+  }else if(B.phase==='depart'){
+    B.phase='idle';
+    if(B.bus)B.bus.visible=false;
+    B.busX=1.1;B.busZ=72;B.heading=Math.PI;
+    if(B.catMode==='bench')B.catMode='leave';
+  }
+  bus208DrawSign();}
+function bus208Drive(dt){
+  var B=BUS208;
+  if(!B.path.length)return;
+  var wp=B.path[Math.min(B.wp,B.path.length-1)];
+  var dx=wp[0]-B.busX,dz=wp[1]-B.busZ;
+  var dist=Math.hypot(dx,dz);
+  var last=B.wp>=B.path.length-1;
+  /* advance on pass-by too: a turning bus can orbit a
+     tight U-turn waypoint without entering 0.7m */
+  var passed=(dx*Math.sin(B.heading)+
+    dz*Math.cos(B.heading))<0;
+  if(!last&&(dist<1.1||(passed&&dist<2.6))){
+    B.wp++;return;}
+  if(last&&dist<0.16){bus208Arrive();return;}
+  var desired=last?Math.min(9,dist*0.65):
+    Math.min(9,wp[2]+dist*0.45);
+  var rate=desired>B.speed?3.2:5.5;
+  B.speed+=Math.max(-rate*dt,
+    Math.min(rate*dt,desired-B.speed));
+  var want=Math.atan2(dx,dz);
+  var dh=want-B.heading;
+  while(dh>Math.PI)dh-=Math.PI*2;
+  while(dh<-Math.PI)dh+=Math.PI*2;
+  B.heading+=dh*Math.min(1,dt*(1.7+B.speed*0.38));
+  B.busX+=Math.sin(B.heading)*B.speed*dt;
+  B.busZ+=Math.cos(B.heading)*B.speed*dt;}
+function bus208Seat(lx,lz){
+  var B=BUS208,c=Math.cos(B.heading),
+      s=Math.sin(B.heading);
+  return [B.busX+lx*c+lz*s,B.busZ-lx*s+lz*c];}
+function bus208Update(dt){
+  var B=BUS208;
+  if(!B.built||!CITY207.active)return;
+  if(B.honkCd>0)B.honkCd-=dt;
+  if(B.sparkT>0){B.sparkT-=dt;
+    if(B.spark){B.spark.rotation.y+=dt*3;
+      if(B.sparkT<=0)B.spark.visible=false;}}
+  B.door+=(B.doorTarget-B.door)*Math.min(1,dt*4);
+  if(B.doorMesh)B.doorMesh.position.z=
+    1.75+B.door*0.85;
+  var kd=bus208Kind();
+  if(B.phase==='wait'||B.phase==='tour'||
+     B.phase==='depart')bus208Drive(dt);
+  else if(B.phase==='dwell1'){
+    B.t-=dt;
+    if(B.t<=0){
+      B.phase='tour';B.doorTarget=0;
+      bus208SetPath([
+        [1.1,0,9],[1.1,-20,7],[0.9,-25.5,3.2],
+        [-0.9,-25.5,3.2],[-1.1,-20,7],[-1.1,10,9],
+        [-1.1,30,8],[-0.9,37,3.2],[0.9,37,3.2],
+        [1.1,30,7],[1.1,19.5,5],[0.2,16.9,4],
+        [-10,16.9,8],[-22,16.9,6],[-26,17.4,3.2],
+        [-26,18.6,3.2],[-22,19.1,6],[0.2,19.1,7],
+        [1.1,16,4],[1.1,12.6,0]]);
+      city207Msg(B.riding?
+        '🚌 出發繞島——經過觀景塔和藝人貓時記得揮手':
+        '🚌 公車載著'+kd.cat+'出發繞島了');
+      vend123Tone('square',370,370,0.16,0.03,0);
+      bus208DrawSign();}}
+  else if(B.phase==='dwell2'){
+    B.t-=dt;
+    if(!B.alighted&&B.t<=3.0){
+      B.alighted=true;
+      B.catMode='alight';B.catT=0;
+      var st=bus208Seat(-0.5,-1.35);
+      B.catFromX=st[0];B.catFromY=1.74;B.catFromZ=st[1];
+      if(B.riding){
+        B.riding=false;
+        player.px=50+3.3/SX;player.py=50+13.6/SZ;
+        B.rides++;B.completions++;
+        var fresh=!B.seen[kd.k];
+        B.seen[kd.k]=1;bus208Save();
+        B.lastResult=kd.route;
+        bus208Spark(3.6,2.2,12.9);
+        city207Msg('🚌 回站了！'+kd.route+'搭乘完成'+
+          (fresh?'・新乘客圖鑑 '+bus208N()+'/6':'')+
+          '——'+kd.cat+'：「下次見喵」');
+        vend123Tone('sine',784,784,0.16,0.04,0);
+        vend123Tone('sine',988,988,0.16,0.04,0.14);
+        vend123Tone('sine',1318,1318,0.3,0.04,0.28);
+      }else{
+        city207Msg('🚌 公車回站——'+kd.cat+
+          '：「'+kd.line+'」下次一起搭喵');}
+      bus208DrawSign();}
+    if(B.t<=0){
+      B.phase='depart';B.doorTarget=0;
+      bus208SetPath([
+        [1.1,7,5],[0.5,4.2,3.2],[-0.7,4.2,3.2],
+        [-1.1,8,6],[-1.1,30,9],[-1.1,58,9],
+        [-1.1,74,9]]);
+      if(B.catMode==='bench')B.catMode='leave';
+      bus208DrawSign();}}
+  /* checkpoint misses (riding only) */
+  if(B.phase==='tour'&&B.riding){
+    var fz=Math.cos(B.heading),fx=Math.sin(B.heading);
+    if(!B.ckpt.tower&&!B.ckMiss.tower&&
+       B.busX<-0.5&&fz>0.7&&B.busZ>38){
+      B.ckMiss.tower=true;
+      city207Msg('🗼 觀景塔過去了…下次記得揮手喵');}
+    if(!B.ckpt.busker&&!B.ckMiss.busker&&
+       fx<-0.7&&B.busX<-20){
+      B.ckMiss.busker=true;
+      city207Msg('🎸 藝人貓過去了…下次記得拍手喵');}}
+  /* bus transform + wheels + seat follow */
+  if(B.bus&&B.bus.visible){
+    var bob=Math.sin(performance.now()*0.009)*
+      0.015*Math.min(1,B.speed/9);
+    B.bus.position.set(B.busX,bob,B.busZ);
+    B.bus.rotation.y=B.heading;
+    B.wheels.forEach(function(w){
+      w.rotation.x+=B.speed*dt/0.42;});}
+  if(B.riding){
+    var ps=bus208Seat(0.5,-2.25);
+    player.px=50+ps[0]/SX;
+    player.py=50+ps[1]/SZ;
+    player.heading=Math.PI-B.heading;}
+  /* passenger cat */
+  var tNow=performance.now()*0.001;
+  if(B.catMode==='bench'){
+    B.catX=4.75;B.catZ=12.9;
+    B.catY=0.53+Math.abs(Math.sin(tNow*2.2))*0.05;
+    if(B.cat)B.cat.rotation.y=-Math.PI/2;
+  }else if(B.catMode==='board'){
+    B.catT+=dt;
+    var seat=bus208Seat(-0.5,-1.35);
+    if(B.catT<0.9){
+      var k1=B.catT/0.9;
+      B.catX=B.catFromX+(2.6-B.catFromX)*k1;
+      B.catZ=B.catFromZ+(11.2-B.catFromZ)*k1;
+      B.catY=B.catFromY*(1-k1)+
+        Math.sin(k1*Math.PI)*0.55;
+    }else if(B.catT<1.7){
+      var k2=(B.catT-0.9)/0.8;
+      B.catX=2.6+(seat[0]-2.6)*k2;
+      B.catZ=11.2+(seat[1]-11.2)*k2;
+      B.catY=Math.sin(k2*Math.PI)*0.8+1.74*k2;
+    }else{B.catMode='seat';}
+    if(B.cat)B.cat.rotation.y=-Math.PI/2;
+  }else if(B.catMode==='seat'){
+    var seat2=bus208Seat(-0.5,-1.35);
+    B.catX=seat2[0];B.catZ=seat2[1];B.catY=1.74;
+    if(B.cat)B.cat.rotation.y=B.heading;
+  }else if(B.catMode==='alight'){
+    B.catT+=dt;
+    var k3=Math.min(1,B.catT/1.4);
+    B.catX=B.catFromX+(4.75-B.catFromX)*k3;
+    B.catZ=B.catFromZ+(12.9-B.catFromZ)*k3;
+    B.catY=B.catFromY*(1-k3)+0.53*k3+
+      Math.sin(k3*Math.PI)*0.4;
+    if(B.cat)B.cat.rotation.y=Math.PI/2;
+    if(k3>=1)B.catMode='bench';
+  }else if(B.catMode==='leave'||
+           B.catMode==='arrive'){
+    var tx=B.catMode==='leave'?7.5:4.75;
+    var tz=B.catMode==='leave'?21.5:12.9;
+    var dx2=tx-B.catX,dz2=tz-B.catZ;
+    var dd=Math.hypot(dx2,dz2);
+    var spd=B.phase==='idle'?1.7:3.2;
+    if(dd<0.25){
+      if(B.catMode==='leave'){
+        B.kindIdx=bus208Pick();
+        if(B.catMat)B.catMat.color.setHex(
+          bus208Kind().color);
+        B.catMode='arrive';
+        bus208DrawSign();
+      }else B.catMode='bench';
+    }else{
+      B.catX+=dx2/dd*spd*dt;
+      B.catZ+=dz2/dd*spd*dt;
+      B.catY=(B.catMode==='arrive'&&dd<0.8)?
+        0.53*(1-dd/0.8):0;
+      B.catY+=Math.abs(Math.sin(tNow*7))*0.07;
+      if(B.cat)B.cat.rotation.y=Math.atan2(dx2,dz2);}}
+  if(B.cat)B.cat.position.set(B.catX,B.catY,B.catZ);}
+window.__bus208Step=function(sec){
+  for(var t=0;t<sec;t+=0.1)bus208Update(0.1);
+  return BUS208.phase;};
+window.__bus208state=function(){
+  var B=BUS208;
+  return {phase:B.phase,riding:B.riding,
+    busX:+B.busX.toFixed(2),busZ:+B.busZ.toFixed(2),
+    speed:+B.speed.toFixed(2),
+    busVisible:!!(B.bus&&B.bus.visible),
+    kind:bus208Kind().k,route:bus208Kind().route,
+    rides:B.rides,waves:B.waves,atlas:bus208N(),
+    ckpt:B.ckpt,catMode:B.catMode,
+    catX:+B.catX.toFixed(2),catZ:+B.catZ.toFixed(2),
+    label:bus208Label()};};
 
 
 function flower130Update(dt){
@@ -51230,7 +52593,968 @@ window.__tide205state=function(){
     inScene:F.inScene,label:tide205Label()};}
 
 
+
+/* ---- v0.10.209 cat platform bento stall
+   (interaction loop; candidate left by v0.10.208,
+   stacked after the city bus tour; the earlier
+   bento test copy was never applied) ---- West new grass at
+   (-25.0,3.0), on the land added by the v0.10.204
+   expansion: 6.0m from the grill (-25,9), 6.0m
+   from the bead table (-25,-3), 12.5m from the
+   surf rental (-26,15.5), 13.0m from the seesaw
+   (-26,-10) -- every gap over the v204 dispersal
+   standard; the south beach rows were fuller, so
+   the stall took the west grass. West gravel path
+   (x -21.35..-19.85) stays clear east of the
+   standing ring, no route blocked, no further
+   expansion. Counter and menu board face east
+   toward the path, ring east on the grass, keeper
+   cat at the north end. Press E: the cat calls a
+   bento (six bentos into an atlas, unseen first)
+   and its three side dishes in order; a glowing
+   serving ring sweeps the four dish trays -- press
+   E while it hovers over the called dish to pack
+   it into the box, three dishes complete the
+   bento; dead centre is a perfect pack, pressing
+   over the wrong tray shakes the stall, three
+   shakes and the cat tidies the trays. Rain makes
+   the ring sweep faster; walking beyond 4.8m
+   pauses the sweep. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K +
+   lights, NPC purple/white pool and tejun
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: counter + shelf + trays + bunting +
+   ring merged to one vertex-colour mesh, menu
+   board is a canvas redrawn only on state change,
+   plus serving ring, box fill and cat = 5 idle
+   draws (sparkles only on completion); lazy-built
+   and scene-removed beyond 26m; prompt scan gated
+   to the west grass band; no new light. */
+var BENTO209={x:-25.0,z:3.0,gy:0.0,px:0,py:0,
+  phase:'idle',t:0,wet:false,kindIdx:0,
+  angle:0.6,pos:1.5,packed:0,shakes:0,shakeT:0,
+  hold:0,sessionPerfect:0,
+  done:0,perfect:0,seen:{},
+  msg:'',msgT:0,catCd:0,lastResult:'',inScene:false,
+  body:null,board:null,boardCv:null,cat:null,
+  ring:null,fill:null,
+  spark:null,sparkPos:null,sparkT:0,
+  trays:['🍙 飯糰','🐟 烤魚','🥚 玉子燒','🍤 炸蝦'],
+  kinds:[
+   {k:'dawn',name:'🌅 清晨便當',dishes:[0,2,1],
+    cat:'清晨便當配海上日出喵'},
+   {k:'noon',name:'☀️ 正午便當',dishes:[1,0,3],
+    cat:'正午便當要在月台吃喵'},
+   {k:'dusk',name:'🌇 黃昏便當',dishes:[3,2,0],
+    cat:'黃昏便當炸蝦最香喵'},
+   {k:'night',name:'🌙 夜間便當',dishes:[2,3,1],
+    cat:'夜間便當給末班車的貓喵'},
+   {k:'train',name:'🚆 列車便當',dishes:[0,3,2],
+    cat:'列車便當開窗吃最對味喵'},
+   {k:'shell',name:'🐚 貝殼便當',dishes:[1,2,3],
+    cat:'貝殼便當是海的味道喵'}]};
+BENTO209.px=50+BENTO209.x/SX;
+BENTO209.py=50+BENTO209.z/SZ;
+try{var _b209=JSON.parse(
+    localStorage.getItem('bento209')||'{}');
+  BENTO209.seen=_b209.seen||{};
+  BENTO209.done=_b209.done||0;
+  BENTO209.perfect=_b209.perfect||0;
+  }catch(e){}
+window.__bento209=BENTO209;
+function bento209Save(){
+  try{localStorage.setItem('bento209',
+    JSON.stringify({seen:BENTO209.seen,
+      done:BENTO209.done,
+      perfect:BENTO209.perfect}));}catch(e){}}
+function bento209N(){
+  return Object.keys(BENTO209.seen).length;}
+function bento209Kind(){
+  return BENTO209.kinds[BENTO209.kindIdx];}
+function bento209Pick(){
+  for(var i=0;i<BENTO209.kinds.length;i++)
+    if(!BENTO209.seen[BENTO209.kinds[i].k])return i;
+  return BENTO209.done%BENTO209.kinds.length;}
+function bento209Target(){
+  return bento209Kind().dishes[
+    Math.min(BENTO209.packed,2)];}
+function bento209Diff(){
+  return Math.abs(BENTO209.pos-bento209Target());}
+function bento209Label(){
+  var F=BENTO209,kd=bento209Kind();
+  if(F.msgT>0&&F.phase!=='pack')return F.msg;
+  if(F.phase==='pack'){
+    var d=bento209Diff();
+    var mark=d<=0.18?'🟩':(d<=0.45?'🟨':'⬜');
+    return '🍱 '+kd.name+' 下一道 '
+      +F.trays[bento209Target()]+' '+mark
+      +'・已裝 '+F.packed+'/3'
+      +(F.wet?'・雨天手忙腳亂':'')
+      +'・光圈對準按(E)裝盒';}
+  if(F.phase==='done')
+    return '🍱 攤主貓搖響便當鈴了喵';
+  return '🍱 貓咪月台便當攤・按(E)點便當'
+    +'・便當圖鑑 '+bento209N()+'/6'
+    +'・已完成 '+F.done+' 盒';}
+function bento209DrawBoard(){
+  var F=BENTO209;
+  if(!F.boardCv)return;
+  var g=F.boardCv.getContext('2d');
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,420);
+  g.strokeStyle='#8a4a1e';g.lineWidth=14;
+  g.strokeRect(14,14,612,392);
+  g.fillStyle='#8a4a1e';g.textAlign='center';
+  g.font='bold 62px sans-serif';
+  g.fillText('🍱 月台便當',320,88);
+  g.font='bold 44px sans-serif';g.fillStyle='#b85c1e';
+  g.fillText(F.phase==='pack'||F.phase==='done'
+    ?bento209Kind().name:'🐾 靜音堂西岸',320,152);
+  g.font='bold 46px sans-serif';
+  if(F.phase==='pack'||F.phase==='done'){
+    var kd=bento209Kind();
+    for(var i=0;i<3;i++){
+      var done=i<F.packed||F.phase==='done';
+      g.fillStyle=done?'#2e8b57':'#8a4a1e';
+      g.fillText((done?'✓ ':'・ ')
+        +F.trays[kd.dishes[i]],320,228+i*62);}
+  }else{
+    g.fillStyle='#8a4a1e';
+    g.fillText('🍙 🐟 🥚 🍤',320,250);
+    g.font='bold 40px sans-serif';
+    g.fillText('現點現裝・六種便當',320,330);}
+  if(F.board)F.board.material.map.needsUpdate=true;}
+function bento209Build(){
+  var F=BENTO209;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* counter facing east (+x), trays along z */
+  box(0.95,0.10,2.9,0,1.00,0,0x9a6a38);
+  box(0.85,0.92,2.75,-0.02,0.50,0,0x7a5228);
+  box(0.06,0.70,2.60,0.42,0.55,0,0xb85c1e);
+  for(var s=0;s<4;s++)
+    box(0.05,0.62,0.30,0.46,0.55,-0.98+s*0.65,
+      s%2?0xfdf6e8:0xd23b2e);
+  /* back shelf with stacked bento boxes */
+  box(0.45,0.07,2.5,-0.85,1.55,0,0x9a6a38);
+  box(0.07,1.55,0.07,-0.85,0.78,-1.2,0x7a5228);
+  box(0.07,1.55,0.07,-0.85,0.78,1.2,0x7a5228);
+  var boxCols=[0xd23b2e,0x2e8b8b,0xf4b942,0x8a4a1e];
+  for(var bx=0;bx<4;bx++)
+    for(var by=0;by<2;by++)
+      box(0.34,0.13,0.44,-0.85,1.66+by*0.15,
+        -0.92+bx*0.61,boxCols[(bx+by)%4]);
+  /* four dish trays with food mounds */
+  var foodCols=[0xfdf6e8,0x5a7a9a,0xf4b942,0xf28b4a];
+  for(var tr=0;tr<4;tr++){
+    var tz=-0.9+tr*0.6;
+    box(0.52,0.07,0.52,0.10,1.09,tz,0x3a3a3a);
+    var mound=new THREE.SphereGeometry(0.19,14,10);
+    mound.scale(1,0.55,1);
+    add(mound,0.10,1.16,tz,foodCols[tr]);
+    var top=new THREE.SphereGeometry(0.08,10,8);
+    add(top,0.10,1.30,tz,tr%2?0xd23b2e:0x2e8b57);}
+  /* open bento box waiting at the south end */
+  box(0.46,0.10,0.46,0.10,1.10,1.28,0x8a4a1e);
+  box(0.40,0.05,0.40,0.10,1.16,1.28,0xfdf6e8);
+  /* sign posts + noren strips */
+  box(0.09,2.75,0.09,0.30,1.38,-1.35,0x8a4a1e);
+  box(0.09,2.75,0.09,0.30,1.38,1.35,0x8a4a1e);
+  box(0.08,0.10,2.85,0.30,2.78,0,0x8a4a1e);
+  for(var n=0;n<5;n++)
+    box(0.04,0.30,0.30,0.30,2.92,-1.08+n*0.54,
+      n%2?0xfdf6e8:0xd23b2e,0,Math.PI/4);
+  /* crate of drinks + standing ring east */
+  box(0.5,0.38,0.5,0.75,0.19,-1.55,0x9a6a38);
+  var ring=new THREE.RingGeometry(0.42,0.50,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,1.65,0.015,0,0xb85c1e);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* menu board canvas, facing east (+x) */
+  F.boardCv=document.createElement('canvas');
+  F.boardCv.width=640;F.boardCv.height=420;
+  var btex=new THREE.CanvasTexture(F.boardCv);
+  btex.colorSpace=THREE.SRGBColorSpace;
+  F.board=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.75,0.98),
+    new THREE.MeshStandardMaterial({map:btex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:btex,emissiveIntensity:0.18}));
+  F.board.rotation.y=Math.PI/2;
+  F.board.position.set(F.x+0.36,F.gy+2.04,F.z);
+  bento209DrawBoard();
+  /* glowing serving ring sweeping the trays */
+  var rgeo=new THREE.TorusGeometry(0.30,0.035,10,28);
+  rgeo.rotateX(Math.PI/2);
+  F.ring=new THREE.Mesh(rgeo,
+    new THREE.MeshStandardMaterial({color:0xf4b942,
+      roughness:0.4,emissive:0xf4b942,
+      emissiveIntensity:0.75}));
+  F.ring.position.set(F.x+0.10,F.gy+1.38,F.z);
+  /* packed fill rising inside the open box */
+  F.fill=new THREE.Mesh(
+    new THREE.BoxGeometry(0.36,0.30,0.36),
+    new THREE.MeshStandardMaterial({color:0xf4b942,
+      roughness:0.7}));
+  F.fill.position.set(F.x+0.10,F.gy+1.20,F.z+1.28);
+  F.fill.scale.y=0.01;
+  /* keeper cat at the north end */
+  F.cat=see172CatMesh(0xfdf6e8,0xb85c1e);
+  F.cat.position.set(F.x+0.55,F.gy+0.02,F.z-1.95);
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* sparkles on bento complete */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*1.8;
+    F.sparkPos[k*3+1]=Math.random()*2.0;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.4;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x+0.1,F.gy+1.3,F.z);}
+function bento209Cat(line){
+  var F=BENTO209,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function bento209Finish(){
+  var F=BENTO209,kd=bento209Kind();
+  F.phase='done';F.t=0;
+  var got=!F.seen[kd.k];
+  F.seen[kd.k]=1;
+  F.done++;
+  if(F.sessionPerfect>=3)F.perfect++;
+  F.msg='🍱 '+kd.name+' 完成'
+    +(F.sessionPerfect>=3?'・三道全完美!':'')
+    +(got?'・便當圖鑑 '+bento209N()+'/6':'')
+    +'・趁熱吃喵';
+  F.msgT=5.5;
+  F.lastResult='done-'+kd.k;
+  F.sparkT=1.8;
+  bento209DrawBoard();
+  [784,988,1175,1568].forEach(function(f,i){
+    vend123Tone('sine',f,f,0.36,0.03,i*0.14);});
+  vend123Noise(0.5,'lowpass',1200,600,1,0.02,0.1);
+  bento209Cat(kd.cat);
+  bento209Save();
+  updateRidePrompt();}
+function bento209Press(){
+  var F=BENTO209;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false;
+  bento209Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>2.9*2.9)return false;
+  if(F.phase==='pack'){
+    if(F.hold>0)return true;
+    var d=bento209Diff();
+    if(d<=0.45){
+      var perfect=d<=0.18;
+      if(perfect)F.sessionPerfect++;
+      F.packed++;F.shakes=0;F.hold=0.9;
+      F.lastResult=(perfect?'perfect-':'pack-')
+        +F.packed;
+      vend123Tone('sine',
+        659+F.packed*160+(perfect?260:0),
+        659+F.packed*160+(perfect?260:0),
+        0.28,0.032,0);
+      if(F.packed>=3){bento209Finish();return true;}
+      bento209DrawBoard();
+      updateRidePrompt();
+    }else{
+      F.shakes++;F.shakeT=1;
+      F.lastResult='shake-'+F.shakes;
+      vend123Noise(0.2,'bandpass',700,350,1,0.03,0);
+      vend123Tone('sine',294,220,0.2,0.025,0.03);
+      if(F.shakes>=3){
+        F.shakes=0;
+        F.angle=Math.asin(Math.max(-1,Math.min(1,
+          (bento209Target()-1.5)/1.5)))+Math.PI;
+        F.msg='🍱 攤主貓把配菜盤整理好了喵';
+        F.msgT=3.0;
+        F.lastResult='tidied';
+        vend123Tone('sine',880,1319,0.3,0.03,0.1);}
+      updateRidePrompt();}
+    return true;}
+  if(F.phase!=='idle')return true;
+  F.kindIdx=bento209Pick();
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  F.packed=0;F.shakes=0;F.sessionPerfect=0;
+  F.msgT=0;F.hold=0;
+  F.angle=Math.asin(Math.max(-1,Math.min(1,
+    (bento209Target()-1.5)/1.5)))+Math.PI;
+  F.phase='pack';F.t=0;
+  F.lastResult='start-'+bento209Kind().k;
+  bento209DrawBoard();
+  vend123Tone('sine',1047,1047,0.16,0.028,0);
+  vend123Tone('sine',1319,1319,0.2,0.028,0.16);
+  updateRidePrompt();
+  return true;}
+function bento209Update(dt){
+  var F=BENTO209;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.209: mute-island prop, never in city */
+  if(!F.inScene&&X(player.px)>1)return;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    bento209Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.board);
+      scene.add(F.cat);scene.add(F.ring);
+      scene.add(F.fill);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.board);
+      scene.remove(F.cat);scene.remove(F.ring);
+      scene.remove(F.fill);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.5;
+        if(pos[k*3+1]>2.0)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  var near=d2<4.8*4.8;
+  /* sweep pauses while the player walks away */
+  if(F.phase==='pack'&&near){
+    if(F.hold>0)F.hold-=dt;
+    else F.angle+=dt*(F.wet?2.0:1.4);}
+  else if(F.phase!=='pack')
+    F.angle+=dt*0.35;
+  F.pos=1.5+1.5*Math.sin(F.angle);
+  if(F.shakeT>0)F.shakeT=Math.max(0,F.shakeT-dt*2.2);
+  var shake=F.shakeT>0
+    ?Math.sin(F.shakeT*Math.PI*6)*0.05*F.shakeT:0;
+  if(F.ring){
+    F.ring.position.z=F.z-0.9+F.pos*0.6+shake;
+    F.ring.position.y=F.gy+1.38
+      +Math.sin(now*0.004)*0.03;
+    var hot=F.phase==='pack'&&bento209Diff()<=0.45;
+    F.ring.material.emissiveIntensity=hot?1.4:0.75;}
+  if(F.fill){
+    var target=F.phase==='idle'?0.01
+      :0.15+F.packed*0.30;
+    F.fill.scale.y+=(target-F.fill.scale.y)
+      *Math.min(1,dt*6);
+    F.fill.position.y=F.gy+1.16
+      +0.15*F.fill.scale.y;}
+  if(F.cat){
+    var excited=F.phase==='pack';
+    F.cat.rotation.z=Math.sin(now*(excited?0.010:0.0016))
+      *(excited?0.08:0.03);
+    F.cat.position.y=F.gy+0.02
+      +Math.abs(Math.sin(now*(excited?0.007:0.0022)))
+      *(excited?0.07:0.03);}
+  if(F.phase==='done'){
+    F.t+=dt;
+    if(F.t>=2.6){
+      F.phase='idle';F.t=0;
+      bento209DrawBoard();
+      updateRidePrompt();}}}
+window.__bento209state=function(){
+  var F=BENTO209,kd=bento209Kind();
+  return {phase:F.phase,kind:kd.k,
+    pos:+F.pos.toFixed(3),packed:F.packed,
+    shakes:F.shakes,wet:F.wet,
+    sessionPerfect:F.sessionPerfect,
+    done:F.done,perfect:F.perfect,
+    n:bento209N(),lastResult:F.lastResult,
+    inScene:F.inScene,label:bento209Label()};}
+
+
+
+/* ---- v0.10.210 paw piano walkway
+   (interaction loop; stacked after v0.10.209
+   bento stall) ---- South-west grass at
+   (-25.3,31.3), keys running east-west: 5.5m
+   from the taiko (-24,26), 5.7m from the shell
+   sand painting (-20,33.5), 6.7m from the drift
+   bottle (-25,38), 8.7m from the tide gauge
+   (-28,23) -- nearest neighbour over the v204
+   dispersal standard, no further expansion.
+   South promenade gravel (z 34.85..36.35) and
+   the west path south end (x -21.35..-19.85,
+   z to 30.5) stay clear; the walkway sits on
+   open grass between them and blocks no route.
+   Eight white keys with coloured paw prints and
+   five decorative black keys; step on a key (or
+   stand on it and press E / tap the prompt) and
+   it sinks, glows in its paw colour and sounds
+   its note (synth piano: triangle + harmonics).
+   The music stand at the east end starts a
+   follow-along: the keeper cat demos a short
+   melody key by key (six melodies into an atlas,
+   unseen first), then the player steps the lit
+   keys in order; a wrong key buzzes and shakes
+   the cat, three wrongs replay the demo.
+   Walking beyond 5m pauses the demo and holds
+   progress; coming back resumes, E at the stand
+   restarts cleanly. Passing NPC cats stepping
+   on a key sound it too (idle only). Purely
+   local visual/sound: judgement/chart/
+   multiplayer protocol/collision/layout,
+   cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched,
+   message board/rocks/iron fence/awning stay
+   removed, no fur/tail.
+   Optimisation: frame + keys + black keys + paws
+   + stand merged to one vertex-colour mesh (key
+   sink is a vertex-range offset on that mesh,
+   no per-key draw call), board canvas redrawn
+   only on state change, two glow overlays, cat
+   = 5 draws in scene; lazy-built and
+   scene-removed beyond 26m; prompt scan gated
+   to the south-west band, prompt distance
+   measured to the keybed edge so E at the stand
+   is not stolen by the sand-painting prompt;
+   sparkles only on
+   completion; no new light, no new assets. */
+var PIANO210={x:-25.3,z:31.3,gy:0.0,px:0,py:0,
+  phase:'idle',t:0,melIdx:0,demoIdx:0,demoT:0,
+  progress:0,wrong:0,sessionWrong:0,standing:-1,
+  lastNote:-1,notesPlayed:0,npcNotes:0,npcCd:0,
+  npcLast:{},pressT:[0,0,0,0,0,0,0,0],
+  keyOff:[0,0,0,0,0,0,0,0],keyApplied:[0,0,0,0,0,0,0,0],
+  keyRanges:null,keyBase:null,glowKey:-1,glowBad:0,
+  trigCd:0,catT:0,catCd:0,
+  done:0,perfect:0,seen:{},
+  msg:'',msgT:0,lastResult:'',inScene:false,
+  body:null,board:null,boardCv:null,cat:null,
+  glowPress:null,glowTarget:null,
+  spark:null,sparkPos:null,sparkT:0,
+  freqs:[261.63,293.66,329.63,349.23,392.00,
+    440.00,493.88,523.25],
+  noteNames:['ド','レ','ミ','ファ','ソ','ラ','シ','ド'],
+  pawCols:[0xe85d75,0xf28b4a,0xf4b942,0x7fb069,
+    0x2e8b8b,0x4a7fb5,0x8a6fc9,0xd94f7a],
+  melodies:[
+   {k:'dawn',name:'🌅 清晨喵鳴',notes:[0,2,4,7,4,2],
+    cat:'清晨的鋼琴聲把海叫醒了喵'},
+   {k:'platform',name:'🚆 月台出發',notes:[4,4,5,7,5,4,2],
+    cat:'這首是列車出發的聲音喵'},
+   {k:'seabreeze',name:'🌊 海風搖籃',
+    notes:[2,4,5,4,2,1,0],
+    cat:'海風搖籃聽了想睡午覺喵'},
+   {k:'dusk',name:'🌇 黃昏歸途',notes:[7,5,4,2,4,5,4],
+    cat:'黃昏歸途的最後一音最溫柔喵'},
+   {k:'night',name:'🌙 夜車星光',
+    notes:[0,4,7,6,5,4,2,0],
+    cat:'夜車星光要在月台聽喵'},
+   {k:'shell',name:'🐚 貝殼圓舞',
+    notes:[0,2,4,5,4,2,1,2],
+    cat:'貝殼圓舞轉圈圈喵'}]};
+PIANO210.px=50+PIANO210.x/SX;
+PIANO210.py=50+PIANO210.z/SZ;
+try{var _p210=JSON.parse(
+    localStorage.getItem('piano210')||'{}');
+  PIANO210.seen=_p210.seen||{};
+  PIANO210.done=_p210.done||0;
+  PIANO210.perfect=_p210.perfect||0;
+  }catch(e){}
+window.__piano210=PIANO210;
+function piano210Save(){
+  try{localStorage.setItem('piano210',
+    JSON.stringify({seen:PIANO210.seen,
+      done:PIANO210.done,
+      perfect:PIANO210.perfect}));}catch(e){}}
+function piano210N(){
+  return Object.keys(PIANO210.seen).length;}
+function piano210Mel(){
+  return PIANO210.melodies[PIANO210.melIdx];}
+function piano210Pick(){
+  for(var i=0;i<PIANO210.melodies.length;i++)
+    if(!PIANO210.seen[PIANO210.melodies[i].k])return i;
+  return PIANO210.done%PIANO210.melodies.length;}
+function piano210KeyX(i){
+  return PIANO210.x-1.89+i*0.54;}
+function piano210KeyAt(x,z){
+  var F=PIANO210,dx=x-F.x,dz=z-F.z;
+  if(Math.abs(dz)>0.62)return -1;
+  var idx=Math.floor((dx+2.16)/0.54);
+  if(idx<0||idx>7)return -1;
+  return idx;}
+function piano210Paused(){
+  var F=PIANO210;
+  if(F.phase!=='demo'&&F.phase!=='input')return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>25;}
+function piano210Target(){
+  var F=PIANO210,m=piano210Mel();
+  if(F.phase==='demo')
+    return F.demoIdx<m.notes.length
+      ?m.notes[F.demoIdx]:-1;
+  if(F.phase==='input')
+    return F.progress<m.notes.length
+      ?m.notes[F.progress]:-1;
+  return -1;}
+function piano210Label(){
+  var F=PIANO210,m=piano210Mel();
+  if(F.msgT>0&&F.phase==='idle')return F.msg;
+  if(piano210Paused())
+    return '🎹 跟彈暫停中・回來繼續彈喵';
+  if(F.phase==='demo')
+    return '🎵 '+m.name+'・聽貓店員示範…';
+  if(F.phase==='input')
+    return '🎹 跟彈 '+m.name+'・第 '
+      +(F.progress+1)+'/'+m.notes.length+' 音'
+      +'・踩亮起的鍵（譜架按(E)重聽）';
+  if(F.phase==='done')
+    return '🎹 彈完了・貓店員搖鈴了喵';
+  if(F.standing>=0)
+    return '🎹 踩著「'+F.noteNames[F.standing]
+      +'」鍵・按(E)再彈一次';
+  return '🎹 貓爪鋼琴步道・踩鍵彈琴'
+    +'・譜架旁按(E)跟彈・旋律圖鑑 '
+    +piano210N()+'/6';}
+function piano210DrawBoard(){
+  var F=PIANO210;
+  if(!F.boardCv)return;
+  var g=F.boardCv.getContext('2d');
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,470);
+  g.strokeStyle='#5a3a6e';g.lineWidth=14;
+  g.strokeRect(14,14,612,442);
+  g.fillStyle='#5a3a6e';g.textAlign='center';
+  g.font='bold 60px sans-serif';
+  g.fillText('🎹 貓爪鋼琴',320,84);
+  var m=piano210Mel();
+  g.font='bold 42px sans-serif';g.fillStyle='#8a4a8e';
+  g.fillText(F.phase==='idle'
+    ?'🐾 踩鍵彈琴・譜架跟彈':m.name,320,148);
+  if(F.phase!=='idle'){
+    var n=m.notes.length;
+    for(var i=0;i<n;i++){
+      var cx=320+(i-(n-1)/2)*72,cy=240;
+      var done=F.phase==='done'
+        ||(F.phase==='input'&&i<F.progress)
+        ||(F.phase==='demo'&&i<F.demoIdx);
+      var cur=(F.phase==='demo'&&i===F.demoIdx)
+        ||(F.phase==='input'&&i===F.progress);
+      g.beginPath();g.arc(cx,cy,cur?34:29,0,7);
+      g.fillStyle='#'+F.pawCols[m.notes[i]]
+        .toString(16).padStart(6,'0');
+      g.globalAlpha=done?1:(cur?1:0.35);
+      g.fill();g.globalAlpha=1;
+      if(cur){g.strokeStyle='#f4b942';g.lineWidth=7;
+        g.stroke();}
+      g.fillStyle='#fff';
+      g.font='bold 30px sans-serif';
+      g.fillText(F.noteNames[m.notes[i]],cx,cy+11);}
+    g.font='bold 38px sans-serif';g.fillStyle='#5a3a6e';
+    g.fillText(F.phase==='demo'?'聽示範…'
+      :(F.phase==='input'?'換你踩亮起的鍵'
+        :'彈完了喵'),320,352);
+  }else{
+    g.font='bold 44px sans-serif';g.fillStyle='#5a3a6e';
+    g.fillText('ド レ ミ ファ ソ ラ シ ド',320,248);
+    g.font='bold 38px sans-serif';
+    g.fillText('六首旋律等你收集',320,330);}
+  g.font='bold 36px sans-serif';g.fillStyle='#8a4a8e';
+  g.fillText('旋律圖鑑 '+piano210N()+'/6',320,420);
+  if(F.board)F.board.material.map.needsUpdate=true;}
+function piano210Build(){
+  var F=PIANO210;
+  if(F.body)return;
+  var parts=[],vertTotal=0;
+  F.keyRanges=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    var cnt=g.attributes.position.count;
+    parts.push(umb137Paint(g,col));
+    vertTotal+=cnt;return cnt;}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    return add(g,dx,dy,dz,col);}
+  /* frame slab + side cheeks + back rail */
+  box(4.85,0.10,1.62,0,-0.01,0,0x5a3a6e);
+  box(4.85,0.16,0.10,0,0.03,-0.76,0x4a2f5c);
+  box(4.85,0.07,0.09,0,0.005,0.78,0x4a2f5c);
+  box(0.14,0.20,1.62,-2.40,0.05,0,0x6e4a82);
+  box(0.14,0.20,1.62,2.40,0.05,0,0x6e4a82);
+  /* eight white keys with coloured paw prints;
+     vertex ranges recorded so a pressed key can
+     sink inside the merged mesh */
+  for(var i=0;i<8;i++){
+    var kx=-1.89+i*0.54,start=vertTotal;
+    box(0.50,0.09,1.10,kx,0.055,0.10,
+      i%2?0xf7ecd8:0xfdf6ec);
+    var pad=new THREE.CylinderGeometry(0.085,0.085,
+      0.014,14);
+    pad.scale(1,1,1.3);
+    add(pad,kx,0.104,0.34,F.pawCols[i]);
+    for(var toe=-1;toe<=1;toe++){
+      var tg=new THREE.CylinderGeometry(0.034,0.034,
+        0.014,10);
+      add(tg,kx+toe*0.085,0.104,0.34-0.17
+        +(toe===0?-0.035:0),F.pawCols[i]);}
+    F.keyRanges.push([start,vertTotal-start]);}
+  /* five decorative black keys */
+  [0,1,3,4,5].forEach(function(bi){
+    box(0.29,0.09,0.60,-1.62+bi*0.54,0.115,-0.28,
+      0x2a2430);});
+  /* keeper cat perch at the west end */
+  box(0.62,0.34,0.62,-2.85,0.13,-0.10,0x8a6a9e);
+  box(0.70,0.07,0.70,-2.85,0.33,-0.10,0xf4b942);
+  /* music stand at the east end, board facing east */
+  box(0.09,2.20,0.09,2.58,1.10,-0.62,0x5a3a6e);
+  box(0.09,2.20,0.09,2.58,1.10,0.62,0x5a3a6e);
+  box(0.07,1.14,1.58,2.66,1.52,0,0x4a2f5c);
+  box(0.10,0.08,1.42,2.58,2.16,0,0xf4b942);
+  /* paw prints leading in from the south */
+  for(var pp=0;pp<4;pp++){
+    var pg=new THREE.CylinderGeometry(0.09,0.09,
+      0.02,12);
+    pg.scale(1,1,1.3);
+    add(pg,-1.2+pp*0.8+(pp%2?0.18:-0.18),0.012,
+      1.45+pp*0.42,0xe8a0b4);}
+  var merged=THREE.BufferGeometryUtils
+    .mergeGeometries(parts);
+  merged.attributes.position
+    .setUsage(THREE.DynamicDrawUsage);
+  F.keyBase=F.keyRanges.map(function(r){
+    var arr=new Float32Array(r[1]);
+    for(var v=0;v<r[1];v++)
+      arr[v]=merged.attributes.position
+        .getY(r[0]+v);
+    return arr;});
+  F.body=new THREE.Mesh(merged,
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* music board canvas, facing east (+x) */
+  F.boardCv=document.createElement('canvas');
+  F.boardCv.width=640;F.boardCv.height=470;
+  var btex=new THREE.CanvasTexture(F.boardCv);
+  btex.colorSpace=THREE.SRGBColorSpace;
+  F.board=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5,1.1),
+    new THREE.MeshStandardMaterial({map:btex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:btex,emissiveIntensity:0.18}));
+  F.board.rotation.y=Math.PI/2;
+  F.board.position.set(F.x+2.71,F.gy+1.52,F.z);
+  piano210DrawBoard();
+  /* keeper cat on the west perch */
+  F.cat=see172CatMesh(0xfdf6e8,0x8a4a8e);
+  F.cat.position.set(F.x-2.85,F.gy+0.37,F.z-0.10);
+  F.cat.scale.set(1.15,1.15,1.15);
+  F.cat.rotation.y=Math.PI/2;
+  /* glow overlays: pressed key + demo/input target */
+  function glow(col,op){
+    var gg=new THREE.PlaneGeometry(0.52,1.12);
+    gg.rotateX(-Math.PI/2);
+    var mm=new THREE.Mesh(gg,
+      new THREE.MeshBasicMaterial({color:col,
+        transparent:true,opacity:op,depthWrite:false}));
+    mm.position.set(F.x,F.gy+0.12,F.z+0.10);
+    mm.visible=false;return mm;}
+  F.glowPress=glow(0xffffff,0.55);
+  F.glowTarget=glow(0xf4b942,0.45);
+  /* sparkles on melody complete */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*4.4;
+    F.sparkPos[k*3+1]=Math.random()*1.8;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*1.6;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,F.gy+0.4,F.z);}
+function piano210Note(i,vol){
+  var F=PIANO210,f=F.freqs[i];
+  vend123Tone('triangle',f,f,1.5,vol,0);
+  vend123Tone('sine',f*2,f*2,0.8,vol*0.4,0);
+  vend123Tone('sine',f*3,f*3,0.35,vol*0.14,0);
+  F.lastNote=i;F.notesPlayed++;}
+function piano210Cat(line){
+  var F=PIANO210,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function piano210Finish(){
+  var F=PIANO210,m=piano210Mel();
+  F.phase='done';F.t=0;
+  var got=!F.seen[m.k];
+  F.seen[m.k]=1;
+  F.done++;
+  if(F.sessionWrong===0)F.perfect++;
+  F.msg='🎹 '+m.name+' 彈完了'
+    +(F.sessionWrong===0?'・零失誤!':'')
+    +(got?'・旋律圖鑑 '+piano210N()+'/6':'')
+    +'・貓店員搖鈴了喵';
+  F.msgT=5.5;
+  F.lastResult='done-'+m.k;
+  F.sparkT=1.8;
+  piano210DrawBoard();
+  [1568,2093,2637].forEach(function(f,i){
+    vend123Tone('sine',f,f,0.5,0.03,i*0.15);});
+  piano210Cat(m.cat);
+  piano210Save();
+  updateRidePrompt();}
+function piano210StartDemo(){
+  var F=PIANO210;
+  F.phase='demo';F.demoIdx=0;F.demoT=0.55;
+  F.progress=0;F.wrong=0;F.sessionWrong=0;
+  F.msgT=0;
+  F.lastResult='demo-'+piano210Mel().k;
+  piano210DrawBoard();
+  updateRidePrompt();}
+function piano210Trigger(i,how){
+  var F=PIANO210;
+  piano210Note(i,0.05);
+  F.pressT[i]=0.38;
+  F.glowKey=i;F.glowBad=0;
+  if(F.phase!=='input'||piano210Paused()){
+    if(F.phase==='idle')
+      F.lastResult='free-'+i;
+    updateRidePrompt();return;}
+  var target=piano210Target();
+  if(i===target){
+    F.progress++;F.wrong=0;
+    F.lastResult='hit-'+F.progress;
+    vend123Tone('sine',1319,1319,0.25,0.02,0.05);
+    if(F.progress>=piano210Mel().notes.length){
+      piano210Finish();return;}
+    piano210DrawBoard();
+  }else{
+    F.wrong++;F.sessionWrong++;
+    F.glowBad=1;
+    F.lastResult='wrong-'+F.wrong;
+    vend123Tone('square',130,98,0.28,0.028,0.02);
+    vend123Noise(0.15,'bandpass',500,300,1,0.025,0);
+    F.catT=0.7;
+    if(F.wrong>=3){
+      F.msg='🎹 貓店員再示範一次喵';
+      F.msgT=3.0;
+      piano210StartDemo();
+      F.lastResult='replay';
+      return;}
+    piano210DrawBoard();}
+  updateRidePrompt();}
+function piano210Press(){
+  var F=PIANO210;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false;
+  piano210Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>4.2*4.2)return false;
+  var now=performance.now();
+  if(F.standing>=0){
+    if(now<F.trigCd)return true;
+    F.trigCd=now+260;
+    piano210Trigger(F.standing,'E');
+    return true;}
+  if(F.phase==='done')return true;
+  if(F.phase==='idle')
+    F.melIdx=piano210Pick();
+  piano210StartDemo();
+  vend123Tone('sine',1047,1047,0.16,0.028,0);
+  vend123Tone('sine',1319,1319,0.2,0.028,0.16);
+  return true;}
+function piano210Update(dt){
+  var F=PIANO210;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.210: mute-island prop, never in city */
+  if(!F.inScene&&X(player.px)>-16)return;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    piano210Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.board);
+      scene.add(F.cat);scene.add(F.glowPress);
+      scene.add(F.glowTarget);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.board);
+      scene.remove(F.cat);scene.remove(F.glowPress);
+      scene.remove(F.glowTarget);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  /* stepping on a key sounds it (free play and
+     follow-along share the same path) */
+  var stand=piano210KeyAt(px,pz);
+  if(stand!==F.standing){
+    F.standing=stand;
+    if(stand>=0)piano210Trigger(stand,'step');
+    else updateRidePrompt();}
+  /* NPC cats stepping on keys sound them too */
+  if(F.phase==='idle'
+      &&typeof catNpcs!=='undefined'){
+    for(var ni=0;ni<catNpcs.length;ni++){
+      var n=catNpcs[ni];
+      if(n.hidden){F.npcLast[ni]=-1;continue;}
+      var nk=piano210KeyAt(X(n.px),Z(n.py));
+      if(nk>=0&&F.npcLast[ni]!==nk
+          &&now>F.npcCd){
+        F.npcCd=now+900;
+        F.npcNotes++;
+        piano210Note(nk,0.032);
+        F.pressT[nk]=0.38;
+        F.glowKey=nk;F.glowBad=0;
+        F.lastResult='npc-'+nk;}
+      F.npcLast[ni]=nk;}}
+  /* demo sequencing, frozen while the player is away */
+  if(F.phase==='demo'&&!piano210Paused()){
+    F.demoT-=dt;
+    if(F.demoT<=0){
+      var m=piano210Mel();
+      if(F.demoIdx<m.notes.length){
+        var dn=m.notes[F.demoIdx];
+        piano210Note(dn,0.05);
+        F.pressT[dn]=0.42;
+        F.glowKey=dn;F.glowBad=0;
+        F.catT=0.45;
+        F.demoIdx++;
+        F.demoT=0.62;
+        piano210DrawBoard();
+        updateRidePrompt();
+      }else{
+        F.phase='input';F.progress=0;F.wrong=0;
+        F.lastResult='input-'+m.k;
+        piano210DrawBoard();
+        updateRidePrompt();}}}
+  if(F.phase==='done'){
+    F.t+=dt;
+    if(F.t>=2.6){
+      F.phase='idle';F.t=0;
+      piano210DrawBoard();
+      updateRidePrompt();}}
+  /* key sink: vertex-range offset on merged mesh */
+  for(var i=0;i<8;i++){
+    if(F.pressT[i]>0)F.pressT[i]-=dt;
+    var want=(F.pressT[i]>0||F.standing===i)
+      ?-0.04:0;
+    F.keyOff[i]+=(want-F.keyOff[i])
+      *Math.min(1,dt*14);
+    if(Math.abs(F.keyOff[i]-F.keyApplied[i])>0.0004
+        &&F.keyRanges){
+      var r=F.keyRanges[i],base=F.keyBase[i];
+      var pos=F.body.geometry.attributes.position;
+      for(var v=0;v<r[1];v++)
+        pos.setY(r[0]+v,base[v]+F.keyOff[i]);
+      pos.needsUpdate=true;
+      F.keyApplied[i]=F.keyOff[i];}}
+  /* glow overlays */
+  if(F.glowPress){
+    var gp=F.glowKey>=0&&F.pressT[F.glowKey]>0;
+    F.glowPress.visible=!!gp;
+    if(gp){
+      F.glowPress.position.x=piano210KeyX(F.glowKey);
+      F.glowPress.material.color.setHex(
+        F.glowBad?0xe83b2e:F.pawCols[F.glowKey]);
+      F.glowPress.material.opacity
+        =0.25+0.4*Math.min(1,F.pressT[F.glowKey]/0.3);}}
+  if(F.glowTarget){
+    var tk=piano210Target();
+    var show=tk>=0&&(F.phase==='demo'
+      ||F.phase==='input')&&!piano210Paused();
+    F.glowTarget.visible=!!show;
+    if(show){
+      F.glowTarget.position.x=piano210KeyX(tk);
+      F.glowTarget.position.y=F.gy+0.125
+        +Math.sin(now*0.006)*0.012;
+      F.glowTarget.material.opacity
+        =0.38+0.22*Math.sin(now*0.008);}}
+  if(F.cat){
+    if(F.catT>0)F.catT-=dt;
+    var bob=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.09:0;
+    F.cat.position.y=F.gy+0.37+bob
+      +Math.abs(Math.sin(now*0.0022))*0.02;
+    F.cat.rotation.z=F.catT>0
+      ?Math.sin(now*0.02)*0.10
+      :Math.sin(now*0.0016)*0.03;}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var spos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        spos[k*3+1]+=dt*0.5;
+        if(spos[k*3+1]>1.8)spos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);}
+window.__piano210state=function(){
+  var F=PIANO210,m=piano210Mel();
+  return {phase:F.phase,melody:m.k,
+    notes:m.notes.slice(),demoIdx:F.demoIdx,
+    progress:F.progress,wrong:F.wrong,
+    standing:F.standing,lastNote:F.lastNote,
+    notesPlayed:F.notesPlayed,npcNotes:F.npcNotes,
+    done:F.done,perfect:F.perfect,n:piano210N(),
+    paused:piano210Paused(),
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:piano210Label()};}
+
+
 function nearInteract(){
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return city207Near(); /* v0.10.207 */
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
     if(dist<bd){bd=dist;best={kind:kind,obj:obj,dist:dist,
@@ -51636,6 +53960,18 @@ function nearInteract(){
       TIDE205.px,TIDE205.py);
     if(dti2<2.9)consider('tide205',0,dti2-0.35,
       tide205Label());}
+  if(X(player.px)>-28&&X(player.px)<-22
+      &&Z(player.py)>-0.5&&Z(player.py)<6.5){
+    var dbe2=distM(player.px,player.py,
+      BENTO209.px,BENTO209.py);
+    if(dbe2<2.9)consider('bento209',0,dbe2-0.35,
+      bento209Label());}
+  if(X(player.px)>-29.5&&X(player.px)<-19
+      &&Z(player.py)>26&&Z(player.py)<37){
+    var dpi2=distM(player.px,player.py,
+      PIANO210.px,PIANO210.py);
+    if(dpi2<3.6)consider('piano210',0,
+      Math.max(0,dpi2-2.2),piano210Label());}
   if(X(player.px)<-16&&X(player.px)>-24&&Z(player.py)>29&&Z(player.py)<38){ /* v0.10.203 sand art */
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -51814,6 +54150,8 @@ function doInteract(it){
     openYuMenu();
     return true;
   }
+  if(it.kind.indexOf('city')===0)
+    return city207Press(it.kind); /* v0.10.207 */
   if(it.kind==='vend')return vend123Press();
   if(it.kind==='bell')return bell124Press();
   if(it.kind==='sign')return sign125Press();
@@ -51879,6 +54217,8 @@ function doInteract(it){
   if(it.kind==='score202')return score202Press();
   if(it.kind==='clock203')return clock203Press();
   if(it.kind==='tide205')return tide205Press();
+  if(it.kind==='bento209')return bento209Press();
+  if(it.kind==='piano210')return piano210Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -52450,6 +54790,9 @@ function togglePlay(){
 }
 /* E: ride first if near vehicle, else coin / start at cabinet */
 function interactE(){
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    var _ci=city207Near();
+    if(_ci)city207Press(_ci.kind);return;} /* v0.10.207 */
   if(riding){exitVehicle();return;}
   if(sitting&&sitting.swing){swing157Press();return;}
   if(sitting){standUp();return;}
@@ -52732,6 +55075,10 @@ function prompt166Hide(){if(rideBtn.style.display!=='none')
 function prompt166Text(t){if(rideBtn.textContent!==t)
   rideBtn.textContent=t;}
 function bellBtnSync(){
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(bellBtn.style.display!=='none')
+      bellBtn.style.display='none';
+    return;} /* v0.10.207 bikes unloaded */
   var show=false;
   if(typeof riding!=='undefined'&&riding&&riding.v.mama)
     show=true;
@@ -53825,6 +56172,8 @@ function frame(now){
   f+=-joyVec.y;r+=joyVec.x;
   if(!loadGateEntered()){f=0;r=0;}
   if(INTRO188.active){f=0;r=0;} /* v0.10.188 movie */
+  if(typeof BUS208!=='undefined'&&BUS208.riding)
+    {f=0;r=0;} /* v0.10.208 on the bus */
   var len=Math.hypot(f,r);if(len>1){f/=len;r/=len;}
   var speedM=(keys.ShiftLeft||keys.ShiftRight||touchRunHeld)?FAST_MS:WALK_MS;
   if(typeof CART179!=='undefined'
@@ -53850,6 +56199,9 @@ function frame(now){
   intro188Pre(rawDt); /* v0.10.188 opening movie */
   train132Update(dt); /* v0.10.132 */
   portal187Update(dt); /* v0.10.187 */
+  tunnel206Update(dt); /* v0.10.206 */
+  city207Update(dt); /* v0.10.207 */
+  bus208Update(dt); /* v0.10.208 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
   fish136Update(dt); /* v0.10.136 */
@@ -53908,6 +56260,8 @@ function frame(now){
   score202Update(dt); /* v0.10.202 */
   clock203Update(dt); /* v0.10.203 */
   tide205Update(dt); /* v0.10.205 */
+  bento209Update(dt); /* v0.10.209 */
+  piano210Update(dt); /* v0.10.210 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -54005,13 +56359,14 @@ function frame(now){
      zoom/pan stays smooth (game logic above still runs) */
   if(typeof maiSoloApply==='function')maiSoloApply();
   updateWeatherFx(dt,modelsGone||mapOpen);
+  city207Sweep(); /* v0.10.207 last before render */
   if(loadGateRenderWanted(now)){
     if(!mapOpen&&!modelsGone)renderScene(now);
     loadGateFrame();}
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.205',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.210',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
