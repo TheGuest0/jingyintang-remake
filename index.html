@@ -17307,6 +17307,11 @@ var MAP149_MARKERS=[
   [-3.8,30.2,'🍦 冰淇淋攤','#f28bb4',-14,16],
   [17.75,21.55,'🧳 行李推車','#2e8b8b',-18,14],
   [12.45,5.7,'💿 黑膠試聽角','#f2c14e',-26,-2],
+  [17.9,18.15,'📻 廣播劇場','#f2c14e',14,-14],
+  [-1.05,12.00,'🐱 小費罐','#ffb7d5',0,16],
+   [14.80,33.80,'🏄 平衡板','#2e8f86',14,10],
+   [-17.85,13.80,'🐚 貝殼沙畫','#f2a541',-14,10],
+   [0.00,-17.80,'🪨 堆石塔','#2e8f86',0,-16],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -43037,6 +43042,2343 @@ window.__vinyl180state=function(){
     label:vinyl180Label()};};
 
 
+/* ---- v0.10.181 east-platform cat radio-drama theatre ---- */
+/* Interaction loop round (the v0.10.180 candidate
+   "east-platform waiting-bench radio-drama theatre",
+   placed in the empty deck slot between the PA post
+   (17.70,14.60) and the platform stamp stand
+   (17.55,19.60) at (17.90,18.15), clear of both
+   and south of the lighthouse-signal spot
+   (19.80,17.10) so its prompt does not fight):
+   a wooden waiting bench under the canopy with a
+   retro radio on a side table and two actor cats
+   (A-Ju and A-Hui, no tails) sitting on the bench
+   facing the sea. Press E (or tap the prompt) to
+   tune in the next of six short radio-drama
+   episodes: the actors perform it live on the bench
+   -- speech-bubble lines over their heads, mumbling
+   voice blips per actor, bobbing and bowing -- and
+   you are the foley artist. Three times per episode
+   the script calls for a sound effect (doorbell,
+   train whistle, waves, thunder...): the prompt
+   warns during the line before, then a window opens
+   and pressing E inside it plays the effect, graded
+   perfect/good by timing; miss it and the actors
+   improvise around the silence. E during a line is
+   applause (the actors bow). Finishing an episode
+   with at least two of three effects landed
+   collects it in the atlas (x/6); all three, each on the beat, is a
+   perfect foley show. It is a live performance, so
+   walking beyond 7m pauses the actors mid-scene
+   (they wait for their audience) and returning
+   resumes the same line. If the sea train happens
+   to be dwelling when the episode ends, the actors
+   bow to the train as well (read-only train check,
+   schedule/boarding untouched). Listened / perfects
+   / cues / atlas / next episode persist in
+   localStorage. A nearby idle cat sometimes
+   comments. Purely local visual/sound: judgement/
+   chart/multiplayer protocol/collision/layout,
+   cabinets/furniture (nothing existing moved or
+   remodelled), indoor ~4000K + lights, NPC purple/
+   white pool and tejun untouched, message board
+   stays removed (west lobby left empty), no tails.
+   Optimisation: bench+table+radio+props merged to
+   one vertex-colour mesh, plus sign canvas, speech
+   bubble sprite, tuning needle and the two actor
+   cats = 6 idle draws (sparkle Points only on a
+   perfect finish); bubble canvas redraws only when
+   the line changes; lazy-built on first approach to
+   the east band and scene-removed beyond 26m (the
+   paused script is just scalars); prompt scan gated
+   to the east band; step/blip maths zero-alloc. */
+var RADIO181={x:17.90,z:18.15,gy:0.62,px:0,py:0,
+  phase:'idle',cur:-1,nextIdx:0,step:0,stepT:0,
+  hits:0,perfectsEp:0,applause:0,paused:false,
+  listened:0,perfectShows:0,totalCues:0,seen:{},
+  msg:'',msgT:0,catCd:0,blipT:0,bowT:0,cueDone:false,
+  lastResult:'',inScene:false,
+  body:null,sign:null,bubble:null,bubbleCtx:null,
+  bubbleTex:null,needle:null,catA:null,catB:null,
+  spark:null,sparkPos:null,sparkT:0,
+  episodes:[
+   {n:'海風偵探社',icon:'🌊',col:0x2e8b8b,steps:[
+     [2,'海風偵探社,第十二集。'],
+     [0,'阿灰,窗外那片海,今天不太對勁。'],
+     ['cue','waves','🌊','海浪聲'],
+     [1,'海浪聲這麼大,一定藏了什麼。'],
+     [0,'等等——有人在敲門!'],
+     ['cue','bell','🔔','門鈴'],
+     [1,'這時間來敲門的,只有郵差貓。'],
+     [0,'信上寫著:寶藏就在燈塔下。'],
+     [1,'那還等什麼,出發!'],
+     ['cue','whistle','🚆','列車汽笛'],
+     [2,'列車載著兩隻貓,駛向燈塔……'],
+     [0,'下一集,燈塔的秘密!']]},
+   {n:'末班車的約定',icon:'🚆',col:0xe85d4f,steps:[
+     [2,'末班車的約定,最終回。'],
+     [1,'說好要在月台等我的,你來了。'],
+     ['cue','whistle','🚆','列車汽笛'],
+     [0,'列車都進站了,我怎麼能不來。'],
+     [1,'這罐熱飲,給你。'],
+     ['cue','coin','🪙','投幣聲'],
+     [0,'你還記得我喜歡的口味。'],
+     [1,'下雨了,傘給你一半。'],
+     ['cue','rain','🌧','雨聲'],
+     [0,'那就一起走到車站吧。'],
+     [2,'雨聲裡,兩隻貓並肩走遠。'],
+     [1,'約定好了,明天見。']]},
+   {n:'燈塔的信',icon:'🗼',col:0x5a6fb8,steps:[
+     [2,'燈塔的信,第三集。'],
+     [0,'守夜人的信,十年沒有寄出了。'],
+     ['cue','waves','🌊','海浪聲'],
+     [1,'今晚風浪大,燈要更亮才行。'],
+     [0,'聽,遠處有船在鳴笛。'],
+     ['cue','horn','🚢','船鳴笛'],
+     [1,'是補給船!信可以託它帶走。'],
+     [0,'可是信裡的話,還沒寫完……'],
+     [1,'寫吧,我幫你磨墨。'],
+     ['cue','thunder','⛈','雷聲'],
+     [2,'雷聲過後,天邊亮起第一道光。'],
+     [0,'信寄出去了,謝謝你。']]},
+   {n:'貓咪食堂大作戰',icon:'🐱',col:0xf2a541,steps:[
+     [2,'貓咪食堂大作戰,開張!'],
+     [0,'今天的特餐,是烤魚定食!'],
+     ['cue','sizzle','🍳','煎魚滋滋聲'],
+     [1,'香味飄到月台去了,客人要來了。'],
+     [0,'門鈴響了,第一位客人!'],
+     ['cue','bell','🔔','門鈴'],
+     [1,'是站長貓,他說要十份外帶。'],
+     [0,'十份?!鍋子要冒煙了!'],
+     ['cue','phone','☎','電話鈴'],
+     [1,'電話又來訂單了,老闆加油!'],
+     [2,'食堂的燈,亮到深夜。'],
+     [0,'明天,也要讓大家吃飽!']]},
+   {n:'釣不到魚的星期天',icon:'🎣',col:0x7fc4e8,steps:[
+     [2,'釣不到魚的星期天。'],
+     [1,'三個小時了,浮標動都沒動。'],
+     ['cue','waves','🌊','海浪聲'],
+     [0,'耐心,魚在看我們的心情。'],
+     [1,'有東西上鉤了?!'],
+     ['cue','splash','💦','水花聲'],
+     [0,'……是一隻舊靴子。'],
+     [1,'靴子裡有貝殼,運氣不錯嘛。'],
+     [0,'電話響了,是食堂打來的。'],
+     ['cue','phone','☎','電話鈴'],
+     [1,'他們說,今晚請我們吃烤魚。'],
+     [2,'釣不到魚,也能有好晚餐。']]},
+   {n:'打烊後的機廳',icon:'🌙',col:0x9b5de5,steps:[
+     [2,'打烊後的機廳,午夜場。'],
+     [0,'燈都關了,只剩圓屏還亮著。'],
+     ['cue','coin','🪙','投幣聲'],
+     [1,'是誰投的幣?店裡沒人了。'],
+     [0,'螢幕上出現一行字……'],
+     [1,'「謝謝你們,明天見。」'],
+     ['cue','meow','🐱','貓叫聲'],
+     [0,'原來是店貓在跟我們道晚安。'],
+     [1,'那我們也回家吧,晚安。'],
+     ['cue','bell','🔔','門鈴'],
+     [2,'門鈴輕響,機廳睡著了。'],
+     [0,'明天,也要一起打歌喔。']]}]};
+RADIO181.px=50+RADIO181.x/SX;
+RADIO181.py=50+RADIO181.z/SZ;
+try{var _r181=JSON.parse(
+    localStorage.getItem('radio181')||'{}');
+  RADIO181.seen=_r181.seen||{};
+  RADIO181.listened=_r181.listened||0;
+  RADIO181.perfectShows=_r181.perfectShows||0;
+  RADIO181.totalCues=_r181.totalCues||0;
+  RADIO181.nextIdx=(_r181.nextIdx||0)%6;}catch(e){}
+window.__radio181=RADIO181;
+function radio181Save(){
+  try{localStorage.setItem('radio181',
+    JSON.stringify({seen:RADIO181.seen,
+      listened:RADIO181.listened,
+      perfectShows:RADIO181.perfectShows,
+      totalCues:RADIO181.totalCues,
+      nextIdx:RADIO181.nextIdx}));}catch(e){}}
+function radio181N(){
+  return Object.keys(RADIO181.seen).length;}
+function radio181Step(){
+  var F=RADIO181;
+  if(F.cur<0)return null;
+  return F.episodes[F.cur].steps[F.step]||null;}
+function radio181NextCue(){
+  var F=RADIO181;
+  if(F.cur<0)return null;
+  var st=F.episodes[F.cur].steps;
+  for(var i=F.step;i<st.length;i++)
+    if(st[i][0]==='cue')return st[i];
+  return null;}
+function radio181Label(){
+  var F=RADIO181;
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='playing'){
+    var ep=F.episodes[F.cur],s=radio181Step();
+    if(F.paused)return '📻 「'+ep.n+'」演出暫停中'
+      +',演員在等你回來';
+    if(s&&s[0]==='cue')
+      return F.cueDone
+        ?'📻 '+s[2]+s[3]+'——音效漂亮!'
+        :'📻 🎬 音效師,現在!按(E)做'+s[2]+s[3];
+    var nc=radio181NextCue();
+    var warn=(nc&&s&&F.stepT>1.4)
+      ?'・準備音效 '+nc[2]+nc[3]:'';
+    return '📻 「'+ep.n+'」演出中・音效 '
+      +F.hits+'/3'+warn+'・按(E)鼓掌';}
+  var nx=F.episodes[F.nextIdx];
+  return '📻 候車長椅廣播劇場・下一集 '+nx.icon
+    +'「'+nx.n+'」按(E)開播,你來做音效・圖鑑 '
+    +radio181N()+'/6';}
+function radio181Bubble(who,text){
+  var F=RADIO181;
+  if(!F.bubbleCtx)return;
+  var g=F.bubbleCtx;
+  g.clearRect(0,0,512,160);
+  g.fillStyle=who===2?'rgba(46,42,51,0.92)'
+    :'rgba(253,246,232,0.95)';
+  g.strokeStyle=who===0?'#f2a541'
+    :who===1?'#8a97a5':'#f2c14e';
+  g.lineWidth=7;
+  g.beginPath();
+  if(g.roundRect)g.roundRect(8,8,496,118,26);
+  else g.rect(8,8,496,118);
+  g.fill();g.stroke();
+  g.beginPath();
+  g.moveTo(who===0?150:who===1?330:240,124);
+  g.lineTo(who===0?175:who===1?355:256,152);
+  g.lineTo(who===0?205:who===1?385:272,124);
+  g.closePath();g.fill();
+  g.fillStyle=who===2?'#fdf6e8':'#2e2a33';
+  g.font='bold 34px sans-serif';
+  g.textAlign='center';
+  var name=who===0?'阿橘':who===1?'阿灰':'旁白';
+  g.fillText(name+':'+text,256,80,470);
+  if(F.bubbleTex)F.bubbleTex.needsUpdate=true;
+  if(F.bubble)F.bubble.visible=true;}
+function radio181Build(){
+  var F=RADIO181;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    add(g,dx,dy,dz,col);}
+  /* local: bench along z against the west side of
+     the deck, actors face east (+x) toward the
+     player and the sea; deck top is F.gy */
+  /* bench seat slats + backrest + legs */
+  [-0.16,0,0.16].forEach(function(bx){
+    box(0.13,0.045,2.3,bx,0.46,0,0x9a6b40);});
+  [0.78,1.02].forEach(function(by){
+    box(0.045,0.16,2.3,-0.26,by,0,0x8a5f36);});
+  [-1.0,1.0].forEach(function(lz){
+    box(0.07,0.46,0.07,0.16,0.23,lz,0x3a2c20);
+    box(0.07,1.10,0.07,-0.26,0.55,lz,0x3a2c20);
+    box(0.52,0.05,0.09,-0.02,0.68,lz,0x9a6b40);});
+  /* cushion pads where the actors sit */
+  box(0.42,0.06,0.62,0,0.51,-0.62,0xb8574f);
+  box(0.42,0.06,0.62,0,0.51,0.62,0x2e8b8b);
+  /* side table at the north end with the radio */
+  box(0.52,0.05,0.52,0.05,0.62,-1.45,0x6b4e30);
+  [-0.18,0.28].forEach(function(tx){
+    [-1.63,-1.27].forEach(function(tz){
+      box(0.05,0.62,0.05,tx,0.31,tz,0x3a2c20);});});
+  /* retro radio: body, speaker grille, dial window,
+     knobs, telescopic antenna leaning east */
+  box(0.24,0.34,0.52,0.05,0.82,-1.45,0xb8574f);
+  box(0.03,0.24,0.30,0.175,0.80,-1.55,0x2e2a33);
+  for(var gi=0;gi<4;gi++)
+    box(0.035,0.025,0.26,0.18,0.71+gi*0.06,-1.55,
+      0xd9c9a8);
+  box(0.03,0.09,0.40,0.175,0.94,-1.45,0xfdf6e8);
+  [-1.32,-1.58].forEach(function(kz){
+    var knob=new THREE.CylinderGeometry(0.04,0.04,
+      0.05,12);
+    knob.rotateZ(Math.PI/2);
+    add(knob,0.19,0.68,kz,0xf2c14e);});
+  var ant=new THREE.CylinderGeometry(0.008,0.012,
+    0.85,6);
+  ant.rotateZ(-0.55);
+  add(ant,0.28,1.32,-1.62,0xc8ccd4);
+  var antTip=new THREE.SphereGeometry(0.025,8,8);
+  add(antTip,0.50,1.68,-1.62,0xe85d4f);
+  /* script pages on the bench between the actors */
+  box(0.30,0.015,0.40,0.02,0.50,0,0xfdf6e8,0,0.06);
+  box(0.30,0.015,0.40,0.02,0.515,0.02,0xf2e3c8,0,-0.05);
+  /* mug + thermos by the bench leg */
+  var mug=new THREE.CylinderGeometry(0.05,0.045,0.09,
+    12);
+  add(mug,0.42,0.045,0.95,0xf2c14e);
+  var thermos=new THREE.CylinderGeometry(0.055,0.055,
+    0.26,12);
+  add(thermos,0.42,0.13,-0.95,0x2e8b8b);
+  /* standing spot ring east of the bench */
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,1.05,0.012,0,0xf2c14e);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.72,metalness:0.04,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign on the backrest, facing east */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=140;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#2e2a33';sg.fillRect(0,0,512,140);
+  sg.strokeStyle='#f2c14e';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,122);
+  sg.textAlign='center';
+  sg.font='52px sans-serif';
+  sg.fillText('📻',70,94);
+  sg.font='bold 46px sans-serif';sg.fillStyle='#fdf6e8';
+  sg.fillText('廣播劇場',300,70);
+  sg.font='bold 28px sans-serif';sg.fillStyle='#f2c14e';
+  sg.fillText('你來當音效師',300,114);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15,0.315),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.38,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x-0.22,F.gy+1.32,F.z);
+  F.sign.rotation.y=Math.PI/2;
+  /* speech bubble sprite over the bench */
+  var bc=document.createElement('canvas');
+  bc.width=512;bc.height=160;
+  F.bubbleCtx=bc.getContext('2d');
+  F.bubbleTex=new THREE.CanvasTexture(bc);
+  F.bubbleTex.colorSpace=THREE.SRGBColorSpace;
+  F.bubble=new THREE.Sprite(
+    new THREE.SpriteMaterial({map:F.bubbleTex,
+      transparent:true,depthWrite:false}));
+  F.bubble.scale.set(2.15,0.67,1);
+  F.bubble.position.set(F.x+0.15,F.gy+1.85,F.z);
+  F.bubble.visible=false;
+  /* tuning needle on the dial, sweeps while playing */
+  F.needle=new THREE.Mesh(
+    new THREE.BoxGeometry(0.012,0.085,0.012),
+    new THREE.MeshStandardMaterial({color:0xe85d4f,
+      roughness:0.4,emissive:0xe85d4f,
+      emissiveIntensity:0.5}));
+  F.needle.position.set(F.x+0.195,F.gy+0.94,F.z-1.45);
+  /* actor cats on the cushions, facing east; no tails */
+  F.catA=see172CatMesh(0xf2a541,0xd97c1e);
+  F.catA.position.set(F.x,F.gy+0.54,F.z-0.62);
+  F.catA.scale.set(1.12,1.12,1.12);
+  F.catB=see172CatMesh(0x9aa4ae,0x6e7884);
+  F.catB.position.set(F.x,F.gy+0.54,F.z+0.62);
+  F.catB.scale.set(1.12,1.12,1.12);
+  /* sparkles, only on a perfect finish */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(30*3);
+  for(var j=0;j<30;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*2.2;
+    F.sparkPos[j*3+1]=Math.random()*1.4;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*2.2;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xf2c14e,
+      size:0.07,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x+0.3,F.gy+0.8,F.z);}
+function radio181Cat(line){
+  var F=RADIO181,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function radio181Sfx(kind){
+  var duck=(typeof playing!=='undefined'&&playing)
+    ?0.4:1;
+  if(kind==='bell'){
+    vend123Tone('sine',1319,1319,0.35,0.05*duck,0);
+    vend123Tone('sine',988,988,0.5,0.05*duck,0.22);}
+  else if(kind==='whistle'){
+    vend123Tone('sine',622,659,0.7,0.035*duck,0);
+    vend123Tone('sine',466,494,0.7,0.03*duck,0);
+    vend123Noise(0.5,'bandpass',2400,2000,2,
+      0.012*duck,0);}
+  else if(kind==='waves'){
+    vend123Noise(1.4,'lowpass',500,1400,1,
+      0.06*duck,0);
+    vend123Noise(1.1,'lowpass',1200,400,1,
+      0.04*duck,0.55);}
+  else if(kind==='coin'){
+    vend123Tone('square',988,988,0.09,0.03*duck,0);
+    vend123Tone('square',1319,1319,0.35,0.03*duck,
+      0.09);}
+  else if(kind==='rain'){
+    vend123Noise(1.6,'highpass',2500,3500,1,
+      0.035*duck,0);}
+  else if(kind==='horn'){
+    vend123Tone('sawtooth',98,98,1.1,0.04*duck,0);
+    vend123Tone('sawtooth',147,147,1.1,0.025*duck,0);}
+  else if(kind==='thunder'){
+    vend123Noise(1.5,'lowpass',220,60,1,0.09*duck,0);
+    vend123Noise(0.25,'lowpass',900,300,1,
+      0.05*duck,0);}
+  else if(kind==='sizzle'){
+    vend123Noise(1.2,'highpass',4500,6000,1,
+      0.03*duck,0);}
+  else if(kind==='phone'){
+    for(var i=0;i<3;i++)
+      vend123Tone('sine',1568,1568,0.16,0.035*duck,
+        i*0.24);}
+  else if(kind==='splash'){
+    vend123Noise(0.5,'bandpass',900,350,1,
+      0.07*duck,0);
+    vend123Tone('sine',520,180,0.3,0.03*duck,0);}
+  else if(kind==='meow'){
+    vend123Tone('sawtooth',620,880,0.22,0.022*duck,0);
+    vend123Tone('sawtooth',880,540,0.34,0.022*duck,
+      0.2);}}
+function radio181ShowStep(){
+  var F=RADIO181,s=radio181Step();
+  F.stepT=0;F.cueDone=false;F.blipT=0;
+  if(!s)return;
+  if(s[0]==='cue'){
+    radio181Bubble(2,'🎬 音效:'+s[2]+s[3]+'…');
+  }else radio181Bubble(s[0],s[1]);
+  updateRidePrompt();}
+function radio181Finish(){
+  var F=RADIO181,ep=F.episodes[F.cur];
+  F.listened++;
+  var collected=F.hits>=2;
+  var perfect=F.hits===3&&F.perfectsEp===3;
+  if(collected)F.seen[F.cur]=1;
+  if(perfect){F.perfectShows++;F.sparkT=2.2;}
+  F.nextIdx=(F.cur+1)%6;
+  F.phase='idle';F.paused=false;F.bowT=1.6;
+  F.lastResult=perfect?'perfect'
+    :collected?'collected':'listened';
+  var trainBow=(typeof TRAIN132!=='undefined'
+    &&TRAIN132.state==='dwell'&&TRAIN132.doors>0.5);
+  F.msg='📻 「'+ep.n+'」演完了・音效 '+F.hits+'/3'
+    +(perfect?'・完美音效,全場鼓掌!'
+      :collected?'・圖鑑 '+radio181N()+'/6'
+      :'・音效再準一點就能收圖鑑')
+    +(trainBow?'・演員向列車鞠躬':'');
+  F.msgT=4.6;
+  [784,988,1175].forEach(function(fr,i){
+    vend123Tone('triangle',fr,fr,0.3,0.03,
+      0.05+i*0.12);});
+  vend123Noise(0.9,'bandpass',1600,1200,1,0.02,0.1);
+  radio181Cat(perfect
+    ?'音效師太厲害了喵,跟真的廣播一樣'
+    :'這集我聽過喵,結局還是很感人');
+  F.cur=-1;
+  if(F.bubble)F.bubble.visible=false;
+  radio181Save();
+  updateRidePrompt();}
+function radio181Press(){
+  var F=RADIO181;
+  radio181Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>3.1*3.1)return false;
+  if(F.phase==='idle'){
+    F.cur=F.nextIdx;
+    F.phase='playing';F.step=0;
+    F.hits=0;F.perfectsEp=0;F.applause=0;
+    F.paused=false;
+    var ep=F.episodes[F.cur];
+    F.msg='📻 收音機轉到「'+ep.n+'」'
+      +'・音效提示出現時按(E)做音效';
+    F.msgT=3.4;
+    F.lastResult='playing';
+    vend123Noise(0.4,'bandpass',1800,900,2,0.04,0);
+    radio181ShowStep();
+    updateRidePrompt();return true;}
+  if(F.paused)return false;
+  var s=radio181Step();
+  if(s&&s[0]==='cue'&&!F.cueDone){
+    F.cueDone=true;F.hits++;F.totalCues++;
+    var off=Math.abs(F.stepT-1.3);
+    var grade=off<=0.45?'perfect':'good';
+    if(grade==='perfect')F.perfectsEp++;
+    F.lastResult='cue'+F.hits+grade;
+    F.msg='📻 '+s[2]+s[3]+'!'
+      +(grade==='perfect'?'時機完美,演員都入戲了'
+        :'音效到了,演員接得很順')
+      +'・音效 '+F.hits+'/3';
+    F.msgT=2.4;
+    radio181Sfx(s[1]);
+    F.bowT=Math.max(F.bowT,0.5);
+    radio181Save();
+    updateRidePrompt();return true;}
+  /* during a line, E is applause */
+  F.applause++;
+  F.bowT=0.9;
+  F.lastResult='applause'+F.applause;
+  F.msg='📻 👏 鼓掌!演員向你鞠躬';
+  F.msgT=1.8;
+  vend123Noise(0.35,'bandpass',1500,1100,1,0.025,0);
+  vend123Noise(0.3,'bandpass',1700,1300,1,0.02,0.12);
+  updateRidePrompt();return true;}
+function radio181Update(dt){
+  var F=RADIO181;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    radio181Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.bubble);scene.add(F.needle);
+      scene.add(F.catA);scene.add(F.catB);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.bubble);scene.remove(F.needle);
+      scene.remove(F.catA);scene.remove(F.catB);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    /* live actors wait for their audience: the
+       script simply stays paused while you are away */
+    if(F.phase==='playing')F.paused=true;
+    return;}
+  var now=performance.now()*0.001;
+  /* actors breathe; the speaking one bobs */
+  var s=F.phase==='playing'?radio181Step():null;
+  var who=s&&s[0]!=='cue'?s[0]:-1;
+  var bow=F.bowT>0?Math.sin(
+    Math.min(1,F.bowT/0.9)*Math.PI)*0.35:0;
+  if(F.bowT>0)F.bowT-=dt;
+  F.catA.rotation.z=bow+(who===0&&!F.paused
+    ?Math.sin(now*7)*0.06:Math.sin(now*1.3)*0.015);
+  F.catB.rotation.z=bow+(who===1&&!F.paused
+    ?Math.sin(now*7+1)*0.06:Math.sin(now*1.5+2)*0.015);
+  F.catA.position.y=F.gy+0.54
+    +(who===0&&!F.paused?Math.abs(Math.sin(now*3.5))*0.03:0);
+  F.catB.position.y=F.gy+0.54
+    +(who===1&&!F.paused?Math.abs(Math.sin(now*3.5+1))*0.03:0);
+  /* sparkles after a perfect show */
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<30;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>1.5)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  if(F.phase!=='playing'){
+    F.needle.position.z+=(F.z-1.62
+      -F.needle.position.z)*Math.min(1,dt*3);
+    return;}
+  /* pause beyond 7m, resume on return */
+  var wasPaused=F.paused;
+  F.paused=d2>7*7;
+  if(F.paused&&!wasPaused)updateRidePrompt();
+  if(!F.paused&&wasPaused){
+    F.msg='📻 觀眾回來了,演出繼續!';
+    F.msgT=2.0;
+    updateRidePrompt();}
+  if(F.paused)return;
+  /* needle sweeps the dial across the episode */
+  var total=F.episodes[F.cur].steps.length;
+  F.needle.position.z=F.z-1.62
+    +((F.step+F.stepT/2.6)/total)*0.34;
+  F.stepT+=dt;
+  /* voice blips while a line is spoken */
+  if(s&&s[0]!=='cue'){
+    F.blipT-=dt;
+    if(F.blipT<=0&&d2<64){
+      F.blipT=0.16+Math.random()*0.12;
+      var base=s[0]===0?520:s[0]===1?340:440;
+      var fr=base*(0.92+Math.random()*0.16);
+      vend123Tone('triangle',fr,fr*0.94,0.09,0.014,0);}}
+  var dur=s&&s[0]==='cue'?2.6:2.6;
+  if(F.stepT>=dur){
+    if(s&&s[0]==='cue'&&!F.cueDone){
+      F.msg='📻 音效沒來,演員即興救場:「'
+        +'……就當作聽到了吧。」';
+      F.msgT=2.8;
+      F.lastResult='cueMissed';
+      vend123Noise(0.3,'bandpass',2000,1200,2,0.03,0);}
+    F.step++;
+    if(F.step>=total){radio181Finish();return;}
+    radio181ShowStep();}}
+window.__radio181state=function(){
+  var F=RADIO181,s=radio181Step();
+  return {phase:F.phase,cur:F.cur,nextIdx:F.nextIdx,
+    step:F.step,stepT:+F.stepT.toFixed(2),
+    stepKind:s?(s[0]==='cue'?'cue':'line'):null,
+    cue:s&&s[0]==='cue'?s[1]:null,
+    cueDone:F.cueDone,hits:F.hits,
+    perfectsEp:F.perfectsEp,applause:F.applause,
+    paused:F.paused,listened:F.listened,
+    perfectShows:F.perfectShows,
+    totalCues:F.totalCues,n:radio181N(),
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:radio181Label()};};
+
+
+/* ---- v0.10.182 counter cat tip jar ---- */
+/* Interaction loop round (the v0.10.181 candidate
+   "counter cat tip jar", placed in the empty slot
+   east of the shell jar (-2.20,11.60) at
+   (-1.05,12.00); the slot between wheel and shell
+   jar proved too tight in r2 screenshots, the
+   wheel overlapped the table): a little wooden side table by the
+   counter with a glass tip jar, a hand bell, a
+   stack of thank-you cards and a maneki clerk cat
+   whose raised paw waves side to side. Press E
+   (or tap the prompt) to drop a coin in: it arcs
+   from your side into the jar with a clink, the
+   coin level inside visibly rises, the cat bows
+   and says thanks. Timing matters -- drop the coin
+   while the paw is upright over the jar and it is
+   a perfect tip (bell rings, sparkles, streak
+   grows); off-beat the coin still lands, just
+   rattling the rim, and the streak resets. Yu
+   leaves a thank-you card for special tips: the
+   first one, a streak of three perfects, rain,
+   dusk, night, and every tenth tip -- and on the
+   tenth she hands one gacha coin back as change
+   (into the recycling-coin wallet, spendable at
+   the gacha/crane/wheel). Tips / perfects / best
+   streak / cards persist in localStorage. A nearby
+   idle cat sometimes comments. Purely local
+   visual/sound: judgement/chart/multiplayer
+   protocol/collision/layout, cabinets/furniture
+   (nothing existing moved or remodelled), indoor
+   ~4000K + lights, NPC purple/white pool and tejun
+   untouched, message board stays removed (west
+   lobby left empty), no tail on the cat.
+   Optimisation: table+bell+cards+ring merged to
+   one vertex-colour mesh, plus sign canvas, glass
+   jar, coin level, cat and waving paw = 6 idle
+   draws (flying coin and sparkles only while
+   tipping); coin level rescales only when a coin
+   lands; lazy-built on first approach to the
+   counter band and scene-removed beyond 26m;
+   prompt scan gated to the counter band; paw/coin
+   maths zero-alloc. */
+var TIP182={x:-1.05,z:12.00,gy:0,px:0,py:0,
+  phase:'idle',paw:0,coinT:0,perfect:false,
+  tips:0,perfects:0,streak:0,bestStreak:0,
+  seen:{},thanksIdx:0,msg:'',msgT:0,catCd:0,
+  bowT:0,jarT:0,lastResult:'',inScene:false,
+  body:null,sign:null,glass:null,level:null,
+  cat:null,pawMesh:null,coin:null,
+  spark:null,sparkPos:null,sparkT:0,
+  notes:[
+   {k:'first',icon:'💌',n:'初次小費卡',
+    line:'第一枚小費,謝謝你喵!這張卡送你'},
+   {k:'streak',icon:'🐾',n:'連續完美卡',
+    line:'連續三枚完美,貓掌都拍紅了喵'},
+   {k:'rain',icon:'🌧',n:'雨天小費卡',
+    line:'下雨天還來,這張卡有雨的味道喵'},
+   {k:'dusk',icon:'🌇',n:'黃昏小費卡',
+    line:'黃昏的小費,像夕陽一樣暖喵'},
+   {k:'night',icon:'🌙',n:'夜晚小費卡',
+    line:'這麼晚還在,辛苦了喵'},
+   {k:'ten',icon:'🪙',n:'第十枚找零卡',
+    line:'第十枚了喵,找你一枚扭蛋幣'}],
+  thanks:['謝謝你的小費喵!',
+    '今天的貓糧有著落了喵',
+    '機廳會一直亮著燈等你喵',
+    '這枚硬幣會變成熱飲的喵',
+    'Yu 都記在心裡了喵',
+    '好運會跟著你打歌的喵']};
+TIP182.px=50+TIP182.x/SX;
+TIP182.py=50+TIP182.z/SZ;
+try{var _t182=JSON.parse(
+    localStorage.getItem('tip182')||'{}');
+  TIP182.seen=_t182.seen||{};
+  TIP182.tips=_t182.tips||0;
+  TIP182.perfects=_t182.perfects||0;
+  TIP182.bestStreak=_t182.bestStreak||0;
+  TIP182.thanksIdx=(_t182.thanksIdx||0)%6;}catch(e){}
+window.__tip182=TIP182;
+function tip182Save(){
+  try{localStorage.setItem('tip182',
+    JSON.stringify({seen:TIP182.seen,
+      tips:TIP182.tips,perfects:TIP182.perfects,
+      bestStreak:TIP182.bestStreak,
+      thanksIdx:TIP182.thanksIdx}));}catch(e){}}
+function tip182N(){
+  return Object.keys(TIP182.seen).length;}
+function tip182PawSin(){return Math.sin(TIP182.paw);}
+function tip182InWindow(){
+  return Math.abs(tip182PawSin())<0.30;}
+function tip182Label(){
+  var F=TIP182;
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='coin')
+    return '🐱 硬幣飛進小費罐裡了……';
+  return '🐱 櫃檯小費罐・貓掌擺正時按(E)投幣'
+    +(tip182InWindow()?'・就是現在!':'')
+    +'・已投 '+F.tips+' 枚・連續完美 '+F.streak
+    +'・感謝卡 '+tip182N()+'/6';}
+function tip182Build(){
+  var F=TIP182;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    add(g,dx,dy,dz,col);}
+  /* local: table top y=0.78, jar west, cat east
+     behind the jar facing south (+z, the player),
+     standing ring south of the table */
+  box(0.95,0.05,0.62,0,0.78,0,0x8a5f36);
+  box(1.02,0.04,0.68,0,0.74,0,0x6b4e30);
+  [-0.42,0.42].forEach(function(lx){
+    [-0.24,0.24].forEach(function(lz){
+      box(0.06,0.74,0.06,lx,0.37,lz,0x3a2c20);});});
+  box(0.84,0.04,0.50,0,0.16,0,0x6b4e30);
+  /* spare coin rolls + a mug on the lower shelf */
+  [-0.28,-0.10,0.08].forEach(function(cx,i){
+    var roll=new THREE.CylinderGeometry(0.045,0.045,
+      0.16,12);
+    add(roll,cx,0.26,0.05,
+      [0xf2c14e,0xe8d9a0,0xc8ccd4][i]);});
+  var mug=new THREE.CylinderGeometry(0.05,0.045,0.09,
+    12);
+  add(mug,0.32,0.225,-0.08,0xb8574f);
+  /* jar lid rim + slot plate on the table */
+  var rim=new THREE.TorusGeometry(0.155,0.022,8,24);
+  rim.rotateX(Math.PI/2);
+  add(rim,-0.22,1.13,-0.02,0xd9a441);
+  box(0.20,0.025,0.20,-0.22,1.145,-0.02,0x8a5f36);
+  box(0.11,0.012,0.028,-0.22,1.16,-0.02,0x2e2a33);
+  /* hand bell east of the jar */
+  var bell=new THREE.SphereGeometry(0.075,14,10,0,
+    Math.PI*2,0,Math.PI/2);
+  bell.scale(1,0.78,1);
+  add(bell,0.08,0.805,0.16,0xf2c14e);
+  var bellBtn=new THREE.CylinderGeometry(0.018,0.018,
+    0.035,8);
+  add(bellBtn,0.08,0.885,0.16,0x2e2a33);
+  /* thank-you card stack + one card leaning up */
+  box(0.24,0.035,0.16,-0.30,0.825,0.20,0xfdf6e8);
+  box(0.24,0.012,0.16,-0.30,0.85,0.20,0xffb7d5);
+  box(0.22,0.15,0.012,0.34,0.88,0.18,0xfdf6e8,0,-0.28);
+  box(0.18,0.11,0.014,0.34,0.88,0.185,0xffb7d5,0,-0.28);
+  /* cushion the cat sits on, behind the jar */
+  box(0.46,0.07,0.46,0.24,0.84,-0.10,0xb8574f);
+  /* standing spot ring south of the table */
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.012,1.05,0xffb7d5);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.72,metalness:0.04,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign on the table front, facing south */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=140;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,140);
+  sg.strokeStyle='#b8574f';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,122);
+  sg.textAlign='center';
+  sg.font='52px sans-serif';
+  sg.fillText('🐱',70,94);
+  sg.font='bold 46px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('小費罐',300,70);
+  sg.font='bold 28px sans-serif';sg.fillStyle='#b8574f';
+  sg.fillText('謝謝你的支持喵',300,114);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92,0.25),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x,0.60,F.z+0.345);
+  /* glass jar */
+  F.glass=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.155,0.14,0.32,20,1,
+      true),
+    new THREE.MeshStandardMaterial({color:0xcfe8f2,
+      transparent:true,opacity:0.28,roughness:0.12,
+      metalness:0.05,side:THREE.DoubleSide,
+      depthWrite:false}));
+  F.glass.position.set(F.x-0.22,0.97,F.z-0.02);
+  /* coins already inside: a level that rises */
+  F.level=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13,0.125,1,18),
+    new THREE.MeshStandardMaterial({color:0xf2c14e,
+      roughness:0.35,metalness:0.55}));
+  F.level.position.set(F.x-0.22,0.83,F.z-0.02);
+  tip182Level();
+  /* maneki clerk cat on the cushion, facing south */
+  F.cat=see172CatMesh(0xfdf6e8,0xf2a541);
+  F.cat.position.set(F.x+0.24,0.875,F.z-0.10);
+  F.cat.rotation.y=-Math.PI/2;
+  F.cat.scale.set(1.05,1.05,1.05);
+  /* raised waving paw beside the cat's head; the
+     group pivot is the shoulder, arm points up */
+  F.pawMesh=new THREE.Group();
+  var pawParts=[];
+  var arm=new THREE.CylinderGeometry(0.035,0.042,
+    0.30,10);
+  arm.translate(0,0.15,0);
+  pawParts.push(umb137Paint(arm,0xfdf6e8));
+  var pawBall=new THREE.SphereGeometry(0.065,12,10);
+  pawBall.scale(1,1.15,0.7);
+  pawBall.translate(0,0.34,0);
+  pawParts.push(umb137Paint(pawBall,0xffb7d5));
+  var pawMesh2=new THREE.Mesh(
+    THREE.BufferGeometryUtils
+      .mergeGeometries(pawParts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7}));
+  pawMesh2.castShadow=true;
+  F.pawMesh.add(pawMesh2);
+  F.pawMesh.position.set(F.x+0.02,1.28,F.z-0.02);
+  /* the coin in flight, only while tipping */
+  F.coin=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045,0.045,0.012,16),
+    new THREE.MeshStandardMaterial({color:0xf2c14e,
+      roughness:0.3,metalness:0.6,
+      emissive:0xf2c14e,emissiveIntensity:0.25}));
+  F.coin.rotation.x=Math.PI/2;
+  /* sparkles on a perfect tip */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*0.7;
+    F.sparkPos[j*3+1]=Math.random()*0.6;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*0.7;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xffb7d5,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x-0.22,1.15,F.z-0.02);}
+function tip182Level(){
+  var F=TIP182;
+  if(!F.level)return;
+  var h=0.035+Math.min(F.tips,40)/40*0.20;
+  F.level.scale.y=h;
+  F.level.position.y=0.815+h/2;}
+function tip182Cat(line){
+  var F=TIP182,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function tip182Land(){
+  var F=TIP182;
+  F.phase='idle';
+  F.tips++;
+  if(F.perfect){
+    F.perfects++;F.streak++;
+    if(F.streak>F.bestStreak)F.bestStreak=F.streak;
+    F.sparkT=1.6;
+  }else F.streak=0;
+  F.bowT=1.1;F.jarT=0.45;
+  tip182Level();
+  /* clink, and the bell on a perfect tip */
+  vend123Tone('sine',2093,2093,0.28,0.035,0);
+  vend123Tone('sine',2637,2637,0.2,0.025,0.05);
+  if(F.perfect){
+    vend123Tone('sine',1568,1568,0.5,0.04,0.08);
+    vend123Tone('sine',2349,2349,0.4,0.025,0.08);}
+  else vend123Noise(0.12,'bandpass',3200,2400,2,
+    0.02,0);
+  /* special-tip thank-you cards */
+  var h=(typeof gameMinutes!=='undefined'
+    ?gameMinutes:720)/60%24;
+  var got=[];
+  function give(k){
+    if(F.seen[k])return;
+    F.seen[k]=1;
+    for(var i=0;i<F.notes.length;i++)
+      if(F.notes[i].k===k)got.push(F.notes[i]);}
+  if(F.tips===1)give('first');
+  if(F.streak>=3)give('streak');
+  if(typeof WX!=='undefined'&&WX.rain>0.35)
+    give('rain');
+  if(h>=16.5&&h<19.5)give('dusk');
+  if(h<5.5||h>=19.5)give('night');
+  var change=false;
+  if(F.tips%10===0){
+    give('ten');
+    if(typeof REC140!=='undefined'){
+      REC140.coins++;rec140Save();change=true;}}
+  var thanks=F.thanks[F.thanksIdx];
+  F.thanksIdx=(F.thanksIdx+1)%6;
+  F.lastResult=F.perfect?'perfect':'tip';
+  F.msg='🐱 '+(F.perfect?'完美小費!鈴響了・':'')
+    +thanks+'・已投 '+F.tips+' 枚'
+    +(F.streak>1?'・連續完美 '+F.streak:'')
+    +(change?'・找你一枚扭蛋幣':'')
+    +(got.length?'・收到'+got[0].icon+got[0].n
+      +' 感謝卡 '+tip182N()+'/6':'');
+  F.msgT=4.2;
+  tip182Cat(got.length?got[0].line
+    :F.perfect?'投得好準喵,鈴都響了'
+    :'小費罐又滿了一點喵');
+  tip182Save();
+  updateRidePrompt();}
+function tip182Press(){
+  var F=TIP182;
+  tip182Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>2.9*2.9)return false;
+  if(F.phase!=='idle')return true;
+  F.perfect=tip182InWindow();
+  F.phase='coin';F.coinT=0;
+  F.lastResult='flying';
+  vend123Noise(0.15,'bandpass',2600,3400,2,0.018,0);
+  updateRidePrompt();return true;}
+function tip182Update(dt){
+  var F=TIP182;
+  if(F.msgT>0)F.msgT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    tip182Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.glass);scene.add(F.level);
+      scene.add(F.cat);scene.add(F.pawMesh);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.glass);scene.remove(F.level);
+      scene.remove(F.cat);scene.remove(F.pawMesh);
+      if(F.coin&&F.coin.parent)scene.remove(F.coin);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    /* a coin left mid-flight still lands */
+    if(F.phase==='coin')tip182Land();
+    return;}
+  /* the paw waves; upright is the perfect window */
+  F.paw+=dt*2.2;
+  F.pawMesh.rotation.z=tip182PawSin()*0.55;
+  var now=performance.now()*0.001;
+  var bow=F.bowT>0?Math.sin(
+    Math.min(1,F.bowT/1.1)*Math.PI)*0.30:0;
+  if(F.bowT>0)F.bowT-=dt;
+  F.cat.rotation.x=bow+Math.sin(now*1.4)*0.015;
+  /* jar jiggle when a coin lands */
+  if(F.jarT>0){
+    F.jarT-=dt;
+    var jg=Math.sin(F.jarT*40)*0.02*F.jarT;
+    F.glass.position.x=F.x-0.22+jg;
+    F.level.position.x=F.x-0.22+jg;
+  }else{
+    F.glass.position.x=F.x-0.22;
+    F.level.position.x=F.x-0.22;}
+  /* sparkles after a perfect tip */
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.35;
+        if(pos[k*3+1]>0.65)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  /* coin flight: from the player's side, arcing
+     into the jar slot; off-beat it rattles the rim */
+  if(F.phase==='coin'){
+    F.coinT+=dt/0.7;
+    if(!F.coin.parent)scene.add(F.coin);
+    var t=Math.min(1,F.coinT);
+    var sx=F.x+0.05,sz=F.z+0.85;
+    var ex=F.x-0.22,ez=F.z-0.02;
+    F.coin.position.set(
+      sx+(ex-sx)*t,
+      1.05+Math.sin(t*Math.PI)*0.45-t*0.02,
+      sz+(ez-sz)*t);
+    F.coin.rotation.z+=dt*14;
+    if(F.coinT>=1){
+      scene.remove(F.coin);
+      tip182Land();}}}
+window.__tip182state=function(){
+  var F=TIP182;
+  return {phase:F.phase,pawSin:+tip182PawSin()
+      .toFixed(3),
+    inWindow:tip182InWindow(),tips:F.tips,
+    perfects:F.perfects,streak:F.streak,
+    bestStreak:F.bestStreak,n:tip182N(),
+    lastResult:F.lastResult,inScene:F.inScene,
+    coins:(typeof REC140!=='undefined'
+      ?REC140.coins:null),
+    label:tip182Label()};};
+
+
+/* ---- v0.10.183 south-shore cat balance board ---- */
+/* Interaction loop round (the v0.10.182 candidate
+   "south-shore cat balance board (surf practice)",
+   placed on the south-east sand at (14.80,33.80),
+   east of the swing (9.20,30.30); the south-west
+   sand proved too narrow in r1/r2 screenshots,
+   the drift-bottle sign blocked the board):
+   a surf-style balance board on a roller over a
+   striped mat, spare boards on a rack, and a coach
+   cat (no tail) sitting on the board. Press E (or
+   tap the prompt) to start a wave: sea gusts keep
+   tipping the board and the tilt runs away if you
+   leave it -- press E to shift your weight and
+   correct. Correct while the board is near level
+   for a perfect correction (+2, pentatonic note
+   climbs), a tilted correction still helps (+1),
+   correcting at a steep tilt only wobbles the cat;
+   three wobbles or letting the tilt pass the limit
+   dumps the cat into the sand. Reach 10 progress
+   to ride the wave out and collect it in the wave
+   atlas x/6 (six waves rotate, later ones gust
+   harder; rain makes the board slippery). Walking
+   away pauses the ride frozen, come back to resume
+   the same wave. Rides / completes / falls /
+   perfects / atlas persist in localStorage. A
+   nearby idle cat sometimes comments. Purely local
+   visual/sound: judgement/chart/multiplayer
+   protocol/collision/layout, cabinets/furniture
+   (nothing existing moved or remodelled), indoor
+   ~4000K + lights, NPC purple/white pool and tejun
+   untouched, message board stays removed, no tail.
+   Optimisation: mat+roller+rack+bucket+ring merged
+   to one vertex-colour mesh, board+stripes one
+   mesh in the tilting group, plus sign canvas and
+   the cat = 4 idle draws (sparkles / sand puff
+   only on perfect/complete/fall); lazy-built on
+   first approach to the south-east band and
+   scene-removed beyond 26m; prompt scan gated to
+   that band; tilt maths zero-alloc. */
+var SURF183={x:14.80,z:33.80,gy:0.02,px:0,py:0,
+  phase:'idle',tilt:0,vel:0,progress:0,wobbles:0,
+  gustT:0,coolT:0,fallT:0,paused:false,
+  rides:0,completes:0,falls:0,perfects:0,
+  seen:{},nextIdx:0,msg:'',msgT:0,catCd:0,
+  lastResult:'',inScene:false,
+  body:null,sign:null,group:null,cat:null,
+  spark:null,sparkPos:null,sparkT:0,
+  puff:null,puffPos:null,puffT:0,
+  waves:[
+   {k:'breeze',icon:'🌊',n:'海風小浪',
+    line:'海風小浪最適合熱身喵'},
+   {k:'shell',icon:'🐚',n:'貝殼浪',
+    line:'貝殼浪會偷偷推你一把喵'},
+   {k:'train',icon:'🚆',n:'列車浪',
+    line:'列車浪一陣一陣的喵'},
+   {k:'lighthouse',icon:'🗼',n:'燈塔浪',
+    line:'燈塔浪看著燈就不怕喵'},
+   {k:'moon',icon:'🌙',n:'月亮浪',
+    line:'月亮浪最安靜也最難喵'},
+   {k:'festival',icon:'🎵',n:'音符大浪',
+    line:'音符大浪要跟著節奏晃喵'}]};
+SURF183.px=50+SURF183.x/SX;
+SURF183.py=50+SURF183.z/SZ;
+try{var _s183=JSON.parse(
+    localStorage.getItem('surf183')||'{}');
+  SURF183.seen=_s183.seen||{};
+  SURF183.rides=_s183.rides||0;
+  SURF183.completes=_s183.completes||0;
+  SURF183.falls=_s183.falls||0;
+  SURF183.perfects=_s183.perfects||0;
+  SURF183.nextIdx=(_s183.nextIdx||0)%6;}catch(e){}
+window.__surf183=SURF183;
+function surf183Save(){
+  try{localStorage.setItem('surf183',
+    JSON.stringify({seen:SURF183.seen,
+      rides:SURF183.rides,completes:SURF183.completes,
+      falls:SURF183.falls,perfects:SURF183.perfects,
+      nextIdx:SURF183.nextIdx}));}catch(e){}}
+function surf183N(){
+  return Object.keys(SURF183.seen).length;}
+function surf183Wave(){
+  return SURF183.waves[SURF183.nextIdx];}
+function surf183Label(){
+  var F=SURF183,w=surf183Wave();
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='fallen')
+    return '🏄 貓摔進沙裡了,抖抖沙就好喵……';
+  if(F.phase==='ride'){
+    if(F.paused)
+      return '🏄 '+w.icon+w.n+'暫停中,回來繼續扶板喵';
+    var a=Math.abs(F.tilt);
+    var arrow=a<0.10?'・就是現在,按(E)扶正!'
+      :F.tilt>0?'・板往右倒 ◀ 按(E)拉回來'
+      :'・板往左倒 ▶ 按(E)拉回來';
+    return '🏄 '+w.icon+w.n+'・進度 '+F.progress
+      +'/10・搖晃 '+F.wobbles+'/3'+arrow;}
+  return '🏄 貓咪平衡板・按(E)開始'+w.icon+w.n
+    +'・板平時扶正最穩・浪圖鑑 '+surf183N()+'/6'
+    +'・完成 '+F.completes+' 次';}
+function surf183Build(){
+  var F=SURF183;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* striped beach mat under the board */
+  var matCols=[0x2e8f86,0xfdf6e8,0xf2a541,0xfdf6e8,
+    0x2e8f86];
+  for(var i=0;i<5;i++)
+    box(3.1,0.03,0.42,0,0.015,-0.84+i*0.42,
+      matCols[i]);
+  /* roller the board balances on (axis along z) */
+  var roller=new THREE.CylinderGeometry(0.16,0.16,
+    0.52,18);
+  roller.rotateX(Math.PI/2);
+  add(roller,0,0.18,0,0xb8574f);
+  var rollerBand=new THREE.CylinderGeometry(0.165,
+    0.165,0.10,18);
+  rollerBand.rotateX(Math.PI/2);
+  add(rollerBand,0,0.18,0,0xfdf6e8);
+  /* spare surfboards leaning on a rack, east side */
+  box(0.06,0.85,0.06,1.85,0.42,-0.35,0x8a5f36);
+  box(0.06,0.85,0.06,1.85,0.42,0.35,0x8a5f36);
+  box(0.06,0.06,0.82,1.85,0.82,0,0x8a5f36);
+  [0x2e8f86,0xf2a541].forEach(function(col,i){
+    var b=new THREE.SphereGeometry(0.5,14,10);
+    b.scale(0.34,1.55,0.07);
+    b.rotateZ(0.30);
+    add(b,2.02+i*0.16,0.72,-0.18+i*0.36,col);});
+  /* bucket + towel west side */
+  var bucket=new THREE.CylinderGeometry(0.14,0.11,
+    0.24,14);
+  add(bucket,-1.75,0.12,0.55,0xf2c14e);
+  box(0.70,0.03,0.45,-1.70,0.02,-0.55,0xffb7d5,0,0,
+    0.4);
+  /* sign posts north-west, standing ring north */
+  box(0.06,1.05,0.06,-1.85,0.52,-1.05,0x8a5f36);
+  box(0.06,1.05,0.06,-1.15,0.52,-1.05,0x8a5f36);
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.012,-1.45,0x2e8f86);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.78,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing north (the path side) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#2e8f86';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='54px sans-serif';
+  sg.fillText('🏄',72,100);
+  sg.font='bold 44px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('貓咪平衡板',305,72);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#2e8f86';
+  sg.fillText('衝浪練習・扶正貓教練',305,118);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95,0.28),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x-1.50,0.92,F.z-1.05);
+  F.sign.rotation.y=Math.PI;
+  /* tilting group: board + stripes + coach cat.
+     Pivot at the roller top. */
+  F.group=new THREE.Group();
+  F.group.position.set(F.x,F.gy+0.36,F.z);
+  var bparts=[];
+  function badd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    bparts.push(umb137Paint(g,col));}
+  var deck=new THREE.SphereGeometry(0.5,20,12);
+  deck.scale(2.05,0.09,0.68);
+  badd(deck,0,0,0,0xfdf6e8);
+  var stripe=new THREE.SphereGeometry(0.5,20,12);
+  stripe.scale(1.80,0.095,0.20);
+  badd(stripe,0,0.004,0,0x2e8f86);
+  var stripe2=new THREE.SphereGeometry(0.5,20,12);
+  stripe2.scale(1.55,0.098,0.07);
+  badd(stripe2,0,0.006,0,0xf2a541);
+  var board=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.55,metalness:0.03}));
+  board.castShadow=true;board.receiveShadow=true;
+  F.group.add(board);
+  F.cat=see172CatMesh(0xf2a541,0x2e2a33);
+  F.cat.position.set(0,0.045,0);
+  F.cat.rotation.y=Math.PI/2; /* face north */
+  F.cat.scale.set(1.3,1.3,1.3);
+  F.group.add(F.cat);
+  /* sparkles on perfect / complete */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.6;
+    F.sparkPos[j*3+1]=Math.random()*0.7;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*0.8;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0x7fd8cf,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,0.75,F.z);
+  /* sand puff when the cat falls */
+  var pgeo=new THREE.BufferGeometry();
+  F.puffPos=new Float32Array(28*3);
+  for(var k=0;k<28;k++){
+    F.puffPos[k*3]=(Math.random()-0.5)*1.1;
+    F.puffPos[k*3+1]=Math.random()*0.45;
+    F.puffPos[k*3+2]=(Math.random()-0.5)*1.1;}
+  pgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.puffPos,3));
+  F.puff=new THREE.Points(pgeo,
+    new THREE.PointsMaterial({color:0xe8d9a0,
+      size:0.07,transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.puff.position.set(F.x,0.15,F.z);}
+function surf183Cat(line){
+  var F=SURF183,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function surf183Fall(why){
+  var F=SURF183,w=surf183Wave();
+  F.phase='fallen';F.fallT=2.6;F.falls++;
+  F.lastResult='fall';
+  F.puffT=1.4;
+  /* cat lands in the sand beside the board */
+  var side=F.tilt>=0?1:-1;
+  if(F.cat&&F.group){
+    F.group.remove(F.cat);
+    F.cat.position.set(F.x+side*1.05,F.gy+0.02,
+      F.z+0.25);
+    F.cat.rotation.set(0,Math.PI/2,side*0.5);
+    if(F.inScene)scene.add(F.cat);}
+  vend123Noise(0.35,'lowpass',700,220,1,0.05,0);
+  vend123Tone('sine',880,520,0.35,0.03,0.05);
+  F.msg='🏄 '+w.icon+w.n+'把貓教練摔進沙裡了'
+    +(why==='wobble'?'(搖晃太多次)':'')
+    +'・完成 '+F.completes+' 次,再按(E)挑戰';
+  F.msgT=4.2;
+  surf183Cat('貓教練摔倒了喵,沙子很軟沒事');
+  surf183Save();
+  updateRidePrompt();}
+function surf183Complete(){
+  var F=SURF183,w=surf183Wave();
+  F.phase='idle';F.completes++;
+  F.tilt=0;F.vel=0;F.sparkT=2.0;
+  var got=!F.seen[w.k];
+  F.seen[w.k]=1;
+  F.lastResult='complete';
+  F.nextIdx=(F.nextIdx+1)%6;
+  var notes=[523,587,659,784,880,1047];
+  notes.forEach(function(f,i){
+    vend123Tone('sine',f,f,0.32,0.035,i*0.11);});
+  vend123Noise(0.8,'bandpass',900,1600,1,0.02,0);
+  F.msg='🏄 乘完'+w.icon+w.n+'了!貓教練站得穩穩的'
+    +(got?'・浪圖鑑 '+surf183N()+'/6':'')
+    +'・完成 '+F.completes+' 次';
+  F.msgT=4.5;
+  surf183Cat(w.line);
+  surf183Save();
+  updateRidePrompt();}
+function surf183Press(){
+  var F=SURF183;
+  surf183Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>3.1*3.1)return false;
+  if(F.phase==='fallen')return true;
+  if(F.phase==='idle'){
+    F.phase='ride';F.tilt=0.18;F.vel=0.25;
+    F.progress=0;F.wobbles=0;F.gustT=1.6;
+    F.coolT=0;F.paused=false;F.rides++;
+    F.lastResult='riding';
+    vend123Noise(0.5,'bandpass',700,1300,1,0.025,0);
+    surf183Save();
+    updateRidePrompt();return true;}
+  /* ride: shift weight to correct the board */
+  if(F.paused||F.coolT>0)return true;
+  F.coolT=0.35;
+  var a=Math.abs(F.tilt);
+  if(a<0.10){
+    F.vel*=0.12;F.progress+=2;F.perfects++;
+    F.sparkT=1.0;F.lastResult='perfect';
+    var penta=[523,587,659,784,880,1047,1175];
+    var f=penta[Math.min(6,F.progress>>1)];
+    vend123Tone('sine',f,f,0.3,0.04,0);
+    vend123Tone('sine',f*2,f*2,0.18,0.018,0.02);
+  }else if(a<0.28){
+    F.vel*=0.42;F.progress+=1;
+    F.lastResult='good';
+    vend123Noise(0.18,'bandpass',500,800,2,0.03,0);
+  }else{
+    F.vel*=0.78;F.wobbles++;
+    F.lastResult='wobble';
+    vend123Noise(0.25,'bandpass',300,180,2,0.045,0);
+    vend123Tone('sine',660,440,0.22,0.028,0);
+    if(F.wobbles>=3){surf183Fall('wobble');
+      return true;}}
+  if(F.progress>=10)surf183Complete();
+  else updateRidePrompt();
+  return true;}
+function surf183Update(dt){
+  var F=SURF183;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.coolT>0)F.coolT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    surf183Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.group);
+      if(F.phase==='fallen')scene.add(F.cat);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.group);
+      if(F.cat&&F.cat.parent===scene)
+        scene.remove(F.cat);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      if(F.puff&&F.puff.parent)scene.remove(F.puff);
+      F.inScene=false;}
+    return; /* ride stays frozen while away */}
+  /* sparkles / sand puff lifetimes */
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>0.75)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  if(F.puffT>0){
+    F.puffT-=dt;
+    if(F.puff&&!F.puff.parent)scene.add(F.puff);
+    if(F.puff){
+      var pp=F.puffPos;
+      for(var m=0;m<28;m++)
+        pp[m*3+1]+=dt*0.25;
+      F.puff.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.puff&&F.puff.parent)
+    scene.remove(F.puff);
+  if(F.phase==='fallen'){
+    F.fallT-=dt;
+    F.group.rotation.z*=Math.max(0,1-dt*3);
+    if(F.fallT<=0){
+      F.phase='idle';F.tilt=0;F.vel=0;
+      if(F.cat){
+        if(F.cat.parent===scene)scene.remove(F.cat);
+        F.cat.position.set(0,0.045,0);
+        F.cat.rotation.set(0,Math.PI/2,0);
+        F.group.add(F.cat);}
+      updateRidePrompt();}
+    return;}
+  if(F.phase==='idle'){
+    /* gentle idle sway, coach cat napping upright */
+    var now=performance.now()*0.001;
+    F.tilt=Math.sin(now*0.9)*0.045;
+    F.group.rotation.z=F.tilt;
+    return;}
+  /* ride: walking away pauses the wave frozen */
+  var wasPaused=F.paused;
+  F.paused=d2>4.5*4.5;
+  if(F.paused!==wasPaused)updateRidePrompt();
+  if(F.paused)return;
+  /* unstable balance: tilt runs away, gusts push,
+     rain makes it slippery */
+  F.vel+=F.tilt*1.55*dt;
+  F.vel*=Math.max(0,1-0.22*dt);
+  F.gustT-=dt;
+  if(F.gustT<=0){
+    F.gustT=2.2+Math.random()*1.4;
+    var slip=(typeof WX!=='undefined'&&WX.rain>0.35)
+      ?1.35:1;
+    F.vel+=(Math.random()<0.5?-1:1)
+      *(0.30+F.nextIdx*0.045+F.progress*0.018)*slip;
+    vend123Noise(0.45,'bandpass',800,1400,1,0.016,0);}
+  F.tilt+=F.vel*dt;
+  F.group.rotation.z=F.tilt;
+  if(Math.abs(F.tilt)>0.62)surf183Fall('tilt');}
+window.__surf183state=function(){
+  var F=SURF183;
+  return {phase:F.phase,tilt:+F.tilt.toFixed(3),
+    vel:+F.vel.toFixed(3),progress:F.progress,
+    wobbles:F.wobbles,paused:F.paused,
+    rides:F.rides,completes:F.completes,
+    falls:F.falls,perfects:F.perfects,
+    n:surf183N(),wave:surf183Wave().k,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:surf183Label()};};
+
+
+/* ---- v0.10.184 west-shore cat shell sand art ---- */
+/* Interaction loop round (the v0.10.183 candidate
+   "west-shore cat shell sand art", placed on the
+   west sand at (-17.85,13.80), south of the grill
+   (-17.60,6.40) and clear of the fishing spot):
+   a smoothed sand canvas in a wooden frame, a
+   basket of shells, and an artist cat (no tail).
+   Press E (or tap the prompt) to start the next
+   motif -- a shell cursor slides along the dotted
+   outline on the sand; press E to set a shell on
+   the next dot. Landing right on the dot is a
+   perfect placement (pentatonic note climbs,
+   sparkles), near it still counts, far off the
+   shell drops in the sand (miss) and the cursor
+   rewinds to before the dot; three misses and the
+   cat smooths the sand flat to restart the motif.
+   Eight shells finish the picture into the motif
+   atlas x/6 (paw / wave / lighthouse / train /
+   note / moon rotate, later motifs sweep faster;
+   rain wets the sand dark and slows the cursor).
+   The finished picture stays on the sand until
+   the next E. Walking away pauses the sweep
+   frozen. Starts / finishes / perfects / misses /
+   atlas persist in localStorage. A nearby idle
+   cat sometimes comments. Purely local visual/
+   sound: judgement/chart/multiplayer protocol/
+   collision/layout, cabinets/furniture (nothing
+   existing moved or remodelled), indoor ~4000K +
+   lights, NPC purple/white pool and tejun
+   untouched, message board stays removed, no
+   tail. Optimisation: frame+sand+basket+posts+
+   ring merged to one vertex-colour mesh, plus
+   canvas plane, sign, cat and the cursor shell
+   = 5 idle draws (sparkles only on perfect/
+   finish); the sand canvas redraws only when a
+   shell lands, a miss drops, the motif changes
+   or the sand wets/dries; lazy-built on first
+   approach to the west band and scene-removed
+   beyond 26m; prompt scan gated to that band;
+   cursor maths zero-alloc. */
+var SAND184={x:-17.85,z:13.80,gy:0.0,px:0,py:0,
+  phase:'idle',s:7.5,target:0,placed:0,misses:0,
+  coolT:0,paused:false,wet:false,
+  starts:0,finishes:0,perfects:0,missTotal:0,
+  seen:{},nextIdx:0,msg:'',msgT:0,catCd:0,
+  lastResult:'',inScene:false,
+  body:null,sign:null,canvas:null,ctx:null,tex:null,
+  cat:null,cursor:null,
+  spark:null,sparkPos:null,sparkT:0,
+  motifs:[
+   {k:'paw',icon:'🐾',n:'貓掌',line:'貓掌沙畫最可愛了喵',
+    dots:[[0.28,0.30],[0.42,0.20],[0.58,0.20],
+     [0.72,0.30],[0.64,0.58],[0.50,0.72],
+     [0.36,0.58],[0.50,0.50]]},
+   {k:'wave',icon:'🌊',n:'海浪',line:'海浪畫得像真的在動喵',
+    dots:[[0.12,0.50],[0.23,0.30],[0.34,0.50],
+     [0.45,0.70],[0.56,0.50],[0.67,0.30],
+     [0.78,0.50],[0.89,0.68]]},
+   {k:'lighthouse',icon:'🗼',n:'燈塔',
+    line:'燈塔沙畫晚上會發光嗎喵',
+    dots:[[0.50,0.14],[0.62,0.34],[0.58,0.56],
+     [0.62,0.82],[0.50,0.82],[0.38,0.82],
+     [0.42,0.56],[0.38,0.34]]},
+   {k:'train',icon:'🚆',n:'海上列車',
+    line:'列車沙畫要開去哪裡喵',
+    dots:[[0.18,0.30],[0.82,0.30],[0.82,0.62],
+     [0.68,0.62],[0.68,0.80],[0.32,0.80],
+     [0.32,0.62],[0.18,0.62]]},
+   {k:'note',icon:'🎵',n:'音符',line:'音符沙畫好像有聲音喵',
+    dots:[[0.34,0.74],[0.48,0.68],[0.56,0.74],
+     [0.56,0.52],[0.56,0.30],[0.56,0.16],
+     [0.72,0.24],[0.70,0.42]]},
+   {k:'moon',icon:'🌙',n:'月亮',line:'月亮沙畫最安靜了喵',
+    dots:[[0.62,0.14],[0.40,0.26],[0.30,0.50],
+     [0.40,0.74],[0.62,0.86],[0.52,0.68],
+     [0.46,0.50],[0.52,0.32]]}]};
+SAND184.px=50+SAND184.x/SX;
+SAND184.py=50+SAND184.z/SZ;
+try{var _s184=JSON.parse(
+    localStorage.getItem('sand184')||'{}');
+  SAND184.seen=_s184.seen||{};
+  SAND184.starts=_s184.starts||0;
+  SAND184.finishes=_s184.finishes||0;
+  SAND184.perfects=_s184.perfects||0;
+  SAND184.missTotal=_s184.missTotal||0;
+  SAND184.nextIdx=(_s184.nextIdx||0)%6;}catch(e){}
+window.__sand184=SAND184;
+function sand184Save(){
+  try{localStorage.setItem('sand184',
+    JSON.stringify({seen:SAND184.seen,
+      starts:SAND184.starts,finishes:SAND184.finishes,
+      perfects:SAND184.perfects,
+      missTotal:SAND184.missTotal,
+      nextIdx:SAND184.nextIdx}));}catch(e){}}
+function sand184N(){
+  return Object.keys(SAND184.seen).length;}
+function sand184Motif(){
+  return SAND184.motifs[SAND184.nextIdx];}
+function sand184Label(){
+  var F=SAND184,m=sand184Motif();
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='play'){
+    if(F.paused)
+      return '🐚 '+m.icon+m.n+'沙畫暫停中,回來繼續放貝殼喵';
+    return '🐚 '+m.icon+m.n+'沙畫・貝殼 '+F.placed
+      +'/8・失手 '+F.misses+'/3'
+      +'・貝殼滑到亮點上按(E)放下';}
+  if(F.phase==='done')
+    return '🐚 '+m.icon+m.n+'沙畫完成了!按(E)畫下一幅'
+      +'・沙畫圖鑑 '+sand184N()+'/6';
+  return '🐚 貓咪貝殼沙畫・按(E)畫'+m.icon+m.n
+    +'・貝殼滑到亮點上放下最準'
+    +'・沙畫圖鑑 '+sand184N()+'/6'
+    +'・完成 '+F.finishes+' 幅';}
+function sand184Draw(){
+  var F=SAND184;
+  if(!F.ctx)return;
+  var g=F.ctx,m=sand184Motif();
+  g.fillStyle=F.wet?'#bd9757':'#e6c98c';
+  g.fillRect(0,0,512,384);
+  /* raked sand lines */
+  g.strokeStyle=F.wet?'rgba(120,90,40,0.35)'
+    :'rgba(180,150,90,0.35)';
+  g.lineWidth=3;
+  for(var r=0;r<9;r++){
+    g.beginPath();
+    for(var px=0;px<=512;px+=32){
+      var py=24+r*42+Math.sin(px*0.02+r)*5;
+      if(px===0)g.moveTo(px,py);else g.lineTo(px,py);}
+    g.stroke();}
+  /* dotted outline */
+  g.strokeStyle='rgba(70,50,25,0.85)';
+  g.lineWidth=5;g.setLineDash([3,9]);
+  g.beginPath();
+  m.dots.forEach(function(d,i){
+    var X=d[0]*512,Y=d[1]*384;
+    if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);});
+  g.closePath();g.stroke();g.setLineDash([]);
+  /* dots: placed = shell, next = bright ring,
+     waiting = pale dot */
+  var shellCols=['#ffb7d5','#fff3e0','#f2a541',
+    '#7fd8cf','#c9a7eb','#ff8f6b','#a8d8a8','#f7e26b'];
+  m.dots.forEach(function(d,i){
+    var X=d[0]*512,Y=d[1]*384;
+    if(i<F.placed){
+      g.fillStyle=shellCols[i];
+      g.beginPath();g.arc(X,Y,24,0,6.283);g.fill();
+      g.strokeStyle='rgba(90,60,30,0.7)';g.lineWidth=3;
+      g.beginPath();g.arc(X,Y,16,0.4,4.6);g.stroke();
+      g.beginPath();g.arc(X,Y,5,0.4,4.6);g.stroke();
+    }else if(F.phase==='play'&&i===F.target){
+      g.strokeStyle='#ff5f8f';g.lineWidth=6;
+      g.beginPath();g.arc(X,Y,28,0,6.283);g.stroke();
+      g.fillStyle='#ff5f8f';
+      g.beginPath();g.arc(X,Y,6,0,6.283);g.fill();
+    }else{
+      g.fillStyle='#fffaf0';
+      g.beginPath();g.arc(X,Y,13,0,6.283);g.fill();
+      g.strokeStyle='rgba(70,50,25,0.8)';g.lineWidth=3;
+      g.beginPath();g.arc(X,Y,13,0,6.283);g.stroke();}});
+  if(F.phase==='done'){
+    g.font='bold 44px sans-serif';g.textAlign='center';
+    g.fillStyle='rgba(90,60,30,0.85)';
+    g.fillText(m.icon+' '+m.n,256,52);}
+  F.tex.needsUpdate=true;}
+function sand184Build(){
+  var F=SAND184;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* sand bed + wooden frame */
+  box(2.50,0.07,1.92,0,0.035,0,0xe8d29a);
+  box(2.66,0.10,0.10,0,0.05,-1.01,0x8a5f36);
+  box(2.66,0.10,0.10,0,0.05,1.01,0x8a5f36);
+  box(0.10,0.10,1.92,-1.33,0.05,0,0x8a5f36);
+  box(0.10,0.10,1.92,1.33,0.05,0,0x8a5f36);
+  /* shell basket south-east, shells piled in it */
+  var basket=new THREE.CylinderGeometry(0.24,0.18,
+    0.26,14);
+  add(basket,-1.55,0.13,1.15,0xb07a45);
+  [0xffb7d5,0xfff3e0,0xf2a541,0x7fd8cf,0xc9a7eb,
+   0xff8f6b].forEach(function(col,i){
+    var sh=new THREE.SphereGeometry(0.075,10,8);
+    sh.scale(1,0.55,1);
+    add(sh,-1.55+Math.cos(i*1.05)*0.11,0.28,
+      1.15+Math.sin(i*1.05)*0.11,col);});
+  /* rake leaning south, bucket west */
+  box(0.05,0.05,1.05,-0.55,0.06,-1.45,0xa9743f,0,0,0.5);
+  box(0.42,0.04,0.08,-0.85,0.05,-1.72,0x8a5f36,0,0,0.5);
+  var bucket=new THREE.CylinderGeometry(0.15,0.12,
+    0.26,14);
+  add(bucket,-1.55,0.13,-1.15,0x2e8f86);
+  /* sign posts south-east, standing ring south
+     (east side is the building wall: the player
+     stands on the open south sand looking north) */
+  box(0.06,1.05,0.06,0.45,0.52,1.95,0x8a5f36);
+  box(0.06,1.05,0.06,1.25,0.52,1.95,0x8a5f36);
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,-0.35,0.012,2.05,0xf2a541);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sand canvas on top of the bed */
+  var cv=document.createElement('canvas');
+  cv.width=512;cv.height=384;
+  F.ctx=cv.getContext('2d');
+  F.tex=new THREE.CanvasTexture(cv);
+  F.tex.colorSpace=THREE.SRGBColorSpace;
+  F.canvas=new THREE.Mesh(
+    new THREE.PlaneGeometry(2.30,1.72),
+    new THREE.MeshStandardMaterial({map:F.tex,
+      roughness:0.95,metalness:0}));
+  F.canvas.rotation.x=-Math.PI/2;
+  F.canvas.position.set(F.x,F.gy+0.075,F.z);
+  F.canvas.receiveShadow=true;
+  sand184Draw();
+  /* sign facing south (the player side) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#f2a541';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='54px sans-serif';
+  sg.fillText('🐚',72,100);
+  sg.font='bold 44px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('貓咪貝殼沙畫',305,72);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#d97b2f';
+  sg.fillText('貝殼滑到亮點上放下',305,118);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95,0.28),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x+0.85,0.92,F.z+1.95);
+  F.sign.rotation.y=0;
+  /* artist cat north-east, facing the canvas */
+  F.cat=see172CatMesh(0xf7e8d0,0xd97b2f);
+  F.cat.position.set(F.x+1.58,F.gy+0.02,F.z-1.28);
+  F.cat.rotation.y=Math.PI+0.45;
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* cursor shell sliding along the outline */
+  var cparts=[];
+  var csh=new THREE.SphereGeometry(0.11,14,10);
+  csh.scale(1,0.55,1);
+  cparts.push(umb137Paint(csh,0xff5f8f));
+  var csh2=new THREE.SphereGeometry(0.06,12,8);
+  csh2.scale(1,0.6,1);csh2.translate(0,0.045,0);
+  cparts.push(umb137Paint(csh2,0xfff3e0));
+  F.cursor=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(cparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.45,metalness:0.05,
+      emissive:0xff5f8f,emissiveIntensity:0.25}));
+  F.cursor.castShadow=true;
+  F.cursor.visible=false;
+  /* sparkles on perfect / finish */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*2.0;
+    F.sparkPos[j*3+1]=Math.random()*0.7;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.5;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xffd166,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,0.35,F.z);}
+function sand184Cat(line){
+  var F=SAND184,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function sand184CursorUV(){
+  var F=SAND184,m=sand184Motif();
+  var i=Math.floor(F.s)%8,f=F.s-Math.floor(F.s);
+  var a=m.dots[i],b=m.dots[(i+1)%8];
+  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];}
+function sand184Finish(){
+  var F=SAND184,m=sand184Motif();
+  F.phase='done';F.finishes++;
+  var got=!F.seen[m.k];
+  F.seen[m.k]=1;
+  F.lastResult='finish';
+  F.sparkT=2.0;
+  if(F.cursor)F.cursor.visible=false;
+  var notes=[523,587,659,784,880,1047];
+  notes.forEach(function(f,i){
+    vend123Tone('sine',f,f,0.32,0.035,i*0.11);});
+  vend123Noise(0.7,'bandpass',1000,1800,1,0.018,0);
+  F.msg='🐚 '+m.icon+m.n+'沙畫完成了!藝術家貓鞠躬'
+    +(got?'・沙畫圖鑑 '+sand184N()+'/6':'')
+    +'・完成 '+F.finishes+' 幅';
+  F.msgT=4.5;
+  sand184Cat(m.line);
+  sand184Draw();
+  sand184Save();
+  updateRidePrompt();}
+function sand184Press(){
+  var F=SAND184;
+  sand184Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>3.4*3.4)return false;
+  if(F.phase!=='play'){
+    if(F.phase==='done')
+      F.nextIdx=(F.nextIdx+1)%6;
+    F.phase='play';F.placed=0;F.target=0;
+    F.misses=0;F.s=7.5;F.coolT=0;F.paused=false;
+    F.starts++;F.lastResult='drawing';
+    if(F.cursor)F.cursor.visible=true;
+    vend123Noise(0.4,'bandpass',600,1100,1,0.02,0);
+    sand184Draw();
+    sand184Save();
+    updateRidePrompt();return true;}
+  if(F.paused||F.coolT>0)return true;
+  F.coolT=0.30;
+  var m=sand184Motif(),uv=sand184CursorUV();
+  var d=m.dots[F.target];
+  var du=uv[0]-d[0],dv=uv[1]-d[1];
+  var dist=Math.sqrt(du*du+dv*dv);
+  if(dist<0.07){
+    var perfect=dist<0.035;
+    F.placed++;F.target++;
+    F.lastResult=perfect?'perfect':'good';
+    if(perfect){F.perfects++;F.sparkT=1.0;}
+    var penta=[523,587,659,784,880,1047,1175,1319];
+    var f=penta[F.placed-1];
+    vend123Tone('sine',f,f,0.3,0.04,0);
+    if(perfect)
+      vend123Tone('sine',f*2,f*2,0.18,0.018,0.02);
+    vend123Noise(0.12,'bandpass',1400,900,2,0.025,0);
+    sand184Draw();
+    if(F.placed>=8)sand184Finish();
+    else updateRidePrompt();
+    return true;}
+  /* miss: shell drops in the sand, cursor rewinds */
+  F.misses++;F.missTotal++;
+  F.lastResult='miss';
+  F.s=(F.target+7.5)%8;
+  vend123Noise(0.22,'lowpass',600,200,1,0.04,0);
+  vend123Tone('sine',520,380,0.2,0.025,0);
+  if(F.misses>=3){
+    F.placed=0;F.target=0;F.misses=0;F.s=7.5;
+    F.lastResult='smoothed';
+    F.msg='🐚 失手三次,藝術家貓把沙抹平重畫'
+      +m.icon+m.n+'喵';
+    F.msgT=3.6;
+    vend123Noise(0.6,'bandpass',500,900,1,0.03,0);
+    sand184Cat('沙畫抹平了喵,慢慢放就好');}
+  sand184Draw();
+  sand184Save();
+  updateRidePrompt();
+  return true;}
+function sand184Update(dt){
+  var F=SAND184;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.coolT>0)F.coolT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    sand184Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.canvas);scene.add(F.cat);
+      scene.add(F.cursor);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.canvas);scene.remove(F.cat);
+      scene.remove(F.cursor);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return; /* sweep stays frozen while away */}
+  /* wet sand in the rain (redraw only on toggle) */
+  var wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  if(wet!==F.wet){F.wet=wet;sand184Draw();}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>0.75)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  if(F.phase!=='play'){
+    if(F.cursor)F.cursor.visible=false;
+    /* artist cat idle sway */
+    if(F.cat)F.cat.rotation.z=
+      Math.sin(performance.now()*0.0016)*0.03;
+    return;}
+  var wasPaused=F.paused;
+  F.paused=d2>4.8*4.8;
+  if(F.paused!==wasPaused)updateRidePrompt();
+  if(F.paused)return;
+  if(F.cursor)F.cursor.visible=true;
+  var speed=(0.80+F.nextIdx*0.07)*(F.wet?0.72:1);
+  F.s=(F.s+speed*dt)%8;
+  /* passed the dot unpressed: cat waves it back */
+  var rel=(F.s-F.target+8)%8;
+  if(rel>0.62&&rel<4)F.s=(F.target+7.5)%8;
+  var uv=sand184CursorUV();
+  if(F.cursor){
+    F.cursor.position.set(F.x+(uv[0]-0.5)*2.30,
+      F.gy+0.16+Math.sin(performance.now()*0.006)*0.015,
+      F.z+(uv[1]-0.5)*1.72);
+    F.cursor.rotation.y+=dt*1.6;}
+  if(F.cat)F.cat.rotation.z=
+    Math.sin(performance.now()*0.003)*0.05;}
+window.__sand184state=function(){
+  var F=SAND184,uv=sand184CursorUV();
+  return {phase:F.phase,s:+F.s.toFixed(3),
+    u:+uv[0].toFixed(3),v:+uv[1].toFixed(3),
+    target:F.target,placed:F.placed,
+    misses:F.misses,paused:F.paused,wet:F.wet,
+    starts:F.starts,finishes:F.finishes,
+    perfects:F.perfects,missTotal:F.missTotal,
+    n:sand184N(),motif:sand184Motif().k,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:sand184Label()};};
+
+
+/* ---- v0.10.185 north-shore cat stone cairn ---- */
+/* Interaction loop round (the v0.10.184 candidate
+   "north-shore cat stone cairn", placed on the
+   north sand at (0,-17.80), between the hammock
+   and the laundry line, facing the north sea):
+   a flat plinth, a wooden A-frame crane, a pile
+   of flat stones and a mason cat (no tail).
+   Press E (or tap the prompt) to start the next
+   cairn -- a stone hangs from the crane rope and
+   swings side to side over the tower; press E
+   to drop it. Dead centre is a perfect placement
+   (pentatonic note climbs, sparkles), off-centre
+   still stacks but leans the tower that way, far
+   off the stone bounces away and the tower
+   wobbles; three wobbles topple the whole cairn
+   back to the plinth. Seven stones finish the
+   cairn into the cairn atlas x/6 (six stone
+   themes rotate, later cairns swing faster and
+   wider; rain makes the stones slippery and the
+   landing window narrower). The finished cairn
+   stays standing until the next E. Walking away
+   pauses the swing frozen. Starts / finishes /
+   perfects / topples / atlas persist in
+   localStorage. A nearby idle cat sometimes
+   comments. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/
+   collision/layout, cabinets/furniture (nothing
+   existing moved or remodelled), indoor ~4000K +
+   lights, NPC purple/white pool and tejun
+   untouched, message board stays removed, no
+   tail. Optimisation: plinth+crane+pile+posts+
+   ring merged to one vertex-colour mesh, the
+   stacked tower is one merged mesh rebuilt only
+   when a stone lands or topples, plus sign, cat
+   and the swinging stone = 5 idle draws
+   (sparkles/dust only on perfect/finish/topple);
+   lazy-built on first approach to the north band
+   and scene-removed beyond 26m; prompt scan
+   gated to that band; swing maths zero-alloc. */
+var CAIRN185={x:0.0,z:-17.80,gy:0.0,px:0,py:0,
+  phase:'idle',swingT:0,level:0,lean:0,wobbles:0,
+  dropT:-1,dropX:0,coolT:0,paused:false,wet:false,
+  wobbleT:0,
+  starts:0,finishes:0,perfects:0,topples:0,
+  seen:{},nextIdx:0,msg:'',msgT:0,catCd:0,
+  lastResult:'',inScene:false,
+  body:null,sign:null,tower:null,cat:null,stone:null,
+  spark:null,sparkPos:null,sparkT:0,
+  themes:[
+   {k:'grey',icon:'🪨',n:'灰岩塔',
+    line:'灰岩塔疊得好穩喵',
+    cols:[0x8d9299,0x7a7f87,0x9aa0a6,0x6e737b]},
+   {k:'sand',icon:'🏖️',n:'砂岩塔',
+    line:'砂岩塔暖暖的顏色喵',
+    cols:[0xd9b380,0xc9a06b,0xe6c48f,0xb98d55]},
+   {k:'rose',icon:'🌸',n:'玫瑰石塔',
+    line:'玫瑰石塔好浪漫喵',
+    cols:[0xe8a7b8,0xd98aa0,0xf2c4cf,0xc97a90]},
+   {k:'jade',icon:'💚',n:'翡翠石塔',
+    line:'翡翠石塔綠得發亮喵',
+    cols:[0x5fae8a,0x4c9473,0x74c49e,0x3f8264]},
+   {k:'night',icon:'🌙',n:'夜光石塔',
+    line:'夜光石塔晚上會亮喵',
+    cols:[0x5a5f8a,0x484c73,0x6e74a3,0x3c4066]},
+   {k:'gold',icon:'⭐',n:'金砂塔',
+    line:'金砂塔閃閃發光喵',
+    cols:[0xe8c55a,0xd9ae3e,0xf2d67e,0xc79a2e]}]};
+CAIRN185.px=50+CAIRN185.x/SX;
+CAIRN185.py=50+CAIRN185.z/SZ;
+try{var _c185=JSON.parse(
+    localStorage.getItem('cairn185')||'{}');
+  CAIRN185.seen=_c185.seen||{};
+  CAIRN185.starts=_c185.starts||0;
+  CAIRN185.finishes=_c185.finishes||0;
+  CAIRN185.perfects=_c185.perfects||0;
+  CAIRN185.topples=_c185.topples||0;
+  CAIRN185.nextIdx=(_c185.nextIdx||0)%6;}catch(e){}
+window.__cairn185=CAIRN185;
+function cairn185Save(){
+  try{localStorage.setItem('cairn185',
+    JSON.stringify({seen:CAIRN185.seen,
+      starts:CAIRN185.starts,finishes:CAIRN185.finishes,
+      perfects:CAIRN185.perfects,
+      topples:CAIRN185.topples,
+      nextIdx:CAIRN185.nextIdx}));}catch(e){}}
+function cairn185N(){
+  return Object.keys(CAIRN185.seen).length;}
+function cairn185Theme(){
+  return CAIRN185.themes[CAIRN185.nextIdx];}
+function cairn185Label(){
+  var F=CAIRN185,m=cairn185Theme();
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='play'){
+    if(F.paused)
+      return '🪨 '+m.icon+m.n+'暫停中,回來繼續疊石喵';
+    return '🪨 '+m.icon+m.n+'・石頭 '+F.level
+      +'/7・搖晃 '+F.wobbles+'/3'
+      +'・石頭盪到塔心正上方按(E)放下';}
+  if(F.phase==='done')
+    return '🪨 '+m.icon+m.n+'疊好了!按(E)疊下一座'
+      +'・石塔圖鑑 '+cairn185N()+'/6';
+  return '🪨 貓咪堆石塔・按(E)疊'+m.icon+m.n
+    +'・石頭盪到正中放下最穩'
+    +'・石塔圖鑑 '+cairn185N()+'/6'
+    +'・完成 '+F.finishes+' 座';}
+function cairn185TowerTop(){
+  return 0.16+CAIRN185.level*0.155;}
+function cairn185Rebuild(){
+  var F=CAIRN185;
+  if(!F.tower)return;
+  var m=cairn185Theme(),parts=[];
+  for(var i=0;i<F.level;i++){
+    var w=0.62-i*0.055;
+    var g=new THREE.SphereGeometry(0.5,14,10);
+    g.scale(w,0.155,w*0.78);
+    g.rotateY(i*0.7);
+    g.translate(F.lean*i*0.05,0.16+i*0.155+0.075,0);
+    parts.push(umb137Paint(g,m.cols[i%4]));}
+  if(F.level===7){
+    var cap=new THREE.ConeGeometry(0.13,0.30,10);
+    cap.translate(F.lean*6*0.05,0.16+7*0.155+0.15,0);
+    parts.push(umb137Paint(cap,0xf2a541));}
+  if(!parts.length){
+    var dot=new THREE.SphereGeometry(0.001,4,3);
+    dot.translate(0,-1,0);
+    parts.push(umb137Paint(dot,0x8d9299));}
+  var old=F.tower.geometry;
+  F.tower.geometry=
+    THREE.BufferGeometryUtils.mergeGeometries(parts);
+  if(old)old.dispose();}
+function cairn185Build(){
+  var F=CAIRN185;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* rocky shore mound under everything, so the
+     crane feet sit on rock at the foam edge */
+  var mound=new THREE.SphereGeometry(0.5,20,12);
+  mound.scale(3.6,0.55,2.4);
+  add(mound,0,-0.24,0,0x7d766b);
+  var mound2=new THREE.SphereGeometry(0.5,16,10);
+  mound2.scale(2.2,0.4,1.5);
+  add(mound2,-1.15,-0.20,0.55,0x8a8175);
+  /* flat plinth the cairn stands on */
+  var plinth=new THREE.CylinderGeometry(0.62,0.72,
+    0.16,18);
+  add(plinth,0,0.08,0,0x9a958c);
+  /* wooden A-frame crane over the plinth */
+  box(0.09,2.30,0.09,-0.95,1.10,0.30,0x8a5f36,0.42);
+  box(0.09,2.30,0.09,0.95,1.10,0.30,0x8a5f36,-0.42);
+  box(0.09,2.30,0.09,-0.95,1.10,-0.30,0x8a5f36,0.42);
+  box(0.09,2.30,0.09,0.95,1.10,-0.30,0x8a5f36,-0.42);
+  box(0.10,0.10,0.85,0,2.12,0,0xa9743f);
+  box(0.07,0.07,0.85,-0.78,0.55,0,0xa9743f);
+  box(0.07,0.07,0.85,0.78,0.55,0,0xa9743f);
+  /* pile of spare flat stones west */
+  [[-1.75,0.10,-0.55,0.30],[-2.00,0.10,-0.25,0.24],
+   [-1.80,0.10,-0.02,0.27],[-1.88,0.24,-0.30,0.22],
+   [-1.65,0.10,0.28,0.20]].forEach(function(s,i){
+    var g=new THREE.SphereGeometry(0.5,12,8);
+    g.scale(s[3]*2,0.16,s[3]*1.6);
+    g.rotateY(i*0.9);
+    add(g,s[0],s[1],s[2],
+      [0x8d9299,0xd9b380,0xe8a7b8,0x5fae8a,
+       0xe8c55a][i]);});
+  /* sign posts south-east, standing ring south
+     (the player stands on the south sand looking
+     north over the sea) */
+  box(0.06,1.05,0.06,1.40,0.52,-0.95,0x8a5f36);
+  box(0.06,1.05,0.06,2.20,0.52,-0.95,0x8a5f36);
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,-0.35,0.012,1.95,0x2e8f86);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* stacked tower: one merged mesh, rebuilt only
+     when a stone lands or the cairn topples */
+  F.tower=new THREE.Mesh(new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.03}));
+  F.tower.castShadow=true;F.tower.receiveShadow=true;
+  F.tower.position.set(F.x,F.gy,F.z);
+  cairn185Rebuild();
+  /* sign facing south (the player side) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#2e8f86';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='54px sans-serif';
+  sg.fillText('🪨',72,100);
+  sg.font='bold 44px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('貓咪堆石塔',305,72);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#2e8f86';
+  sg.fillText('石頭盪到正中放下',305,118);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95,0.28),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x+1.80,0.92,F.z-0.95);
+  F.sign.rotation.y=0;
+  /* mason cat west, facing the plinth */
+  F.cat=see172CatMesh(0xd8d3c8,0x5a5f8a);
+  F.cat.position.set(F.x-1.55,F.gy+0.02,F.z+0.55);
+  F.cat.rotation.y=-Math.PI/2+0.4;
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* swinging stone on its rope (pivot at the
+     crane beam, rope+stone merged) */
+  var sparts=[];
+  var rope=new THREE.CylinderGeometry(0.016,0.016,
+    0.85,6);
+  rope.translate(0,-0.425,0);
+  sparts.push(umb137Paint(rope,0xc9a06b));
+  var st=new THREE.SphereGeometry(0.5,14,10);
+  st.scale(0.52,0.155,0.42);
+  st.translate(0,-0.92,0);
+  sparts.push(umb137Paint(st,0x9aa0a6));
+  F.stone=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(sparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,metalness:0.03}));
+  F.stone.castShadow=true;
+  F.stone.position.set(F.x,F.gy+2.12,F.z);
+  F.stone.visible=false;
+  /* sparkles / dust on perfect / finish / topple */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.4;
+    F.sparkPos[j*3+1]=Math.random()*0.8;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.0;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xffd166,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,0.6,F.z);}
+function cairn185Cat(line){
+  var F=CAIRN185,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function cairn185Offset(){
+  var F=CAIRN185;
+  var amp=0.52+F.nextIdx*0.03;
+  return Math.sin(F.swingT)*amp;}
+function cairn185Finish(){
+  var F=CAIRN185,m=cairn185Theme();
+  F.phase='done';F.finishes++;
+  var got=!F.seen[m.k];
+  F.seen[m.k]=1;
+  F.lastResult='finish';
+  F.sparkT=2.0;
+  if(F.stone)F.stone.visible=false;
+  cairn185Rebuild();
+  var notes=[523,587,659,784,880,1047];
+  notes.forEach(function(f,i){
+    vend123Tone('sine',f,f,0.32,0.035,i*0.11);});
+  vend123Noise(0.5,'bandpass',900,1600,1,0.018,0);
+  F.msg='🪨 '+m.icon+m.n+'疊好了!石匠貓鞠躬'
+    +(got?'・石塔圖鑑 '+cairn185N()+'/6':'')
+    +'・完成 '+F.finishes+' 座';
+  F.msgT=4.5;
+  cairn185Cat(m.line);
+  cairn185Save();
+  updateRidePrompt();}
+function cairn185Land(){
+  var F=CAIRN185,m=cairn185Theme();
+  var off=F.dropX;
+  var centre=F.lean*F.level*0.05;
+  var err=Math.abs(off-centre);
+  var goodLim=0.34-F.level*0.02-(F.wet?0.05:0);
+  if(err<0.07||err<goodLim){
+    var perfect=err<0.07;
+    F.level++;
+    F.lean+=off*0.30;
+    if(F.lean>1)F.lean=1;
+    if(F.lean<-1)F.lean=-1;
+    F.lastResult=perfect?'perfect':'good';
+    if(perfect){F.perfects++;F.sparkT=1.0;}
+    var penta=[523,587,659,784,880,1047,1175];
+    var f=penta[F.level-1];
+    vend123Tone('sine',f,f,0.3,0.04,0);
+    if(perfect)
+      vend123Tone('sine',f*2,f*2,0.18,0.018,0.02);
+    vend123Noise(0.14,'lowpass',900,300,1,0.05,0);
+    cairn185Rebuild();
+    if(F.level>=7)cairn185Finish();
+    else updateRidePrompt();
+    return;}
+  /* too far off centre: stone bounces away,
+     the tower wobbles */
+  F.wobbles++;F.wobbleT=0.7;
+  F.lastResult='wobble';
+  vend123Noise(0.25,'lowpass',700,180,1,0.06,0);
+  vend123Tone('sine',420,300,0.22,0.03,0);
+  if(F.wobbles>=3){
+    F.level=0;F.lean=0;F.wobbles=0;F.topples++;
+    F.lastResult='toppled';
+    F.sparkT=1.2;
+    F.msg='🪨 搖晃三次,石塔倒了!石匠貓重新疊'
+      +m.icon+m.n+'喵';
+    F.msgT=3.6;
+    vend123Noise(0.7,'lowpass',500,90,1,0.09,0);
+    cairn185Cat('石塔倒了喵,慢慢疊就好');
+    cairn185Rebuild();}
+  cairn185Save();
+  updateRidePrompt();}
+function cairn185Press(){
+  var F=CAIRN185;
+  cairn185Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>3.4*3.4)return false;
+  if(F.phase!=='play'){
+    if(F.phase==='done')
+      F.nextIdx=(F.nextIdx+1)%6;
+    F.phase='play';F.level=0;F.lean=0;
+    F.wobbles=0;F.swingT=0;F.dropT=-1;F.coolT=0;
+    F.paused=false;
+    F.starts++;F.lastResult='stacking';F.msgT=0;
+    if(F.stone)F.stone.visible=true;
+    vend123Noise(0.35,'bandpass',500,900,1,0.02,0);
+    cairn185Rebuild();
+    cairn185Save();
+    updateRidePrompt();return true;}
+  if(F.paused||F.coolT>0||F.dropT>=0)return true;
+  F.coolT=0.30;
+  F.dropX=cairn185Offset();
+  F.dropT=0;
+  vend123Noise(0.18,'bandpass',1200,700,1,0.02,0);
+  return true;}
+function cairn185Update(dt){
+  var F=CAIRN185;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.coolT>0)F.coolT-=dt;
+  if(F.wobbleT>0)F.wobbleT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    cairn185Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.tower);scene.add(F.cat);
+      scene.add(F.stone);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.tower);scene.remove(F.cat);
+      scene.remove(F.stone);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return; /* swing stays frozen while away */}
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>0.85)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  /* tower lean + wobble shake */
+  if(F.tower)F.tower.rotation.z=
+    -F.lean*0.05+(F.wobbleT>0
+      ?Math.sin(performance.now()*0.045)*0.02*F.wobbleT
+      :0);
+  if(F.phase!=='play'){
+    if(F.stone)F.stone.visible=false;
+    if(F.cat)F.cat.rotation.z=
+      Math.sin(performance.now()*0.0016)*0.03;
+    return;}
+  var wasPaused=F.paused;
+  F.paused=d2>4.8*4.8;
+  if(F.paused!==wasPaused)updateRidePrompt();
+  if(F.paused)return;
+  if(F.dropT>=0){
+    /* stone falls from the rope to the tower top */
+    F.dropT+=dt*2.6;
+    if(F.stone){
+      F.stone.visible=true;
+      F.stone.rotation.z=0;
+      var topY=cairn185TowerTop()+0.08;
+      var y=1.20+(topY-1.20)*Math.min(1,F.dropT);
+      F.stone.position.set(F.x+F.dropX,F.gy+y+0.92,F.z);}
+    if(F.dropT>=1){
+      F.dropT=-1;
+      cairn185Land();
+      if(F.phase==='play'&&F.stone){
+        F.stone.position.set(F.x,F.gy+2.12,F.z);
+        F.swingT=Math.asin(Math.max(-1,Math.min(1,
+          F.dropX/(0.52+F.nextIdx*0.03))));}}
+    return;}
+  if(F.stone){
+    F.stone.visible=true;
+    F.stone.position.set(F.x,F.gy+2.12,F.z);}
+  var speed=(1.55+F.nextIdx*0.14+F.level*0.05)
+    *(F.wet?1.08:1);
+  F.swingT+=speed*dt;
+  if(F.stone)
+    F.stone.rotation.z=
+      -Math.asin(Math.max(-1,Math.min(1,
+        cairn185Offset()/0.92)));
+  if(F.cat)F.cat.rotation.z=
+    Math.sin(performance.now()*0.003)*0.05;}
+window.__cairn185state=function(){
+  var F=CAIRN185;
+  return {phase:F.phase,swingT:+F.swingT.toFixed(3),
+    offset:+cairn185Offset().toFixed(3),
+    level:F.level,lean:+F.lean.toFixed(3),
+    wobbles:F.wobbles,paused:F.paused,wet:F.wet,
+    starts:F.starts,finishes:F.finishes,
+    perfects:F.perfects,topples:F.topples,
+    n:cairn185N(),theme:cairn185Theme().k,
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:cairn185Label()};};
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -43346,6 +45688,10 @@ function nearInteract(){
       lock170Label());}
   if(X(player.px)>-8&&X(player.px)<0
       &&Z(player.py)>8&&Z(player.py)<15){
+    var dtp=distM(player.px,player.py,
+      TIP182.px,TIP182.py);
+    if(dtp<2.6)consider('tip182',0,dtp-0.35,
+      tip182Label());
     var dwh=distM(player.px,player.py,WHEEL176.px,WHEEL176.py);
     if(dwh<2.6)consider('wheel176',0,dwh-0.35,
       wheel176Label());}
@@ -43357,10 +45703,31 @@ function nearInteract(){
     var dp8=distM(player.px,player.py,PA168.px,PA168.py);
     if(dp8<3.2)consider('pa168',0,dp8-0.35,
       pa168Label());}
+  if(Z(player.py)<-13.5&&X(player.px)>-4.5&&X(player.px)<4.5){
+    var dca=distM(player.px,player.py,
+      CAIRN185.px,CAIRN185.py);
+    if(dca<3.2)consider('cairn185',0,dca-0.35,
+      cairn185Label());}
+  if(X(player.px)<-14&&Z(player.py)>9&&Z(player.py)<19){
+    var dsa=distM(player.px,player.py,
+      SAND184.px,SAND184.py);
+    if(dsa<3.2)consider('sand184',0,dsa-0.35,
+      sand184Label());}
+  if(Z(player.py)>24&&X(player.px)>11.5&&X(player.px)<18){
+    var dsb=distM(player.px,player.py,
+      SURF183.px,SURF183.py);
+    if(dsb<3.0)consider('surf183',0,dsb-0.35,
+      surf183Label());}
   if(Z(player.py)>24&&X(player.px)>-8&&X(player.px)<1){
     var dic=distM(player.px,player.py,ICE178.px,ICE178.py);
     if(dic<2.9)consider('ice178',0,dic-0.35,
       ice178Label());}
+  if(X(player.px)>13.5&&Z(player.py)>13.5
+      &&Z(player.py)<21.5){
+    var drd=distM(player.px,player.py,
+      RADIO181.px,RADIO181.py);
+    if(drd<3.0)consider('radio181',0,drd-0.35,
+      radio181Label());}
   if(X(player.px)>13.5&&Z(player.py)>5&&Z(player.py)<31){
     var dct=distM(player.px,player.py,
       50+CART179.cartX/SX,50+CART179.cartZ/SZ);
@@ -43569,6 +45936,11 @@ function doInteract(it){
   if(it.kind==='ice178')return ice178Press();
   if(it.kind==='cart179')return cart179Press();
   if(it.kind==='vinyl180')return vinyl180Press();
+  if(it.kind==='radio181')return radio181Press();
+  if(it.kind==='tip182')return tip182Press();
+  if(it.kind==='surf183')return surf183Press();
+  if(it.kind==='sand184')return sand184Press();
+  if(it.kind==='cairn185')return cairn185Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -44275,6 +46647,16 @@ function interactE(){
     doInteract(itV);return;}
   if(itV&&itV.kind==='vinyl180'&&itV.dist<2.55){
     doInteract(itV);return;}
+  if(itV&&itV.kind==='radio181'&&itV.dist<2.65){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='tip182'&&itV.dist<2.25){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='surf183'&&itV.dist<2.65){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='sand184'&&itV.dist<2.85){
+    doInteract(itV);return;}
+  if(itV&&itV.kind==='cairn185'&&itV.dist<2.85){
+    doInteract(itV);return;}
   if(nearVehicle()){toggleRide();return;}
   /* v0.10.124 optimisation: reuse the scan above */
   var it=itV,nc=nearCabinetInfo();
@@ -44541,6 +46923,21 @@ function updateRidePrompt(){
   }else if(itVp&&itVp.kind==='sandcastle'&&itVp.dist<2.05){
     prompt166Show();
     prompt166Text(itVp.label);
+  }else if(itVp&&itVp.kind==='cairn185'&&itVp.dist<2.85){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='sand184'&&itVp.dist<2.85){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='surf183'&&itVp.dist<2.65){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='tip182'&&itVp.dist<2.25){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
+  }else if(itVp&&itVp.kind==='radio181'&&itVp.dist<2.65){
+    rideBtn.style.display='block';
+    rideBtn.textContent=itVp.label;
   }else if(itVp&&itVp.kind==='vinyl180'&&itVp.dist<2.55){
     rideBtn.style.display='block';
     rideBtn.textContent=itVp.label;
@@ -45252,6 +47649,11 @@ function frame(now){
   ice178Update(dt); /* v0.10.178 */
   cart179Update(dt); /* v0.10.179 */
   vinyl180Update(dt); /* v0.10.180 */
+  radio181Update(dt); /* v0.10.181 */
+  tip182Update(dt); /* v0.10.182 */
+  surf183Update(dt); /* v0.10.183 */
+  sand184Update(dt); /* v0.10.184 */
+  cairn185Update(dt); /* v0.10.185 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -45354,7 +47756,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.180',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.185',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
