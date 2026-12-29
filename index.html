@@ -384,12 +384,12 @@
 <div class="lgDisc">🐱</div><h1>靜音堂</h1><div class="lgSub">海島音遊機廳・一號店</div>
 <div class="lgBarWrap"><div class="lgBar" id="lgBar"></div></div>
 <div class="lgPct" id="lgPct">0%</div>
-<div class="lgNow" id="lgNow">正在準備模型…</div>
+<div class="lgNow" id="lgNow">貓咪店員正在開店準備…</div>
 <div class="lgCount" id="lgCount"></div>
 <div class="lgFail" id="lgFail"></div>
 <button id="lgEnter" type="button">進入靜音堂</button>
 <button id="lgReload" type="button">重新載入</button>
-<div class="lgHint">模型全部載入好才能進遊戲・海上列車等你進場才會開</div>
+<div class="lgHint">開店準備好才能進場・海上列車等你上車才會開</div>
 </div></div>
 <div class="hud" id="minimapWrap"><canvas id="minimap" width="280" height="280"></canvas><span id="mpBadge"></span></div>
 <div id="joy"><div id="joyKnob"></div></div>
@@ -427,6 +427,7 @@
     <div class="gfxRow"><label for="gfxMBlur">動態模糊</label>
     <select id="gfxMBlur"><option value="0">關</option><option value="0.35">低</option><option value="0.7">中</option><option value="1.2">高</option></select></div>
     <div class="gfxRow"><label><input id="gfxMaiFpDisc" type="checkbox"> miamia 全程圓屏第一人稱（電腦版）</label></div>
+    <div class="gfxRow"><label><input id="gfxIntro" type="checkbox"> 開場電影（坐海上列車進站）</label></div>
     <div class="gfxRow"><label for="gfxOutdoor">室外細節</label>
     <select id="gfxOutdoor"><option value="high">高（Blender 全套）</option><option value="low">低（省效能）</option></select></div>
     <div class="gfxRow"><label for="gfxIndoorCull">室內省電渲染</label>
@@ -604,7 +605,7 @@ var LOAD156=(function(){
     var pct=total?Math.floor(done/total*100):0;
     el.lgBar.style.width=pct+'%';
     el.lgPct.textContent=pct+'%';
-    el.lgCount.textContent='已載入 '+done+' / '+total+' 項';
+    el.lgCount.textContent='開店準備 '+done+' / '+total+' 樣';
     if(failed.length){
       el.lgNow.textContent='有模型載入失敗，進不了遊戲';
       el.lgFail.style.display='block';
@@ -614,10 +615,24 @@ var LOAD156=(function(){
       el.lgReload.style.display='block';
       el.lgEnter.style.display='none';
     }else if(ready){
-      el.lgNow.textContent='全部模型載入完成，海上列車準備進站';
+      el.lgNow.textContent='準備好了，海上列車正在靠站 🚆';
       el.lgEnter.style.display='block';
-    }else if(nowLabel){
-      el.lgNow.textContent='正在載入：'+nowLabel;
+    }else{
+      /* v0.10.189 user: no model names on the loading
+         screen -- rotating fun lines by progress */
+      var FUN189=['貓咪店員正在擦機台…',
+        '把黃昏調濃一點…','海上列車正在靠站…',
+        '路人貓在挑今天的紫譜…','貝殼風鈴正在試音…',
+        '燈塔正在點燈…','海浪正在練習節拍…',
+        '扭蛋機正在搖勻獎品…','店員 Yu 在數零錢…',
+        '把星星掛回夜空…','貓掌正在校準判定…',
+        '冰淇淋攤在挖第一球…','月台廣播正在清喉嚨…',
+        '傳送門在海的盡頭暖機…','沙灘上的貝殼排隊中…',
+        '太鼓的鼓面正在繃緊…','黑膠唱片正在轉圈圈…',
+        '小費罐等著第一枚硬幣…'];
+      var fi=Math.min(FUN189.length-1,
+        Math.floor(done/Math.max(1,total)*FUN189.length));
+      el.lgNow.textContent=FUN189[fi];
     }}
   function checkReady(){
     if(ready||failed.length)return;
@@ -836,6 +851,7 @@ var GFX={
      itself is the UI, like touch disc mode. ?maifpdisc=0
      or the settings checkbox restores the DOM card. */
   maifpdisc:gfxOpt('maifpdisc',true),
+  intro:gfxOpt('intro',true), /* v0.10.188 opening movie */
   /* v0.10.79 antialiasing: composer RT MSAA samples.
      ?aa=0/2/4 (off/low/high ok), saved in jingyintang-gfx;
      default desktop 4x, touch 2x (composer runs on touch
@@ -17260,15 +17276,15 @@ joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',jo
 var MAP149_MARKERS=[
   /* x, z, label, colour, label dx, dy (px) */
   [18.6,18,'🚆 靜音堂站','#2fb3a8',-8,-14],
-  [18.62,8.28,'🎫 票根','#ffd166',-6,-12],
+  [17.55,8.28,'🎫 票根','#ffd166',-6,-12],
   [58,86,'🗼 燈塔','#ffe9b8',0,-14],
   [-15.3,2,'🎣 釣魚','#7fc4e8',-16,-13],
-  [15.2,29.9,'🔭 望遠鏡','#7fc4e8',-4,16],
+  [15.7,32.3,'🔭 望遠鏡','#7fc4e8',-4,16],
   [3.4,14.82,'🥤 販賣機・扭蛋・回收','#ffd166',16,26],
   [4.6,14.95,null,'#ffd166',0,0],
   [2.05,14.85,null,'#8fe388',0,0],
   [-5.05,14.45,'☂ 借傘','#7fc4e8',-14,24],
-  [-0.85,14.4,'🎐 風鈴','#ffd166',0,24],
+  [0.95,14.55,'🎐 風鈴','#ffd166',0,24],
   [11.6,15.45,'🚲 自行車','#8fe388',6,18],
   [-13.2,15.6,null,'#cfd3da',0,0],
   [13.4,28.9,null,'#cfd3da',0,0],
@@ -17277,41 +17293,42 @@ var MAP149_MARKERS=[
   [-13.5,29.2,null,'#ffb7d5',0,0],[-9.8,30.2,null,'#ffb7d5',0,0],
   [-6.2,29,null,'#ffb7d5',0,0],[7.8,29,null,'#ffb7d5',0,0],
   [11.4,29.8,null,'#ffb7d5',0,0],[14.6,28.6,null,'#ffb7d5',0,0],
-  [-2.2,11.6,'🐚 貝殼罐','#ffb7d5',-22,14],
-  [6.8,12.1,'☀ 晴天娃娃','#ffe9b8',14,14],
-  [14.9,27.4,'☕ 小賣部','#ffc98a',-4,18],
+  [0.7,12.95,'🐚 貝殼罐','#ffb7d5',-22,14],
+  [7.4,12.75,'☀ 晴天娃娃','#ffe9b8',14,14],
+  [14.25,28.7,'☕ 小賣部','#ffc98a',-4,18],
   [-11.5,12.55,'🐾 餵食機','#ffb7d5',16,-12],
-  [-11.6,29.85,'🍾 漂流瓶','#7fc4e8',-18,16],
-  [3.8,12.2,'🎙 雨聲錄音機','#9fd8ff',-10,-14],
-  [0.4,29.6,'🏰 堆沙堡','#e8d09a',0,18],
+  [-11.6,32.6,'🍾 漂流瓶','#7fc4e8',-18,16],
+  [4.3,12.95,'🎙 雨聲錄音機','#9fd8ff',-10,-14],
+  [0.4,32.5,'🏰 堆沙堡','#e8d09a',0,18],
   [-17.6,6.4,'🔥 烤魚架','#ffb35c',-14,16],
-  [9.2,30.3,'🎠 海邊鞦韆','#ffb7d5',10,16],
+  [9.2,32.9,'🎠 海邊鞦韆','#ffb7d5',10,16],
   [-6.5,27.6,'🪁 放風箏','#f27059',-10,16],
-  [3.2,30.9,'🪨 打水漂','#7fd4ff',14,16],
+  [3.2,32.9,'🪨 打水漂','#7fd4ff',14,16],
   [13.9,22.8,'📮 海上郵筒','#e85d4f',14,-14],
-  [14.2,18.6,'🪢 貓咪跳繩','#e85d8a',14,-14],
-  [18.4,24.6,'🔔 出發鈴','#d9a441',14,-14],
+  [13.95,18.6,'🪢 貓咪跳繩','#e85d8a',14,-14],
+  [17.5,24.6,'🔔 出發鈴','#d9a441',14,-14],
   [6.35,14.9,'🧸 夾娃娃機','#e85d8a',16,16],
   [17.55,19.6,'🗂 月台章','#159a8c',-16,-14],
   [13.45,26.1,'🗂 小賣部章','#d97c1e',-18,14],
   [-8.9,30.55,'🗂 燈塔章','#d23b2e',0,16],
   [6.8,33.6,'🏐 沙灘排球','#2e8b8b',0,16],
-  [17.7,14.6,'📣 廣播點歌','#e85d8a',14,-14],
+  [17.45,14.6,'📣 廣播點歌','#e85d8a',14,-14],
   [6.0,-15.05,'👕 晾衣繩','#2e8b8b',0,-14],
-  [18.55,27.85,'🧳 行李寄放櫃','#d9a441',14,14],
+  [17.55,27.85,'🧳 行李寄放櫃','#d9a441',14,14],
   [-6.0,-15.2,'💤 貓咪吊床','#b79ced',0,-14],
   [-18.4,-5.5,'🪵 貓咪蹺蹺板','#2e8b8b',-14,-6],
   [-17.9,-11.0,'🪢 貓咪拔河','#d9534f',-14,-11],
-  [18.55,11.0,'🥁 貓咪太鼓','#d23b2e',14,-14],
-  [-4.5,11.55,'🎡 幸運轉盤','#d94f7a',-16,14],
-  [-3.8,30.2,'🍦 冰淇淋攤','#f28bb4',-14,16],
-  [17.75,21.55,'🧳 行李推車','#2e8b8b',-18,14],
+  [17.65,11.0,'🥁 貓咪太鼓','#d23b2e',14,-14],
+  [-6.2,12.3,'🎡 幸運轉盤','#d94f7a',-16,14],
+  [-3.8,32.7,'🍦 冰淇淋攤','#f28bb4',-14,16],
+  [17.5,21.55,'🧳 行李推車','#2e8b8b',-18,14],
   [12.45,5.7,'💿 黑膠試聽角','#f2c14e',-26,-2],
-  [17.9,18.15,'📻 廣播劇場','#f2c14e',14,-14],
-  [-1.05,12.00,'🐱 小費罐','#ffb7d5',0,16],
+  [17.55,18.15,'📻 廣播劇場','#f2c14e',14,-14],
+  [2.1,12.95,'🐱 小費罐','#ffb7d5',0,16],
    [14.80,33.80,'🏄 平衡板','#2e8f86',14,10],
    [-17.85,13.80,'🐚 貝殼沙畫','#f2a541',-14,10],
    [0.00,-17.80,'🪨 堆石塔','#2e8f86',0,-16],
+   [12.60,34.30,'⛵ 紙船放流','#7fc4e8',10,14],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -17586,6 +17603,7 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
       fs=document.getElementById('gfxFootsteps'),
       fv=document.getElementById('gfxFootVol'),
       mf=document.getElementById('gfxMaiFpDisc'),
+      it=document.getElementById('gfxIntro'),
       gr=document.getElementById('gfxGrade'),
       ga=document.getElementById('gfxGradeAmt'),
       mb=document.getElementById('gfxMBlur'),
@@ -17600,6 +17618,7 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
   if(fv)fv.value=GFX.footvol;
   if(aa)aa.value=String(GFX.aa);
   if(mf)mf.checked=GFX.maifpdisc;
+  if(it)it.checked=GFX.intro;
   if(gr)gr.value=GFX.grade;
   if(ga)ga.value=GFX.gradeamt;
   if(mb)mb.value=String(GFX.mblur);
@@ -17609,7 +17628,8 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
         film:GFX.film,res:GFX.res,weather:WX.mode,
         outdoor:GFX.outdoor,indoorcull:GFX.indoorcull,
         footsteps:GFX.footsteps,footvol:GFX.footvol,
-        maifpdisc:GFX.maifpdisc,grade:GFX.grade,
+        maifpdisc:GFX.maifpdisc,intro:GFX.intro,
+        grade:GFX.grade,
         gradeamt:GFX.gradeamt,mblur:GFX.mblur,
         aa:GFX.aa}));}catch(e){}}
   sh.addEventListener('change',function(){
@@ -17647,6 +17667,8 @@ document.getElementById('mapSettingsDot').addEventListener('click',function(){
     GFX.outdoor=od.value;
     if(window.outdoorApplyDetail)outdoorApplyDetail();
     save();});
+  if(it)it.addEventListener('change',function(){
+    GFX.intro=it.checked;save();});
   if(gr)gr.addEventListener('change',function(){
     GFX.grade=gr.value;save();});
   if(ga)ga.addEventListener('input',function(){
@@ -25765,7 +25787,7 @@ window.__bench127={invite:bench127Invite,
       py:+BENCH127.cat.py.toFixed(1)}:null};}};
 
 /* ---- v0.10.128 lighthouse signal ---- */
-var LH128={x:19.8,z:17.1, /* v0.10.147 on the east station deck */state:'idle',t:0,count:0,
+var LH128={x:17.5,z:16.3, /* v0.10.147 on the east station deck */state:'idle',t:0,count:0,
   aim:null,boost:0,from:0,to:0,horns:0,catCd:0,
   sprite:null};
 LH128.px=50+LH128.x/SX;LH128.py=50+LH128.z/SZ;
@@ -26840,6 +26862,289 @@ window.__train132state=function(){
       function(n){return n.state+
         (n.wantReturn?'/want':'')+
         ' @'+X(n.px).toFixed(1)+','+Z(n.py).toFixed(1);})};};
+
+
+/* ---- v0.10.187 sea-end train portals ---- */
+/* User 2026-12-29: 「列車到海的盡頭的時候開啟
+   傳送門」. The sea train used to emerge from /
+   vanish into the fog at z=+/-165 (v0.10.149).
+   Now a portal ring opens at each end of the
+   track over the sea (x=22.4, z=+84 south /
+   z=-84 north, just beyond the map boundary and
+   at the fog edge): on approach the south portal
+   opens first and the train drives out of its
+   light curtain; on departure the north portal
+   opens ahead of the train and the train is
+   swallowed car by car, then the ring closes.
+   Train/wake/hover materials carry two clipping
+   planes parked at the portal planes while a
+   run is crossing, so nothing of the train shows
+   beyond a portal; riding cats hide exactly at
+   the plane. A player riding through gets a
+   light-curtain flash + sweep sound, and the
+   existing off-map loop back to the station is
+   unchanged. Portal visuals are plain materials
+   + a canvas spiral (no custom shader, so the
+   WebGPU copy runs the same code; clipping-plane
+   support there is unverified, the ring/disc
+   still read if clipping is ignored). Schedule,
+   dwell, doors, boarding, judgement/chart/
+   multiplayer protocol/collision/layout,
+   cabinets/furniture, indoor ~4000K + lights,
+   NPC pool/tejun untouched; message board /
+   rocks / iron fence / awning stay removed, no
+   fur/tail. Optimisation: portals lazy-built on
+   first opening, visible=false (zero draws)
+   while closed, particles only update while
+   open, no new real lights. */
+var PORTAL187={zS:84,zN:-84,built:false,
+  south:null,north:null,clipDone:false,flash:0,
+  flashes:0,prevPz:null,opens:0,closes:0};
+window.__portal187=PORTAL187;
+function portal187SpiralTex(){
+  var c=document.createElement('canvas');
+  c.width=c.height=256;
+  var g=c.getContext('2d');
+  var gr=g.createRadialGradient(128,128,4,128,128,128);
+  gr.addColorStop(0,'rgba(165,246,255,0.92)');
+  gr.addColorStop(0.35,'rgba(45,198,232,0.58)');
+  gr.addColorStop(0.75,'rgba(8,105,195,0.38)');
+  gr.addColorStop(1,'rgba(20,90,160,0)');
+  g.fillStyle=gr;g.fillRect(0,0,256,256);
+  g.globalCompositeOperation='lighter';
+  for(var arm=0;arm<3;arm++){
+    for(var i=0;i<70;i++){
+      var t=i/70,r=8+t*116;
+      var a=arm*2.094+t*4.4;
+      var x=128+Math.cos(a)*r,y=128+Math.sin(a)*r;
+      var rad=2.5+t*13;
+      var gg=g.createRadialGradient(x,y,0,x,y,rad);
+      gg.addColorStop(0,'rgba(140,240,255,'+
+        (0.20*(1-t)+0.05)+')');
+      gg.addColorStop(1,'rgba(120,220,255,0)');
+      g.fillStyle=gg;
+      g.beginPath();g.arc(x,y,rad,0,6.283);g.fill();}}
+  var tex=new THREE.CanvasTexture(c);
+  return tex;}
+function portal187GlowTex(){
+  var c=document.createElement('canvas');
+  c.width=c.height=128;
+  var g=c.getContext('2d');
+  var gr=g.createRadialGradient(64,64,2,64,64,64);
+  gr.addColorStop(0,'rgba(160,240,250,0.85)');
+  gr.addColorStop(0.5,'rgba(70,190,220,0.35)');
+  gr.addColorStop(1,'rgba(40,140,200,0)');
+  g.fillStyle=gr;g.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);}
+function portal187BuildOne(z){
+  var P=PORTAL187;
+  var grp=new THREE.Group();
+  grp.position.set(TRK132.z,0,z);
+  var ringMat=new THREE.MeshBasicMaterial({
+    color:0x0fb6d9,transparent:true,opacity:0,
+    depthWrite:false,
+    fog:false});
+  var ring=new THREE.Mesh(
+    new THREE.TorusGeometry(5.8,0.19,10,72),ringMat);
+  ring.position.y=3.0;grp.add(ring);
+  var rimMat=new THREE.MeshBasicMaterial({
+    color:0xf5a83c,transparent:true,opacity:0,
+    depthWrite:false,
+    fog:false});
+  var rim=new THREE.Mesh(
+    new THREE.TorusGeometry(6.32,0.07,8,72),rimMat);
+  rim.position.y=3.0;grp.add(rim);
+  var discMat=new THREE.MeshBasicMaterial({
+    map:P.spiralTex,transparent:true,opacity:0,
+    depthWrite:false,
+    side:THREE.DoubleSide,fog:false});
+  var disc=new THREE.Mesh(
+    new THREE.CircleGeometry(5.72,48),discMat);
+  disc.position.y=3.0;grp.add(disc);
+  var glowMat=new THREE.MeshBasicMaterial({
+    map:P.glowTex,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    fog:false});
+  var glow=new THREE.Mesh(
+    new THREE.PlaneGeometry(15,9),glowMat);
+  glow.rotation.x=-Math.PI/2;
+  glow.position.y=-0.14;grp.add(glow);
+  /* particles spiralling into the curtain */
+  var N=240,pos=new Float32Array(N*3);
+  var seed=new Float32Array(N*2);
+  for(var i=0;i<N;i++){
+    seed[i*2]=Math.random()*6.283;
+    seed[i*2+1]=0.6+Math.random()*5.0;}
+  var pgeo=new THREE.BufferGeometry();
+  pgeo.setAttribute('position',
+    new THREE.BufferAttribute(pos,3));
+  var pmat=new THREE.PointsMaterial({color:0x5fe6ff,
+    size:0.19,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false,
+    fog:false,sizeAttenuation:true});
+  var pts=new THREE.Points(pgeo,pmat);
+  pts.position.y=3.0;pts.frustumCulled=false;
+  grp.add(pts);
+  grp.visible=false;
+  scene.add(grp);
+  return {z:z,open:0,target:0,grp:grp,ring:ring,
+    ringMat:ringMat,rimMat:rimMat,disc:disc,
+    discMat:discMat,glowMat:glowMat,pts:pts,
+    pmat:pmat,pos:pos,seed:seed,N:N};}
+function portal187Build(){
+  var P=PORTAL187;
+  if(P.built)return;
+  P.built=true;
+  P.spiralTex=portal187SpiralTex();
+  P.glowTex=portal187GlowTex();
+  P.south=portal187BuildOne(P.zS);
+  P.north=portal187BuildOne(P.zN);
+  /* clipping planes parked far away until a run
+     crosses; kept assigned so toggling the
+     constant never recompiles train shaders */
+  P.planeS=new THREE.Plane(new THREE.Vector3(0,0,-1),
+    10000);
+  P.planeN=new THREE.Plane(new THREE.Vector3(0,0,1),
+    10000);
+  if(typeof renderer!=='undefined')
+    renderer.localClippingEnabled=true;
+  var fl=document.createElement('div');
+  fl.style.cssText='position:fixed;inset:0;'+
+    'pointer-events:none;opacity:0;z-index:40;'+
+    'background:radial-gradient(circle at 50% 50%,'+
+    'rgba(230,255,255,0.95) 0%,'+
+    'rgba(120,230,245,0.55) 45%,'+
+    'rgba(40,150,210,0) 78%)';
+  document.body.appendChild(fl);
+  P.flashEl=fl;}
+function portal187CollectClip(){
+  var P=PORTAL187,T=TRAIN132;
+  if(P.clipDone||!T.group||!T.trainTris)return;
+  var seen={},mats=[];
+  T.group.traverse(function(o){
+    if(!o.isMesh)return;
+    var ms=Array.isArray(o.material)?o.material:
+      [o.material];
+    ms.forEach(function(m){
+      if(m&&!seen[m.uuid]){seen[m.uuid]=1;
+        mats.push(m);}});});
+  if(T.wakeMat&&!seen[T.wakeMat.uuid])
+    mats.push(T.wakeMat);
+  mats.forEach(function(m){
+    m.clippingPlanes=[P.planeS,P.planeN];
+    m.clipShadows=true;});
+  P.clipMats=mats.length;
+  P.clipDone=true;}
+function portal187Sound(z,opening){
+  var d=Math.hypot(X(player.px)-TRK132.z,
+    Z(player.py)-z);
+  var vol=Math.max(0,1-d/95);
+  if(vol<=0.01)return;
+  if(opening){
+    vend123Tone('sine',54,118,1.9,0.050*vol,0);
+    vend123Tone('sine',108,236,1.9,0.018*vol,0);
+    vend123Noise(1.7,'bandpass',260,1500,1.1,
+      0.030*vol,0);
+  }else{
+    vend123Tone('sine',118,52,1.2,0.034*vol,0);
+    vend123Noise(1.1,'bandpass',1300,240,1.1,
+      0.020*vol,0);}}
+function portal187StepOne(q,dt,night){
+  var P=PORTAL187;
+  if(q.target>q.open)
+    q.open=Math.min(q.target,q.open+dt/1.6);
+  else if(q.target<q.open)
+    q.open=Math.max(q.target,q.open-dt/1.1);
+  var o=q.open,sm=o*o*(3-2*o);
+  q.grp.visible=o>0.01;
+  if(!q.grp.visible)return;
+  var s=0.55+0.45*sm;
+  q.grp.scale.set(s,s,s);
+  q.ringMat.opacity=0.95*sm;
+  q.rimMat.opacity=0.75*sm;
+  q.discMat.opacity=(0.80+0.20*night)*sm;
+  q.glowMat.opacity=(0.30+0.30*night)*sm;
+  q.pmat.opacity=0.9*sm;
+  q.disc.rotation.z+=dt*(0.9+1.1*sm);
+  q.ring.rotation.z-=dt*0.35*sm;
+  for(var i=0;i<q.N;i++){
+    var a=q.seed[i*2],r=q.seed[i*2+1];
+    a+=dt*(1.1+2.6*(1-r/5))*sm;
+    r-=dt*1.15*sm;
+    if(r<0.45){r=5.6;a=Math.random()*6.283;}
+    q.seed[i*2]=a;q.seed[i*2+1]=r;
+    q.pos[i*3]=Math.cos(a)*r;
+    q.pos[i*3+1]=Math.sin(a)*r;
+    q.pos[i*3+2]=(Math.random()-0.5)*0.3;}
+  q.pts.geometry.attributes.position.needsUpdate=true;}
+function portal187Update(dt){
+  var P=PORTAL187,T=TRAIN132;
+  if(typeof catNpcs==='undefined')return;
+  var wantS=(T.state==='approach'&&T.x>P.zS-11.4)?1:0;
+  var wantN=(T.state==='depart'&&T.x<-28&&
+    T.x>P.zN-11.4)?1:0;
+  if(!P.built&&(wantS||wantN))portal187Build();
+  if(!P.built)return;
+  portal187CollectClip();
+  /* park/unpark clipping planes at the portals */
+  P.planeS.constant=(T.state==='approach')?P.zS:10000;
+  P.planeN.constant=(T.state==='depart')?-P.zN:10000;
+  if(wantS!==P.south.target){
+    P.south.target=wantS;
+    if(wantS){P.opens++;
+      portal187Sound(P.zS,true);}
+    else{P.closes++;
+      portal187Sound(P.zS,false);}}
+  if(wantN!==P.north.target){
+    P.north.target=wantN;
+    if(wantN){P.opens++;
+      portal187Sound(P.zN,true);}
+    else{P.closes++;
+      portal187Sound(P.zN,false);}}
+  var night=(typeof skyUni!=='undefined'&&skyUni.uNight)?
+    skyUni.uNight.value:0;
+  portal187StepOne(P.south,dt,night);
+  portal187StepOne(P.north,dt,night);
+  /* riding cats vanish exactly at the curtain */
+  catNpcs.forEach(function(n){
+    if(n.state!=='train')return;
+    var dx=n.trainDoorX!=null?n.trainDoorX:0;
+    var cz=T.x+dx;
+    var beyond=(T.state==='approach'&&cz>P.zS)||
+      (T.state==='depart'&&cz<P.zN);
+    n.av.group.visible=!beyond;});
+  /* player riding through the curtain */
+  var pz=Z(player.py);
+  if(P.prevPz!=null&&train149PlayerAboard()){
+    var crossedS=(P.prevPz-P.zS)*(pz-P.zS)<0;
+    var crossedN=(P.prevPz-P.zN)*(pz-P.zN)<0;
+    if(crossedS||crossedN){
+      P.flash=1;P.flashes++;
+      vend123Tone('sine',220,880,0.9,0.045,0);
+      vend123Noise(0.9,'bandpass',500,2600,1.0,
+        0.035,0);}}
+  P.prevPz=pz;
+  if(P.flash>0){
+    P.flash=Math.max(0,P.flash-dt/0.85);
+    if(P.flashEl)
+      P.flashEl.style.opacity=
+        (P.flash*0.85).toFixed(3);}}
+window.__portal187Step=function(sec){
+  for(var t=0;t<sec;t+=0.1){
+    train132Update(0.1);
+    portal187Update(0.1);}};
+window.__portal187state=function(){
+  var P=PORTAL187,T=TRAIN132;
+  return {built:P.built,
+    southOpen:P.south?+P.south.open.toFixed(2):0,
+    northOpen:P.north?+P.north.open.toFixed(2):0,
+    southVisible:!!(P.south&&P.south.grp.visible),
+    northVisible:!!(P.north&&P.north.grp.visible),
+    planeS:P.planeS?P.planeS.constant:null,
+    planeN:P.planeN?P.planeN.constant:null,
+    clipMats:P.clipMats||0,opens:P.opens,
+    closes:P.closes,flashes:P.flashes,
+    trainState:T.state,trainX:+T.x.toFixed(1)};};
 
 
 function flower130Update(dt){
@@ -28611,7 +28916,7 @@ window.__umb137state=function(){
    render pass) with text refreshed at 4 Hz, minimap
    redraw skipped while viewing, update early-returns
    inland, prompt scan gated to the south-east band. */
-var SCOPE138={x:15.2,z:29.9,gy:0.02,px:0,py:0,
+var SCOPE138={x:15.7,z:32.3,gy:0.02,px:0,py:0,
   viewing:false,t:0,zoom01:0,yawOff:-0.28,pitch:0.10,
   count:0,spots:0,holdT:0,spottedLH:false,
   spottedTrain:false,catCd:0,msg:'',msgT:0,txtT:0,
@@ -28952,7 +29257,7 @@ window.__scope138state=function(){
    press (stamp ink included), sparkle buffer preallocated,
    update early-returns idle inland, prompt scan gated to
    the east-deck band. */
-var TICKET139={x:18.62,z:8.28,gy:1.79,px:0,py:0,
+var TICKET139={x:17.55,z:8.28,gy:1.79,px:0,py:0,
   state:'idle',t:0,kind:0,total:0,kinds:[0,0,0,0,0,0],
   stamped:false,sparked:false,msg:'',msgT:0,catCd:0,
   names:['晴天','雨天','雪天','黃昏','夜間','列車到站'],
@@ -29668,7 +29973,7 @@ window.__rec140state=function(){
    drawn once, sparkle buffer preallocated, update
    early-returns away, prompt scan gated to the door
    band, self-chime checks only while in scene. */
-var CHIME141={x:-0.85,z:14.40,gy:0.12,px:0,py:0,
+var CHIME141={x:0.95,z:14.55,gy:0.12,px:0,py:0,
   wishes:0,chimes:0,ax:0,az:0,vx:0,vz:0,t:0,
   cool:0,clinkCd:0,patT:0,tagSpin:0,sparkT:0,
   msg:'',msgT:0,catCd:0,pressCd:0,
@@ -31242,7 +31547,7 @@ setInterval(function(){
    preallocated, sea sound scheduled only on press/
    shake, update early-returns away and not
    listening, prompt scan gated to the counter band. */
-var JAR146={x:-2.20,z:11.60,px:0,py:0,
+var JAR146={x:0.70,z:12.95,px:0,py:0,
   listening:false,t:0,cond:'day',listens:0,heard:{},
   msg:'',msgT:0,lidT:0,jiggle:0,shakeN:0,
   stand:null,glass:null,lid:null,sign:null,
@@ -31649,7 +31954,7 @@ setInterval(function(){
    weather class changes, sparkle buffer
    preallocated, update early-returns away, prompt
    scan gated to the window band. */
-var DOLL148={x:6.80,z:12.10,px:0,py:0,
+var DOLL148={x:7.40,z:12.75,px:0,py:0,
   prayers:0,prayed:{},msg:'',msgT:0,catCd:0,
   ax:0.06,az:0.03,vx:0,vz:0,spin:0,spinV:0,
   rainbowT:0,cond:'',stand:null,doll:null,face:null,
@@ -32081,7 +32386,7 @@ window.__doll148state=function(){
    promenade, sign canvas drawn once, steam/sparkle
    buffers preallocated, update early-returns away,
    prompt scan gated to the promenade band. */
-var KIOSK150={x:14.90,z:27.40,px:0,py:0,
+var KIOSK150={x:14.25,z:28.70,px:0,py:0,
   state:'idle',t:0,drink:0,sips:0,sipT:0,
   buys:0,tasted:{},msg:'',msgT:0,catCd:0,wind:0,
   body:null,sign:null,noren:null,lantern:null,
@@ -32943,7 +33248,7 @@ window.__feed151state=function(){
    buffer preallocated, update early-returns inland
    with the bottle resting, prompt scan gated to the
    south-west shore band. */
-var BOTTLE152={x:-11.60,z:29.85,px:0,py:0,
+var BOTTLE152={x:-11.60,z:32.60,px:0,py:0,
   state:'shore',t:0,reads:0,sent:0,seen:{},
   note:0,msg:'',msgT:0,catCd:0,
   bx:0,bz:0,fromX:0,fromZ:0,fromY:0,
@@ -33430,7 +33735,7 @@ window.__bottle152state=function(){
    preallocated, update early-returns away from the
    window with the recorder idle, prompt scan gated
    to the window band. */
-var REC153={x:3.80,z:12.20,px:0,py:0,
+var REC153={x:4.30,z:12.95,px:0,py:0,
   state:'empty',t:0,tape:'',tapeTime:'',
   recs:0,plays:0,seen:{},yuDone:0,
   msg:'',msgT:0,catCd:0,level:0,panelT:0,
@@ -33870,7 +34175,7 @@ window.__rec153state=function(){
    preallocated, update early-returns inland with no
    castle standing, prompt scan gated to the shore
    band. */
-var SAND154={x:0.40,z:29.60,gy:0.10,px:0,py:0,flagIdx:0,
+var SAND154={x:0.40,z:32.50,gy:0.10,px:0,py:0,flagIdx:0,
   layers:0,state:'idle',t:0,builds:0,washes:0,
   seen:{},msg:'',msgT:0,catCd:0,tideT:80,meltT:0,
   base:null,sign:null,signCv:null,signTex:null,
@@ -34875,7 +35180,7 @@ window.__grill155state=function(){
    away from the south-shore band, sparkle buffer
    preallocated, prompt scan gated to the shore band,
    update early-returns inland with nobody seated. */
-var SWING157={x:9.20,z:30.30,gy:0.02,px:0,py:0,
+var SWING157={x:9.20,z:32.90,gy:0.02,px:0,py:0,
   L:1.80,theta:0,omega:0,seated:false,amp:0,
   rides:0,perfects:0,pushes:0,seen:{},msg:'',msgT:0,
   cat:null,inviteT:0,creakCd:0,pushCd:0,tier:0,
@@ -35741,7 +36046,7 @@ window.__kite158state=function(){
    buffers preallocated and pooled, lazy-built and
    scene-removed away from the south band, prompt
    scan gated, update early-returns far away and idle. */
-var SKIP160={x:3.20,z:30.90,gy:0.02,px:0,py:0,
+var SKIP160={x:3.20,z:32.90,gy:0.02,px:0,py:0,
   state:'idle',power:0,pdir:1,chargeT:0,
   sx:0,sy:0,sz:0,vx:0,vy:0,vz:0,bounces:0,target:0,
   rest:0.6,quality:'',throws:0,best:0,perfects:0,
@@ -36553,7 +36858,7 @@ window.__mail161state=function(){
    only while spinning near the station, lazy-built and
    scene-removed away from the east band, prompt scan
    gated, update early-returns far away and idle. */
-var ROPE162={x:14.20,z:18.60,gy:0.02,px:0,py:0,
+var ROPE162={x:13.95,z:18.60,gy:0.02,px:0,py:0,
   state:'idle',phase:Math.PI/2,count:0,perfects:0,
   t:0,msg:'',msgT:0,catCd:0,
   best:0,totalPerfect:0,sessions:0,seen:{},
@@ -36857,7 +37162,7 @@ window.__rope162state=function(){
    away from the east band, prompt scan gated to the
    south deck, update early-returns far away and
    still, no per-frame allocation. */
-var BELL163={x:18.35,z:24.60,gy:0.62,px:0,py:0,
+var BELL163={x:17.50,z:24.60,gy:0.62,px:0,py:0,
   swing:0,coolUntil:0,msg:'',msgT:0,catCd:0,
   rings:0,sendoffs:0,seen:{},lastKind:'',
   body:null,sign:null,bell:null,flag:null,flagMat:null,
@@ -38247,7 +38552,7 @@ window.__volley167state=function(){
    buffer preallocated and updated only while
    playing, tones scheduled with delays (no
    per-frame allocation). */
-var PA168={x:17.70,z:14.60,gy:0.62,px:0,py:0,
+var PA168={x:17.45,z:14.60,gy:0.62,px:0,py:0,
   state:'idle',t:0,dur:2.35,next:0,song:0,
   msg:'',msgT:0,catCd:0,plays:0,seen:{},
   lastResult:'',body:null,sign:null,lamp:null,
@@ -38915,7 +39220,7 @@ window.__laun169state=function(){
    scan gated to the east-south band, door/item
    animation allocation-free, restock is one scalar
    that runs wherever the player is. */
-var LOCK170={x:18.55,z:27.85,gy:0.62,px:0,py:0,
+var LOCK170={x:17.55,z:27.85,gy:0.62,px:0,py:0,
   taken:0,phase:'closed',restock:0,doorA:0,
   msg:'',msgT:0,catCd:0,rounds:0,seen:{},
   lastResult:'',body:null,sign:null,doors:[],
@@ -40511,7 +40816,7 @@ window.__tug173state=function(){
    scene-removed beyond 26m, prompt scan gated
    to the east band, pattern tables preallocated
    and the update allocation-free. */
-var TAIKO174={x:18.55,z:11.00,gy:0.62,px:0,py:0,
+var TAIKO174={x:17.65,z:11.00,gy:0.62,px:0,py:0,
   phase:'idle',idx:0,t:0,noteT:0,mistakes:0,
   song:0,clears:0,fails:0,restT:0,pulse:0,
   flashT:0,hitSide:0,msg:'',msgT:0,catCd:0,
@@ -40995,7 +41300,7 @@ window.__taiko174state=function(){
    sparkles only on a win), lazy-built and
    scene-removed beyond 26m, prompt scan gated
    to the counter band, spin maths zero-alloc. */
-var WHEEL176={x:-4.50,z:11.55,gy:0,px:0,py:0,
+var WHEEL176={x:-6.20,z:12.30,gy:0,px:0,py:0,
   phase:'idle',angle:0,vel:0,braked:false,
   seg:-1,t:0,spins:0,jackpots:0,tickets:0,
   seen:{},msg:'',msgT:0,catCd:0,lastResult:'',
@@ -41464,7 +41769,7 @@ window.__wheel176state=function(){
    only while shown), lazy-built and scene-removed
    beyond 26m, prompt scan gated to the south-west
    band, swing maths zero-alloc. */
-var ICE178={x:-3.80,z:30.20,gy:0.02,px:0,py:0,
+var ICE178={x:-3.80,z:32.70,gy:0.02,px:0,py:0,
   phase:'idle',t:0,swing:0,armX:0,
   order:[0,1,2],orderIdx:0,stack:[],splats:0,
   serveT:0,perfect:false,served:0,perfects:0,
@@ -41943,7 +42248,7 @@ window.__ice178state=function(){
    lazy-built and scene-removed beyond 26m of home
    or cart, prompt scan gated to the east band,
    push/wobble maths zero-alloc. */
-var CART179={x:17.75,z:21.55,gy:0.62,px:0,py:0,
+var CART179={x:17.50,z:21.55,gy:0.62,px:0,py:0,
   phase:'idle',paused:false,msg:'',msgT:0,catCd:0,
   cartX:17.75,cartZ:21.55,heading:0,prevHeading:0,
   stackArr:[],ground:[true,true,true],
@@ -43092,7 +43397,7 @@ window.__vinyl180state=function(){
    the east band and scene-removed beyond 26m (the
    paused script is just scalars); prompt scan gated
    to the east band; step/blip maths zero-alloc. */
-var RADIO181={x:17.90,z:18.15,gy:0.62,px:0,py:0,
+var RADIO181={x:17.55,z:18.15,gy:0.62,px:0,py:0,
   phase:'idle',cur:-1,nextIdx:0,step:0,stepT:0,
   hits:0,perfectsEp:0,applause:0,paused:false,
   listened:0,perfectShows:0,totalCues:0,seen:{},
@@ -43677,7 +43982,7 @@ window.__radio181state=function(){
    counter band and scene-removed beyond 26m;
    prompt scan gated to the counter band; paw/coin
    maths zero-alloc. */
-var TIP182={x:-1.05,z:12.00,gy:0,px:0,py:0,
+var TIP182={x:2.10,z:12.95,gy:0,px:0,py:0,
   phase:'idle',paw:0,coinT:0,perfect:false,
   tips:0,perfects:0,streak:0,bestStreak:0,
   seen:{},thanksIdx:0,msg:'',msgT:0,catCd:0,
@@ -45379,6 +45684,444 @@ window.__cairn185state=function(){
     label:cairn185Label()};};
 
 
+/* ---- v0.10.190 paper-boat launch (interaction loop) ----
+   South-east sand at (12.6,34.3), south of the promenade
+   so nothing blocks walking (v0.10.186 rule), west of the
+   surf board. E folds a paper boat in three creases with
+   the folder cat, then a wind gust meter sweeps: E again
+   in the green launches it south-east over the sea. The
+   boat bobs out to a distance set by gust timing, rings a
+   floating stamp buoy on a perfect launch, then sails
+   back carrying a reply stamp. Six paper colours rotate
+   into a boat atlas; launches / perfects / best distance
+   persist. Rain makes the paper soggy (slower gust,
+   shorter sail, droopier boat). Walking away pauses the
+   gust meter; a sailing boat keeps sailing. Purely local
+   visual/sound: judgement/chart/multiplayer protocol/
+   collision/layout, cabinets/furniture, indoor ~4000K +
+   lights, NPC purple/white pool and tejun untouched,
+   message board stays removed, no fur/tail.
+   Optimisation: table+paper+posts+ring+buoy merged to one
+   vertex-colour mesh, plus sign, cat and boat = 4 idle
+   draws; wake rings are a pooled set shown only while
+   sailing; lazy-built and scene-removed beyond 26m;
+   prompt scan gated to the south-east band. */
+var BOAT190={x:12.6,z:34.3,gy:0.02,px:0,py:0,
+  phase:'idle',fold:0,foldT:0,gustT:0,sailT:0,
+  dist:0,best:0,coolT:0,paused:false,wet:false,
+  launches:0,perfects:0,returns:0,
+  seen:{},nextIdx:0,msg:'',msgT:0,catCd:0,
+  lastResult:'',inScene:false,boatX:0,boatZ:0,
+  body:null,sign:null,cat:null,boat:null,wakes:[],
+  spark:null,sparkPos:null,sparkT:0,wakeT:0,
+  papers:[
+   {k:'white',icon:'🤍',n:'白紙船',col:0xfdf6e8,
+    line:'白紙船帶著回信回來了喵'},
+   {k:'pink',icon:'🌸',n:'櫻粉紙船',col:0xf6c6d8,
+    line:'櫻粉紙船好浪漫喵'},
+   {k:'sky',icon:'🩵',n:'晴空紙船',col:0xbfe3f5,
+    line:'晴空紙船和海同色喵'},
+   {k:'mint',icon:'🍃',n:'薄荷紙船',col:0xc4ecd9,
+    line:'薄荷紙船聞起來涼涼的喵'},
+   {k:'sun',icon:'☀️',n:'暖陽紙船',col:0xf9e2a8,
+    line:'暖陽紙船把黃昏裝回來了喵'},
+   {k:'star',icon:'⭐',n:'星夜紙船',col:0xd8d3f2,
+    line:'星夜紙船載著星星回來喵'}]};
+BOAT190.px=50+BOAT190.x/SX;
+BOAT190.py=50+BOAT190.z/SZ;
+try{var _b190=JSON.parse(
+    localStorage.getItem('boat190')||'{}');
+  BOAT190.seen=_b190.seen||{};
+  BOAT190.launches=_b190.launches||0;
+  BOAT190.perfects=_b190.perfects||0;
+  BOAT190.returns=_b190.returns||0;
+  BOAT190.best=_b190.best||0;
+  BOAT190.nextIdx=(_b190.nextIdx||0)%6;}catch(e){}
+window.__boat190=BOAT190;
+function boat190Save(){
+  try{localStorage.setItem('boat190',
+    JSON.stringify({seen:BOAT190.seen,
+      launches:BOAT190.launches,
+      perfects:BOAT190.perfects,
+      returns:BOAT190.returns,best:BOAT190.best,
+      nextIdx:BOAT190.nextIdx}));}catch(e){}}
+function boat190N(){
+  return Object.keys(BOAT190.seen).length;}
+function boat190Paper(){
+  return BOAT190.papers[BOAT190.nextIdx];}
+function boat190Gust(){
+  return Math.sin(BOAT190.gustT);}
+function boat190Label(){
+  var F=BOAT190,m=boat190Paper();
+  if(F.msgT>0)return F.msg;
+  if(F.phase==='fold')
+    return '⛵ 折'+m.icon+m.n+'中…第 '
+      +Math.min(3,F.fold+1)+'/3 摺,摺紙貓在幫忙';
+  if(F.phase==='ready'){
+    if(F.paused)
+      return '⛵ '+m.icon+m.n+'摺好了,回來等風放流喵';
+    var g=boat190Gust();
+    var meter=g>0.82?'🟩 風正好!按(E)放流'
+      :(g>0.45?'🟨 風快來了…':'⬜ 等一陣風…');
+    return '⛵ '+m.icon+m.n+'・'+meter
+      +(F.wet?'・雨天紙有點軟':'');}
+  if(F.phase==='sail')
+    return '⛵ '+m.icon+m.n+'航行中…已漂 '
+      +F.dist.toFixed(1)+'m,等它帶回信回來';
+  if(F.phase==='done')
+    return '⛵ '+m.icon+m.n+'帶著回信回來了!按(E)摺下一艘'
+      +'・紙船圖鑑 '+boat190N()+'/6';
+  return '⛵ 貓咪紙船放流・按(E)摺'+m.icon+m.n
+    +'・風正好時放流漂最遠'
+    +'・紙船圖鑑 '+boat190N()+'/6'
+    +'・最遠 '+F.best.toFixed(1)+'m';}
+function boat190Build(){
+  var F=BOAT190;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* low folding table on the sand */
+  box(1.5,0.07,0.9,0,0.52,0,0xa9743f);
+  [[-0.65,-0.35],[0.65,-0.35],[-0.65,0.35],
+   [0.65,0.35]].forEach(function(p){
+    box(0.07,0.52,0.07,p[0],0.26,p[1],0x8a5f36);});
+  /* stack of coloured paper sheets */
+  F.papers.forEach(function(m,i){
+    box(0.55,0.012,0.4,-0.42,0.565+i*0.014,0.05,
+      m.col,0,0,(i-2.5)*0.06);});
+  /* pencil pot + stamp pad */
+  var pot=new THREE.CylinderGeometry(0.07,0.06,0.16,10);
+  add(pot,0.55,0.64,-0.25,0x2e8f86);
+  box(0.02,0.22,0.02,0.53,0.76,-0.25,0xf2a541,0.25);
+  box(0.02,0.22,0.02,0.58,0.76,-0.23,0xe85d8a,-0.2);
+  box(0.24,0.04,0.24,0.48,0.58,0.22,0xc94f4f);
+  /* sign posts north-west, standing ring north
+     (player stands on the promenade side looking
+     south-east over the sea) */
+  box(0.06,1.05,0.06,-1.55,0.52,-0.75,0x8a5f36);
+  box(0.06,1.05,0.06,-0.75,0.52,-0.75,0x8a5f36);
+  var ring=new THREE.RingGeometry(0.30,0.37,32);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.012,-1.55,0x7fc4e8);
+  /* floating stamp buoy out at sea (perfect target) */
+  var buoy=new THREE.CylinderGeometry(0.34,0.40,0.22,14);
+  add(buoy,7.5,0.05,7.5,0xe85d4f);
+  var buoyTop=new THREE.CylinderGeometry(0.20,0.20,0.10,14);
+  add(buoyTop,7.5,0.20,7.5,0xfdf6e8);
+  box(0.05,0.55,0.05,7.5,0.48,7.5,0x8a5f36);
+  box(0.34,0.20,0.02,7.68,0.66,7.5,0xffd166);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing north (the player side) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#7fc4e8';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='54px sans-serif';
+  sg.fillText('⛵',72,100);
+  sg.font='bold 44px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('貓咪紙船放流',300,72);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#3a7ca5';
+  sg.fillText('摺好等風正好再放',300,118);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95,0.28),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x-1.15,0.92,F.z-0.75);
+  F.sign.rotation.y=Math.PI;
+  /* folder cat east of the table, facing it */
+  F.cat=see172CatMesh(0xf2e8d8,0x7fc4e8);
+  F.cat.position.set(F.x+1.25,F.gy+0.02,F.z+0.35);
+  F.cat.rotation.y=Math.PI/2-0.4;
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* the paper boat: origami hull from folded planes,
+     rebuilt colour per paper via material colour */
+  var bp=[];
+  function tri(a,b,c,col){
+    var g=new THREE.BufferGeometry();
+    g.setAttribute('position',
+      new THREE.BufferAttribute(new Float32Array(
+        a.concat(b,c)),3));
+    g.computeVertexNormals();
+    bp.push(umb137Paint(g,col));}
+  var W=0xffffff;
+  /* hull sides + ends + centre peak */
+  tri([-0.42,0.10,0],[0.42,0.10,0],[0,0.02,0.20],W);
+  tri([0.42,0.10,0],[-0.42,0.10,0],[0,0.02,-0.20],W);
+  tri([-0.42,0.10,0],[0,0.02,0.20],[0,0.02,-0.20],W);
+  tri([0.42,0.10,0],[0,0.02,-0.20],[0,0.02,0.20],W);
+  tri([-0.16,0.12,0],[0.16,0.12,0],[0,0.42,0],W);
+  tri([0.16,0.12,0],[-0.16,0.12,0],[0,0.42,0],W);
+  tri([-0.42,0.10,0],[-0.16,0.12,0],[0,0.30,0],W);
+  tri([0.16,0.12,0],[0.42,0.10,0],[0,0.30,0],W);
+  F.boat=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.boat.castShadow=true;
+  F.boat.position.set(F.x+0.15,0.56,F.z+0.05);
+  F.boat.visible=false;
+  /* pooled wake rings, shown only while sailing */
+  for(var i=0;i<6;i++){
+    var wg=new THREE.RingGeometry(0.30,0.36,28);
+    wg.rotateX(-Math.PI/2);
+    var wm=new THREE.Mesh(wg,
+      new THREE.MeshBasicMaterial({color:0xeaf7ff,
+        transparent:true,opacity:0,depthWrite:false}));
+    wm.visible=false;wm.userData.t=9;
+    F.wakes.push(wm);}
+  /* sparkles on perfect / return */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.4;
+    F.sparkPos[j*3+1]=Math.random()*0.8;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.0;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xffd166,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,0.7,F.z);}
+function boat190Cat(line){
+  var F=BOAT190,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function boat190Tint(){
+  var F=BOAT190;
+  if(F.boat)F.boat.material.color.setHex(
+    boat190Paper().col);}
+function boat190Return(){
+  var F=BOAT190,m=boat190Paper();
+  F.phase='done';F.returns++;
+  var got=!F.seen[m.k];
+  F.seen[m.k]=1;
+  if(F.dist>F.best)F.best=F.dist;
+  F.lastResult=F.perfect?'perfect-return':'return';
+  F.sparkT=2.0;
+  if(F.boat){
+    F.boat.position.set(F.x+0.15,0.56,F.z+0.05);
+    F.boat.rotation.set(0,0.5,0);}
+  var notes=[659,784,880,1047];
+  notes.forEach(function(f,i){
+    vend123Tone('sine',f,f,0.32,0.035,i*0.11);});
+  vend123Noise(0.5,'bandpass',900,1600,1,0.018,0);
+  F.msg='⛵ '+m.icon+m.n+'漂了 '+F.dist.toFixed(1)
+    +'m 帶著回信回來了'
+    +(got?'・紙船圖鑑 '+boat190N()+'/6':'')
+    +'・最遠 '+F.best.toFixed(1)+'m';
+  F.msgT=4.5;
+  boat190Cat(m.line);
+  boat190Save();
+  updateRidePrompt();}
+function boat190Press(){
+  var F=BOAT190;
+  boat190Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>3.4*3.4)return false;
+  if(F.phase==='idle'||F.phase==='done'){
+    if(F.phase==='done')
+      F.nextIdx=(F.nextIdx+1)%6;
+    F.phase='fold';F.fold=0;F.foldT=0;
+    F.dist=0;F.perfect=false;F.msgT=0;
+    F.lastResult='folding';
+    boat190Tint();
+    if(F.boat){
+      F.boat.visible=true;
+      F.boat.position.set(F.x+0.15,0.56,F.z+0.05);
+      F.boat.rotation.set(0,0.5,0);
+      F.boat.scale.set(1,0.25,1);}
+    vend123Noise(0.25,'bandpass',1800,900,1,0.025,0);
+    boat190Save();
+    updateRidePrompt();return true;}
+  if(F.phase==='ready'&&!F.paused&&F.coolT<=0){
+    F.coolT=0.4;
+    var g=boat190Gust();
+    F.perfect=g>0.82;
+    var base=F.perfect?13.5:(g>0.45?9.5:5.5);
+    F.dist=base*(F.wet?0.7:1);
+    F.phase='sail';F.sailT=0;F.wakeT=0;
+    F.launches++;
+    if(F.perfect)F.perfects++;
+    F.lastResult=F.perfect?'perfect-launch'
+      :(g>0.45?'good-launch':'weak-launch');
+    vend123Noise(0.6,'bandpass',600,1400,1,0.03,0);
+    vend123Tone('sine',784,1175,0.4,0.03,0);
+    if(F.perfect){
+      F.sparkT=1.2;
+      F.msg='⛵ 風正好!'+boat190Paper().icon
+        +boat190Paper().n+'朝郵票浮標漂去喵';
+      F.msgT=3.2;}
+    boat190Save();
+    updateRidePrompt();return true;}
+  return true;}
+function boat190Update(dt){
+  var F=BOAT190;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.coolT>0)F.coolT-=dt;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    boat190Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cat);scene.add(F.boat);
+      F.wakes.forEach(function(w){scene.add(w);});
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cat);scene.remove(F.boat);
+      F.wakes.forEach(function(w){scene.remove(w);});
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>0.85)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  var now=performance.now();
+  if(F.cat)F.cat.rotation.z=
+    Math.sin(now*0.0016)*0.03;
+  if(F.phase==='fold'){
+    F.foldT+=dt;
+    if(F.boat){
+      var fp=Math.min(1,F.foldT/1.8);
+      F.boat.scale.set(1,0.25+0.75*fp,1);
+      F.boat.rotation.y=0.5+fp*0.6;}
+    if(F.foldT>0.6*(F.fold+1)&&F.fold<3){
+      F.fold++;
+      vend123Noise(0.18,'bandpass',2000,1000,1,0.03,0);
+      updateRidePrompt();}
+    if(F.foldT>=1.8){
+      F.phase='ready';F.gustT=0;
+      if(F.boat)F.boat.scale.set(1,1,1);
+      F.msg='⛵ '+boat190Paper().icon
+        +boat190Paper().n+'摺好了,等風正好按(E)放流';
+      F.msgT=2.6;
+      updateRidePrompt();}
+    return;}
+  if(F.phase==='ready'){
+    var wasPaused=F.paused;
+    F.paused=d2>4.8*4.8;
+    if(F.paused!==wasPaused)updateRidePrompt();
+    if(F.paused)return;
+    F.gustT+=dt*(F.wet?1.15:1.5);
+    if(F.boat){
+      F.boat.rotation.z=
+        Math.sin(now*0.004)*0.05
+        *(0.4+Math.max(0,boat190Gust()));
+      F.boat.position.y=0.56
+        +Math.max(0,boat190Gust())*0.03;}
+    if(Math.floor(now/400)!==F._meterTick){
+      F._meterTick=Math.floor(now/400);
+      updateRidePrompt();}
+    return;}
+  if(F.phase==='sail'){
+    F.sailT+=dt;
+    var dur=7.0;
+    var t=Math.min(1,F.sailT/dur);
+    /* out south-east, arc back: distance along the
+       path peaks at t=0.55 then returns to the table */
+    var out=t<0.55?t/0.55:1-(t-0.55)/0.45;
+    out=out*out*(3-2*out);
+    var bx=F.x+0.15+out*F.dist*0.707;
+    var bz=F.z+0.05+out*F.dist*0.707
+      +Math.sin(t*9)*0.25*out;
+    F.boatX=bx;F.boatZ=bz;
+    if(F.boat){
+      var bob=Math.sin(now*0.0035)*0.045;
+      F.boat.visible=true;
+      F.boat.position.set(bx,0.06+bob,bz);
+      F.boat.rotation.y=t<0.55?-Math.PI/4:Math.PI*0.75;
+      F.boat.rotation.z=Math.sin(now*0.0028)*0.10
+        +(F.wet?0.12:0);
+      F.boat.rotation.x=Math.cos(now*0.0031)*0.07;}
+    F.wakeT-=dt;
+    if(F.wakeT<=0){
+      F.wakeT=0.45;
+      for(var i=0;i<F.wakes.length;i++){
+        if(F.wakes[i].userData.t>1.6){
+          F.wakes[i].userData.t=0;
+          F.wakes[i].position.set(bx,0.045,bz);
+          F.wakes[i].visible=true;
+          break;}}}
+    F.wakes.forEach(function(w){
+      if(w.userData.t<=1.6){
+        w.userData.t+=dt;
+        var s=1+w.userData.t*2.2;
+        w.scale.set(s,1,s);
+        w.material.opacity=
+          Math.max(0,0.55*(1-w.userData.t/1.6));
+        if(w.userData.t>1.6)w.visible=false;}});
+    if(F.perfect&&Math.abs(t-0.55)<0.02&&!F._buoyHit){
+      F._buoyHit=true;
+      vend123Tone('sine',1319,1319,0.5,0.04,0);
+      F.sparkT=1.4;
+      if(F.spark)F.spark.position.set(
+        F.x+7.5,0.8,F.z+7.5);}
+    if(t>=1){
+      F._buoyHit=false;
+      if(F.spark)F.spark.position.set(F.x,0.7,F.z);
+      boat190Return();}
+    return;}
+  /* idle / done: boat rests on the table */
+  F.wakes.forEach(function(w){w.visible=false;});}
+window.__boat190state=function(){
+  var F=BOAT190;
+  return {phase:F.phase,fold:F.fold,
+    gust:+boat190Gust().toFixed(3),
+    dist:+F.dist.toFixed(2),best:+F.best.toFixed(2),
+    paused:F.paused,wet:F.wet,perfect:!!F.perfect,
+    launches:F.launches,perfects:F.perfects,
+    returns:F.returns,n:boat190N(),
+    paper:boat190Paper().k,lastResult:F.lastResult,
+    inScene:F.inScene,boatX:+F.boatX.toFixed(2),
+    boatZ:+F.boatZ.toFixed(2),
+    label:boat190Label()};};
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -45686,7 +46429,7 @@ function nearInteract(){
     var dk0=distM(player.px,player.py,LOCK170.px,LOCK170.py);
     if(dk0<3.2)consider('lock170',0,dk0-0.35,
       lock170Label());}
-  if(X(player.px)>-8&&X(player.px)<0
+  if(X(player.px)>-8&&X(player.px)<4
       &&Z(player.py)>8&&Z(player.py)<15){
     var dtp=distM(player.px,player.py,
       TIP182.px,TIP182.py);
@@ -45708,6 +46451,11 @@ function nearInteract(){
       CAIRN185.px,CAIRN185.py);
     if(dca<3.2)consider('cairn185',0,dca-0.35,
       cairn185Label());}
+  if(Z(player.py)>29&&X(player.px)>6&&X(player.px)<16){
+    var dbo=distM(player.px,player.py,
+      BOAT190.px,BOAT190.py);
+    if(dbo<3.2)consider('boat190',0,dbo-0.35,
+      boat190Label());}
   if(X(player.px)<-14&&Z(player.py)>9&&Z(player.py)<19){
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -45941,6 +46689,7 @@ function doInteract(it){
   if(it.kind==='surf183')return surf183Press();
   if(it.kind==='sand184')return sand184Press();
   if(it.kind==='cairn185')return cairn185Press();
+  if(it.kind==='boat190')return boat190Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -47539,6 +48288,340 @@ function angleLerp(a,b,t){
   if(d>Math.PI)d-=Math.PI*2; if(d<-Math.PI)d+=Math.PI*2;
   return a+d*t;
 }
+/* ---- v0.10.188 opening movie: arrive by sea train ---- */
+/* User 2026-12-29: 「開場使用電影視角 主角坐列車來
+   靜音堂 下車時展示靜音島 再把視角慢慢帶到主角」.
+   After the v0.10.156 loading gate, entering plays a
+   letterboxed camera sequence (~22s, any key / tap /
+   skip button skips): the hero sits on the east bench
+   of the arriving sea train (the same first train the
+   four passerby cats ride, v0.10.149), watches the
+   island approach through the west windows, stands and
+   alights onto the east platform when the doors open,
+   the camera pulls back over the sea to reveal the
+   whole island (building front, train, sea), arcs
+   around the east side and settles slowly behind the
+   hero on the deck facing south (lighthouse ahead),
+   then hands control back. Settings toggle 「開場電影」
+   (default on); off = spawn straight on the platform
+   with the first train fast-forwarded to docking.
+   ?intro=0 never plays (platform spawn when the gate
+   was real); ?gate=0 probe bypass keeps the legacy
+   indoor spawn unless ?intro=1 forces the movie.
+   Clock/weather keep running; the train schedule is
+   driven to arrival for the opening only (approach
+   curve compressed, dwell/doors/alighting are the
+   existing logic). Multiplayer publishing is held
+   during the movie. Judgement/chart/multiplayer
+   protocol/collision/cabinets/furniture, indoor
+   ~4000K + lights, NPC pool/tejun untouched; message
+   board / rocks / iron fence / awning stay removed,
+   v0.10.186 prop placement untouched, no fur/tail.
+   Optimisation: DOM letterbox + zero-alloc keyframe
+   camera, no new meshes or draws, cleaned up after. */
+var INTRO188={active:false,phase:'idle',t:0,done:false,
+  seenEnter:false,fastFwd:false,els:null,capText:'',
+  standX:19.05,standZ:16.15,doorZ:15.4,seatX:23.42,
+  seatZ:14.05};
+window.__intro188=INTRO188;
+function intro188Param(){
+  return /[?&]intro=1(&|$)/.test(location.search)?1:
+    (/[?&]intro=0(&|$)/.test(location.search)?0:-1);}
+function intro188GateBypass(){
+  return /[?&]gate=0(&|$)/.test(location.search);}
+function intro188Build(){
+  if(INTRO188.els)return INTRO188.els;
+  var css=document.createElement('style');
+  css.textContent=
+   '.intro188bar{position:fixed;left:0;right:0;height:0;'+
+   'background:#000;z-index:60;transition:height .9s ease;'+
+   'pointer-events:none}'+
+   '#intro188Top{top:0}#intro188Bot{bottom:0}'+
+   'body.intro188 .intro188bar{height:11vh}'+
+   '#intro188Fade{position:fixed;inset:0;background:#000;'+
+   'opacity:0;z-index:59;pointer-events:none;'+
+   'transition:opacity 1.1s ease}'+
+   '#intro188Cap{position:fixed;left:0;right:0;bottom:13vh;'+
+   'text-align:center;color:#fff;z-index:61;'+
+   'font:600 clamp(17px,3.4vw,30px)/1.4 sans-serif;'+
+   'letter-spacing:.35em;text-shadow:0 2px 14px #000;'+
+   'opacity:0;transition:opacity .8s ease;'+
+   'pointer-events:none}'+
+   '#intro188Skip{position:fixed;right:16px;bottom:13vh;'+
+   'z-index:62;display:none;padding:8px 16px;'+
+   'border:1px solid rgba(255,255,255,.65);'+
+   'border-radius:999px;background:rgba(0,0,0,.38);'+
+   'color:#fff;font:14px sans-serif;cursor:pointer}'+
+   'body.intro188 #intro188Skip{display:block}'+
+   'body.intro188 #minimapWrap,body.intro188 #rideBtn,'+
+   'body.intro188 #joy,body.intro188 #jumpBtn,'+
+   'body.intro188 #runBtn,body.intro188 #viewBtn,'+
+   'body.intro188 #emoteBtn,body.intro188 #coinBtn,'+
+   'body.intro188 #clockBox,body.intro188 #mpBadge'+
+   '{display:none!important}';
+  document.head.appendChild(css);
+  function div(id){var d=document.createElement('div');
+    d.id=id;document.body.appendChild(d);return d;}
+  var top=div('intro188Top');top.className='intro188bar';
+  var bot=div('intro188Bot');bot.className='intro188bar';
+  var fade=div('intro188Fade');
+  var cap=div('intro188Cap');
+  var skip=document.createElement('button');
+  skip.id='intro188Skip';skip.type='button';
+  skip.textContent='跳過 ⏭';
+  skip.addEventListener('click',function(e){
+    e.stopPropagation();intro188Skip();});
+  document.body.appendChild(skip);
+  INTRO188.els={top:top,bot:bot,fade:fade,cap:cap,
+    skip:skip};
+  return INTRO188.els;}
+function intro188Caption(s){
+  if(INTRO188.capText===s)return;
+  INTRO188.capText=s;
+  var el=intro188Build();
+  el.cap.style.opacity=s?'1':'0';
+  if(s)el.cap.textContent=s;}
+function intro188PlaceStand(){
+  var I=INTRO188;
+  player.px=50+I.standX/SX;player.py=50+I.standZ/SZ;
+  player.y=TRK132.deckY;player.groundY=TRK132.deckY;
+  player.vy=0;player.grounded=true;player.speedSm=0;
+  player.heading=Math.PI; /* face south: deck, train, lighthouse */
+  localAvatar.sitPose=false;localAvatar.sit=null;
+  localAvatar.benchSway=null;
+  camYaw=Math.PI;camPitch=0.34;
+  camDist=5.2;camDistTarget=5.2;camDistAllowed=5.2;
+  camPos=null;}
+function intro188FastTrain(){
+  var T=TRAIN132;
+  if(T.state==='away'){T.cool=0;T.nextIn=0;
+    INTRO188.fastFwd=true;}
+  else if(T.state==='approach')
+    T.t=Math.max(T.t,17.2); /* dock in ~3.8s */}
+function intro188Start(){
+  var I=INTRO188;
+  if(I.active||I.done)return false;
+  I.active=true;I.phase='ride';I.t=0;
+  sitting={intro188:true}; /* hold hero y vs ground snap */
+  var el=intro188Build();
+  document.body.classList.add('intro188');
+  el.fade.style.transition='none';
+  el.fade.style.opacity='1';
+  requestAnimationFrame(function(){
+    el.fade.style.transition='opacity 1.1s ease';
+    el.fade.style.opacity='0';});
+  intro188Caption('海上列車・往靜音堂');
+  var T=TRAIN132;
+  if(T.state==='away'){T.cool=0;T.nextIn=0;}
+  return true;}
+function intro188Finish(){
+  var I=INTRO188;
+  I.active=false;I.phase='done';I.done=true;
+  if(sitting&&sitting.intro188)sitting=null;
+  document.body.classList.remove('intro188');
+  intro188Caption('');
+  if(I.els)I.els.fade.style.opacity='0';
+  localAvatar.sitPose=false;localAvatar.sit=null;
+  localAvatar.benchSway=null;
+  if(typeof mpSelfName!=='undefined')
+    mpSelfName.visible=true;
+  if(typeof mpSelfBubble!=='undefined')
+    mpSelfBubble.visible=true;}
+function intro188Skip(){
+  var I=INTRO188;
+  if(!I.active||I.t<0.8)return;
+  intro188PlaceStand();
+  intro188FastTrain();
+  intro188Finish();
+  if(typeof updateRidePrompt==='function')
+    updateRidePrompt();}
+window.addEventListener('keydown',function(e){
+  if(!INTRO188.active)return;
+  e.preventDefault();e.stopPropagation();
+  intro188Skip();},true);
+window.addEventListener('pointerdown',function(e){
+  if(!INTRO188.active)return;
+  if(e.target&&e.target.id==='intro188Skip')return;
+  e.preventDefault();e.stopPropagation();
+  intro188Skip();},true);
+/* keyframe helper: keys=[t,x,y,z,lx,ly,lz], smoothstep
+   between segments, writes into preallocated vectors */
+var _i188Pos=new THREE.Vector3(),_i188Look=new THREE.Vector3();
+function intro188Keys(keys,t){
+  var a=keys[0],b=keys[keys.length-1];
+  if(t<=a[0]){a=b=keys[0];}
+  else if(t>=b[0]){a=b=keys[keys.length-1];}
+  else for(var i=0;i<keys.length-1;i++){
+    if(t>=keys[i][0]&&t<=keys[i+1][0]){
+      a=keys[i];b=keys[i+1];break;}}
+  var span=(b[0]-a[0])||1;
+  var k=Math.max(0,Math.min(1,(t-a[0])/span));
+  k=k*k*(3-2*k);
+  _i188Pos.set(a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k,
+    a[3]+(b[3]-a[3])*k);
+  _i188Look.set(a[4]+(b[4]-a[4])*k,a[5]+(b[5]-a[5])*k,
+    a[6]+(b[6]-a[6])*k);}
+/* hero path while alighting: [t,x,y,z,heading,sit] */
+var INTRO188_PATH=[
+  [0.0,23.42,0.52,14.05,-Math.PI/2,1],
+  [0.9,23.42,0.52,14.05,-Math.PI/2,1],
+  [1.7,22.40,0.85,14.60,-Math.PI/2,0],
+  [2.4,21.35,0.85,15.40,-Math.PI/2,0],
+  [3.0,20.55,0.74,15.40,-Math.PI/2,0],
+  [3.7,19.35,0.62,15.75,Math.PI*0.82,0],
+  [4.4,19.05,0.62,16.15,Math.PI,0]];
+function intro188HeroPath(t){
+  var keys=INTRO188_PATH,a=keys[0],b=keys[keys.length-1];
+  if(t<=a[0])a=b=keys[0];
+  else if(t>=b[0])a=b=keys[keys.length-1];
+  else for(var i=0;i<keys.length-1;i++){
+    if(t>=keys[i][0]&&t<=keys[i+1][0]){
+      a=keys[i];b=keys[i+1];break;}}
+  var span=(b[0]-a[0])||1;
+  var k=Math.max(0,Math.min(1,(t-a[0])/span));
+  k=k*k*(3-2*k);
+  var x=a[1]+(b[1]-a[1])*k,y=a[2]+(b[2]-a[2])*k,
+      z=a[3]+(b[3]-a[3])*k;
+  var dh=b[4]-a[4];
+  while(dh>Math.PI)dh-=Math.PI*2;
+  while(dh<-Math.PI)dh+=Math.PI*2;
+  player.px=50+x/SX;player.py=50+z/SZ;
+  player.y=y;player.groundY=y;player.vy=0;
+  player.grounded=true;
+  player.heading=a[4]+dh*k;
+  localAvatar.sitPose=(a[5]&&b[5])?true:false;
+  localAvatar.sit=localAvatar.sitPose?'train':null;
+  var walking=(t>1.0&&t<4.35)?1:0;
+  player.speedSm=walking*1.6;
+  if(walking)walkPhase+=0.016*1.6*Math.PI/1.05;
+  moveBlend=walking;}
+/* runs before train132Update: entry trigger + drive
+   the first train's approach curve during the ride */
+function intro188Pre(rawDt){
+  var I=INTRO188,T=TRAIN132;
+  if(I.fastFwd&&T.state==='approach'){
+    T.t=Math.max(T.t,17.2);I.fastFwd=false;}
+  if(!I.seenEnter){
+    if(!loadGateEntered())return;
+    if(intro188GateBypass()&&intro188Param()!==1){
+      I.seenEnter=true;I.done=true;return;}
+    if(intro188GateBypass()&&
+       !(window.__outdoorReady&&
+         typeof heroTemplate!=='undefined'&&heroTemplate))
+      return; /* ?intro=1: wait for models */
+    I.seenEnter=true;
+    if(intro188Param()===0||!GFX.intro){
+      intro188PlaceStand();intro188FastTrain();
+      I.done=true;return;}
+    intro188Start();
+    return;}
+  if(!I.active)return;
+  var dt=Math.min(0.1,rawDt||0.016);
+  I.t+=dt;
+  if(I.phase==='ride'){
+    if(T.state==='away'){T.cool=0;T.nextIn=0;}
+    else if(T.state==='approach'){
+      var k=0.34+0.66*Math.min(1,I.t/7.5);
+      T.t=Math.max(T.t,k*21);}
+    if(T.state==='dwell'){
+      I.phase='alight';I.t=0;
+      intro188Caption('靜音堂站到了');}
+    else if(I.t>14){ /* train never docked: bail out */
+      intro188PlaceStand();intro188Finish();return;}
+  }else if(I.phase==='alight'){
+    if(I.t>=4.4){I.phase='reveal';I.t=0;
+      intro188Caption('靜音島');}
+  }else if(I.phase==='reveal'){
+    if(I.t>=6.2){I.phase='return';I.t=0;
+      intro188Caption('歡迎來到靜音堂');}
+  }else if(I.phase==='return'){
+    if(I.t>=4.8){
+      intro188PlaceStand();
+      camPos=camera.position.clone();
+      intro188Finish();
+      if(typeof updateRidePrompt==='function')
+        updateRidePrompt();
+      return;}}
+}
+/* runs after the follow camera: hero placement +
+   cinematic camera override */
+function intro188Cam(){
+  var I=INTRO188,T=TRAIN132;
+  if(!I.active)return;
+  if(localAvatar.model)localAvatar.model.visible=true;
+  if(typeof mpSelfName!=='undefined')
+    mpSelfName.visible=false;
+  if(typeof mpSelfBubble!=='undefined')
+    mpSelfBubble.visible=false;
+  player.vy=0;player.grounded=true;
+  if(I.phase==='ride'){
+    var tz=(T.state==='away')?76:T.x;
+    /* seated on the east bench, facing west across the
+       cabin toward the island-side windows */
+    player.px=50+I.seatX/SX;
+    player.py=50+(tz+(I.seatZ-TRK132.stopX))/SZ;
+    player.y=0.52+Math.sin(performance.now()*0.0017)*0.035;
+    player.groundY=player.y;player.speedSm=0;
+    player.heading=-Math.PI/2;
+    localAvatar.sitPose=true;localAvatar.sit='train';
+    moveBlend=0;
+    var k=Math.min(1,I.t/7.5);
+    /* slow dolly down the aisle from the south end:
+       hero profile, cabin interior, island growing in
+       the west windows ahead-left */
+    _i188Pos.set(23.30-k*0.35,2.05-k*0.18,
+      tz+8.6-k*2.4);
+    _i188Look.set(21.6,1.55,tz-3.5+k*1.5);
+  }else if(I.phase==='alight'){
+    intro188HeroPath(I.t);
+    intro188Keys([
+      [0.0,22.95,1.87,24.2,21.6,1.55,14.5],
+      [1.7,22.45,2.00,20.6,20.9,1.45,15.4],
+      [3.0,22.45,2.30,17.9,19.6,1.35,15.6],
+      [3.8,22.30,2.60,15.0,19.2,1.45,16.0],
+      [4.4,24.6,3.10,13.8,19.05,1.55,16.15]],I.t);
+  }else if(I.phase==='reveal'){
+    intro188HeroPath(4.4);
+    intro188Keys([
+      [0.0,24.6,3.10,13.8,19.05,1.55,16.15],
+      [2.2,35.0,9.5,30.0,6.0,2.2,14.0],
+      [4.4,24.0,14.5,48.0,0.0,2.0,13.0],
+      [6.2,9.0,16.5,57.0,-1.0,2.0,12.0]],I.t);
+  }else if(I.phase==='return'){
+    intro188HeroPath(4.4);
+    var ty=1.92*PLAYER_H/2.5+TRK132.deckY*0.65;
+    intro188Keys([
+      [0.0,9.0,16.5,57.0,-1.0,2.0,12.0],
+      [1.8,32.0,12.0,38.0,8.0,2.0,14.0],
+      [3.4,27.5,6.0,9.0,19.05,1.9,16.15],
+      [4.8,I.standX,ty+5.2*Math.sin(0.34),
+       I.standZ-5.2*Math.cos(0.34),
+       I.standX,ty,I.standZ+0.9]],I.t);
+  }
+  camera.position.copy(_i188Pos);
+  camera.lookAt(_i188Look);
+  camPos=camera.position.clone();}
+window.__intro188state=function(){
+  var I=INTRO188;
+  return {active:I.active,phase:I.phase,
+    t:+I.t.toFixed(2),done:I.done,
+    train:TRAIN132.state,trainX:+TRAIN132.x.toFixed(1),
+    player:[+X(player.px).toFixed(2),
+      +Z(player.py).toFixed(2)],
+    cam:[+camera.position.x.toFixed(1),
+      +camera.position.y.toFixed(1),
+      +camera.position.z.toFixed(1)]};};
+window.__intro188Start=intro188Start;
+window.__intro188Skip=intro188Skip;
+
+window.__intro188Step=function(sec){
+  for(var t=0;t<sec;t+=0.1){
+    intro188Pre(0.1);train132Update(0.1);
+    if(typeof updateCatNpcs==='function')
+      updateCatNpcs(0.1,performance.now(),true);
+    if(!INTRO188.active)break;}};
+
+
 var walkPhase=0,moveBlend=0,camPos=null;
 var _camWant=new THREE.Vector3();
 var prev=performance.now(),lastMapDraw=0;
@@ -47587,6 +48670,7 @@ function frame(now){
   if(keys.KeyA||keys.ArrowLeft)r-=1;
   f+=-joyVec.y;r+=joyVec.x;
   if(!loadGateEntered()){f=0;r=0;}
+  if(INTRO188.active){f=0;r=0;} /* v0.10.188 movie */
   var len=Math.hypot(f,r);if(len>1){f/=len;r/=len;}
   var speedM=(keys.ShiftLeft||keys.ShiftRight||touchRunHeld)?FAST_MS:WALK_MS;
   if(typeof CART179!=='undefined'
@@ -47609,7 +48693,9 @@ function frame(now){
   lh128Update(dt); /* v0.10.128 */
   can129Update(dt); /* v0.10.129 */
   flower130Update(dt); /* v0.10.130 */
+  intro188Pre(rawDt); /* v0.10.188 opening movie */
   train132Update(dt); /* v0.10.132 */
+  portal187Update(dt); /* v0.10.187 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
   fish136Update(dt); /* v0.10.136 */
@@ -47654,6 +48740,7 @@ function frame(now){
   surf183Update(dt); /* v0.10.183 */
   sand184Update(dt); /* v0.10.184 */
   cairn185Update(dt); /* v0.10.185 */
+  boat190Update(dt); /* v0.10.190 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -47723,12 +48810,13 @@ function frame(now){
   camera.lookAt(tx+fx*0.9,ty,tz+fz*0.9);
   }
   scope138Cam(dt); /* v0.10.138 eyepiece override */
+  intro188Cam(); /* v0.10.188 cinematic camera */
   indoorCullTick();
   updateDayNight(dt);
   updateAutoDoor(dt);
   updateWCDoors(dt,now);
   if(now-_promptLast>=100){_promptLast=now;updateRidePrompt();}
-  if(typeof mpTick==='function')mpTick(now/1000,dt);
+  if(typeof mpTick==='function'&&!INTRO188.active)mpTick(now/1000,dt); /* v0.10.188 hold sync during movie */
   var mapOpen=full.classList.contains('open');
   if(now-lastMapDraw>50&&!SCOPE138.viewing){lastMapDraw=now; /* v0.10.138 skip under eyepiece */
     /* v0.10.149 optimisation: skip the canvas redraw
@@ -47756,7 +48844,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.185',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.190',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
