@@ -17370,6 +17370,11 @@ var MAP149_MARKERS=[
    [17.55,26.20,'⚖ 行李秤重','#2e8f86',14,14],
    [14.70,-11.50,'🧶 毛線球','#e85d8a',13,-12],
    [-11.50,-17.00,'🧦 風向袋','#f28b3c',-13,-18],
+   [-17.60,10.20,'🏄 衝浪板出租','#2e8f86',-14,10],
+   [17.55,23.05,'🧳 失物招領','#2e8f86',14,-14],
+   [-5.50,32.90,'🗺️ 沙灘尋寶圖','#d9a441',-14,14],
+   [9.50,-16.70,'🔭 星空望遠台','#7fe8e0',14,-14],
+   [17.55,19.90,'🧩 候車拼圖','#e85d8a',14,14],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -47869,6 +47874,1882 @@ window.__wind195state=function(){
     label:wind195Label()};};
 
 
+/* ---- v0.10.196 cat surfboard rental (interaction
+   loop) ---- West shore sand at (-17.6,10.2), between
+   the grill (-17.6,6.4) and the shell sand art
+   (-17.85,13.8), west of the building, so nothing
+   blocks walking (v0.10.186 rule). Press E to rent
+   the next board: the rental cat slides it off the
+   rack, you paddle out and ride one full ellipse
+   circuit off the west shore standing on the board.
+   Three wave crests roll under you on the circuit;
+   press E as a crest peaks to lean into it (perfect
+   in the green zone, a splashy wobble if you lean
+   with no wave under you). Glide back to shore, step
+   off, and the cat racks the board again. Six board
+   designs into a board atlas, unseen first; rentals /
+   perfect leans / best circuit persist. Rain makes
+   bigger, faster waves (shorter circuit, narrower
+   crest window). Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched, message
+   board/rocks/iron fence/awning stay removed, no
+   fur/tail. Optimisation: rack + spare boards + sign
+   posts + crate + ring merged to one vertex-colour
+   mesh, plus sign, cat, board and stripe = 5 idle
+   draws (sparkles only on a perfect lean / clean
+   circuit); lazy-built and scene-removed beyond 26m;
+   prompt scan gated to the west-shore band; no new
+   light. */
+var SURF196={x:-17.6,z:10.2,gy:0,px:0,py:0,
+  phase:'idle',t:0,dur:15,wet:false,kindIdx:0,
+  peaks:[0.30,0.55,0.80],leaned:[],perfectsRun:0,
+  goodsRun:0,rentals:0,perfects:0,bestRun:-1,seen:{},
+  msg:'',msgT:0,catCd:0,lastResult:'',inScene:false,
+  body:null,sign:null,cat:null,board:null,boardMat:null,
+  spark:null,sparkPos:null,sparkT:0,_tick:0,wobble:0,
+  kinds:[
+   {k:'sakura',icon:'🌸',n:'櫻粉浪板',col:0xf2a7c3,
+    cat:'櫻粉板配海浪,拍照最好看喵'},
+   {k:'sky',icon:'🩵',n:'晴空浪板',col:0x7fc4e8,
+    cat:'晴空板今天跟天空同色喵'},
+   {k:'mint',icon:'🍃',n:'薄荷浪板',col:0x8fe3c0,
+    cat:'薄荷板涼涼的,夏天專用喵'},
+   {k:'sun',icon:'☀️',n:'暖陽浪板',col:0xf4b942,
+    cat:'暖陽板在黃昏會發金光喵'},
+   {k:'grape',icon:'🍇',n:'葡萄浪板',col:0xb79ced,
+    cat:'葡萄板是夜貓子的最愛喵'},
+   {k:'coral',icon:'🪸',n:'珊瑚浪板',col:0xf27059,
+    cat:'珊瑚板最穩,新手也站得住喵'}]};
+SURF196.px=50+SURF196.x/SX;
+SURF196.py=50+SURF196.z/SZ;
+try{var _s196=JSON.parse(
+    localStorage.getItem('surf196')||'{}');
+  SURF196.seen=_s196.seen||{};
+  SURF196.rentals=_s196.rentals||0;
+  SURF196.perfects=_s196.perfects||0;
+  SURF196.bestRun=(_s196.bestRun==null?-1:_s196.bestRun);
+  }catch(e){}
+window.__surf196=SURF196;
+function surf196Save(){
+  try{localStorage.setItem('surf196',
+    JSON.stringify({seen:SURF196.seen,
+      rentals:SURF196.rentals,
+      perfects:SURF196.perfects,
+      bestRun:SURF196.bestRun}));}catch(e){}}
+function surf196N(){
+  return Object.keys(SURF196.seen).length;}
+function surf196Kind(){
+  return SURF196.kinds[SURF196.kindIdx];}
+function surf196Pick(){
+  for(var i=0;i<SURF196.kinds.length;i++)
+    if(!SURF196.seen[SURF196.kinds[i].k])return i;
+  return SURF196.rentals%SURF196.kinds.length;}
+function surf196U(){
+  return Math.min(1,SURF196.t/SURF196.dur);}
+function surf196Lift(){
+  var F=SURF196,u=surf196U(),best=0;
+  var sig=F.wet?0.045:0.06;
+  for(var i=0;i<F.peaks.length;i++){
+    var d=(u-F.peaks[i])/sig;
+    var v=Math.exp(-d*d);
+    if(v>best)best=v;}
+  return best;}
+function surf196Label(){
+  var F=SURF196,kd=surf196Kind();
+  if(F.msgT>0&&F.phase!=='ride')return F.msg;
+  if(F.phase==='ride'){
+    var lift=surf196Lift();
+    var bar='';
+    for(var i=0;i<10;i++)
+      bar+=i<Math.round(lift*10)?'▓':'░';
+    var zw=lift>=0.75?'🟩 浪頭到了!按(E)壓板'
+      :(lift>=0.4?'🟨 浪在抬升…':'⬜ 划水等浪…');
+    return '🏄 '+kd.icon+kd.n+' '+bar+' '+zw
+      +'・壓板 '+F.leaned.length+'/3';}
+  if(F.phase==='return')
+    return '🏄 貓咪把'+kd.n+'收回架上喵';
+  return '🏄 貓咪衝浪板出租・按(E)租板下水'
+    +'・浪板圖鑑 '+surf196N()+'/6'
+    +'・已租 '+F.rentals+' 次';}
+function surf196BoardHome(){
+  var F=SURF196;
+  if(!F.board)return;
+  F.board.position.set(F.x+0.18,F.gy+1.02,F.z);
+  F.board.rotation.set(-1.32,Math.PI/2,0.10);}
+function surf196Build(){
+  var F=SURF196;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* rack: two posts, two crossbars, feet */
+  box(0.09,1.9,0.09,0,0.95,-1.15,0x8a5a2c);
+  box(0.09,1.9,0.09,0,0.95,1.15,0x8a5a2c);
+  box(0.07,0.07,2.4,0.10,1.72,0,0xa06a34);
+  box(0.07,0.07,2.4,0.16,0.42,0,0xa06a34);
+  box(0.55,0.07,0.16,0.05,0.04,-1.15,0x8a5a2c);
+  box(0.55,0.07,0.16,0.05,0.04,1.15,0x8a5a2c);
+  /* spare boards leaning on the rack, north and south
+     of the hero board slot in the middle */
+  var spare=[[-0.78,0x7fc4e8],[-0.40,0xf4b942],
+    [0.42,0x8fe3c0],[0.80,0xb79ced]];
+  for(var b=0;b<spare.length;b++){
+    var bd=new THREE.SphereGeometry(1,14,10);
+    bd.scale(0.045,1.02,0.30);
+    bd.rotateZ(0.06);
+    add(bd,0.14,1.0,spare[b][0],spare[b][1]);
+    var st2=new THREE.SphereGeometry(1,10,8);
+    st2.scale(0.02,0.92,0.07);
+    add(st2,0.19,1.0,spare[b][0],0xfdf6e8);}
+  /* rental crate with wax blocks and a towel east of
+     the rack */
+  box(0.6,0.06,0.45,0.95,0.32,1.05,0xa06a34);
+  box(0.6,0.36,0.05,0.95,0.16,1.25,0xb07a3f);
+  box(0.6,0.36,0.05,0.95,0.16,0.85,0xb07a3f);
+  box(0.05,0.36,0.45,0.68,0.16,1.05,0xb07a3f);
+  box(0.05,0.36,0.45,1.22,0.16,1.05,0xb07a3f);
+  box(0.16,0.07,0.16,0.82,0.39,1.0,0xfdf6e8,0,0,0.3);
+  box(0.16,0.07,0.16,1.08,0.39,1.12,0xf2a7c3,0,0,-0.2);
+  box(0.5,0.04,0.34,1.05,0.03,-1.05,0x2e8f86,0,0,0.15);
+  box(0.5,0.045,0.10,1.05,0.035,-1.05,0xfdf6e8,0,0,0.15);
+  /* standing ring where the renter waits */
+  var ring=new THREE.RingGeometry(0.52,0.60,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,1.75,0.015,0,0x2e8f86);
+  /* sign posts east of the rack */
+  box(0.06,1.5,0.06,0.85,0.75,-0.72,0x8a5a2c);
+  box(0.06,1.5,0.06,0.85,0.75,0.72,0x8a5a2c);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing east (+x) toward the island approach;
+     rotateY(+90deg) puts local +x toward north, which
+     is the east viewer's right, so text is not
+     mirrored (verified in close-up) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#2e8f86';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='56px sans-serif';
+  sg.fillText('🏄',66,100);
+  sg.font='bold 40px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('衝浪板出租',306,66);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#1e6a62';
+  sg.fillText('租板下水・浪頭按 E 壓板',306,112);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5,0.44),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x+0.85,F.gy+1.42,F.z);
+  F.sign.rotation.y=Math.PI/2;
+  /* hero board: flattened ellipsoid + fin, plain
+     material so the colour follows the rented design,
+     white stripe on the deck */
+  F.board=new THREE.Group();
+  F.board.rotation.order='YXZ';
+  F.boardMat=new THREE.MeshStandardMaterial({
+    color:surf196Kind().col,roughness:0.45,
+    metalness:0.0});
+  var bg=new THREE.SphereGeometry(1,18,12);
+  bg.scale(0.30,0.045,1.08);
+  var bm=new THREE.Mesh(bg,F.boardMat);
+  bm.castShadow=true;
+  F.board.add(bm);
+  var fin=new THREE.BoxGeometry(0.02,0.16,0.22);
+  var fm=new THREE.Mesh(fin,F.boardMat);
+  fm.position.set(0,-0.10,-0.82);
+  F.board.add(fm);
+  var sg1=new THREE.SphereGeometry(1,12,8);
+  sg1.scale(0.07,0.02,0.95);sg1.translate(0,0.035,0);
+  var sg2=new THREE.SphereGeometry(1,12,8);
+  sg2.scale(0.07,0.02,0.95);sg2.translate(0,-0.035,0);
+  var stripe=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries([sg1,sg2]),
+    new THREE.MeshStandardMaterial({color:0xfdf6e8,
+      roughness:0.5,metalness:0.0}));
+  F.board.add(stripe);
+  surf196BoardHome();
+  /* rental cat by the crate, facing east (the renter) */
+  F.cat=see172CatMesh(0xfdf6e8,0x2e8f86);
+  F.cat.position.set(F.x+0.45,F.gy+0.02,F.z-1.60);
+  F.cat.rotation.y=Math.PI/2;
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* sparkles on a perfect lean / clean circuit */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.4;
+    F.sparkPos[j*3+1]=Math.random()*1.4;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.4;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0x7fd4ff,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x+1.0,F.gy+1.2,F.z);}
+function surf196Cat(line){
+  var F=SURF196,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function surf196Finish(){
+  var F=SURF196,kd=surf196Kind();
+  F.phase='return';F.t=0;
+  F.rentals++;
+  F.perfects+=F.perfectsRun;
+  var score=F.perfectsRun*2+F.goodsRun;
+  if(score>F.bestRun)F.bestRun=score;
+  var got=!F.seen[kd.k];
+  F.seen[kd.k]=1;
+  var verdict=F.perfectsRun>=3?'完美衝浪!三個浪頭全壓中'
+    :(F.perfectsRun>=1?'衝得漂亮!'
+      :(F.goodsRun>=1?'穩穩騎回來了':'一路划水回來喵'));
+  F.msg='🏄 '+verdict+' '+kd.icon+kd.n
+    +'・完美壓板 '+F.perfectsRun+'/3'
+    +(got?'・浪板圖鑑 '+surf196N()+'/6':'')
+    +'・已租 '+F.rentals+' 次';
+  F.msgT=5.0;
+  F.lastResult='ride-p'+F.perfectsRun+'-g'+F.goodsRun;
+  if(F.perfectsRun>=2){
+    F.sparkT=2.0;
+    [880,1175,1568].forEach(function(f,i){
+      vend123Tone('sine',f,f,0.3,0.03,i*0.11);});}
+  /* step off onto the sand east of the rack, facing
+     the sea and the rental cat */
+  player.px=50+(F.x+1.75)/SX;
+  player.py=50+F.z/SZ;
+  player.y=0;player.groundY=0;player.vy=0;
+  player.heading=-Math.PI/2;
+  surf196Cat(kd.cat);
+  surf196Save();
+  updateRidePrompt();}
+function surf196Press(){
+  var F=SURF196;
+  surf196Build();
+  if(F.phase==='ride'){
+    var u=surf196U(),lift=surf196Lift();
+    var idx=-1,bd=1e9;
+    for(var i=0;i<F.peaks.length;i++){
+      if(F.leaned.indexOf(i)>=0)continue;
+      var d=Math.abs(u-F.peaks[i]);
+      if(d<bd){bd=d;idx=i;}}
+    if(idx<0||bd>0.14){
+      F.wobble=1;
+      F.lastResult='lean-splash';
+      vend123Noise(0.3,'bandpass',600,300,1,0.04,0);
+      updateRidePrompt();return true;}
+    F.leaned.push(idx);
+    if(lift>=0.75){
+      F.perfectsRun++;
+      F.lastResult='lean-perfect-'+F.leaned.length;
+      F.sparkT=1.2;
+      vend123Tone('sine',1046,1568,0.25,0.03,0);
+    }else if(lift>=0.4){
+      F.goodsRun++;
+      F.lastResult='lean-good-'+F.leaned.length;
+      vend123Tone('sine',784,1046,0.2,0.03,0);
+    }else{
+      F.wobble=1;
+      F.lastResult='lean-early-'+F.leaned.length;
+      vend123Noise(0.3,'bandpass',600,300,1,0.04,0);}
+    vend123Noise(0.35,'bandpass',500,1200,1,0.03,0);
+    updateRidePrompt();return true;}
+  if(F.phase!=='idle')return true;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>3.6*3.6)return false;
+  F.kindIdx=surf196Pick();
+  if(F.boardMat)F.boardMat.color.setHex(surf196Kind().col);
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  F.dur=F.wet?12:15;
+  F.leaned=[];F.perfectsRun=0;F.goodsRun=0;
+  F.wobble=0;F.msgT=0;F.t=0;
+  F.phase='ride';
+  F.lastResult='rent-'+surf196Kind().k;
+  vend123Noise(0.5,'bandpass',400,900,1,0.035,0);
+  vend123Tone('sine',659,880,0.25,0.03,0.05);
+  updateRidePrompt();return true;}
+function surf196Update(dt){
+  var F=SURF196;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.wobble>0)F.wobble=Math.max(0,F.wobble-dt*1.4);
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26||F.phase==='ride'){
+    surf196Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cat);scene.add(F.board);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cat);scene.remove(F.board);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      if(F.phase==='ride'&&F.board)
+        F.spark.position.set(F.board.position.x,
+          F.board.position.y+0.4,F.board.position.z);
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>1.4)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  if(F.cat){
+    var excited=F.phase==='ride';
+    F.cat.rotation.z=Math.sin(now*(excited?0.010:0.0016))
+      *(excited?0.08:0.03);
+    F.cat.position.y=F.gy+0.02
+      +Math.abs(Math.sin(now*(excited?0.007:0.0022)))
+      *(excited?0.07:0.03);}
+  if(F.phase==='ride'){
+    F.t+=dt;
+    var u=surf196U();
+    var a=u*Math.PI*2;
+    var cx=F.x-3.3,cz=F.z,rx=2.5,rz=5.2;
+    var bx=cx+rx*Math.cos(a);
+    var bz=cz-rz*Math.sin(a);
+    var vx=-rx*Math.sin(a),vz=-rz*Math.cos(a);
+    var lift=surf196Lift();
+    var by=0.10+lift*0.38
+      +Math.sin(now*0.004)*0.04;
+    if(F.board){
+      F.board.position.set(bx,by,bz);
+      F.board.rotation.y=Math.atan2(vx,vz);
+      F.board.rotation.x=-lift*0.22;
+      F.board.rotation.z=Math.sin(now*0.005)*0.06
+        +F.wobble*Math.sin(now*0.03)*0.35;}
+    player.px=50+bx/SX;
+    player.py=50+bz/SZ;
+    player.y=by+0.06;player.groundY=by+0.06;
+    player.vy=0;
+    player.heading=Math.atan2(vx,-vz);
+    if(Math.floor(F.t*12)!==F._tick){
+      F._tick=Math.floor(F.t*12);
+      updateRidePrompt();}
+    if(u>=1)surf196Finish();
+    return;}
+  if(F.phase==='return'){
+    F.t+=dt;
+    var ru=Math.min(1,F.t/1.6);
+    var e=ru*ru*(3-2*ru);
+    if(F.board){
+      var sx=F.x-0.8,sz=F.z;
+      F.board.position.set(
+        sx+(F.x+0.18-sx)*e,
+        0.12+(1.02-0.12)*e,sz);
+      F.board.rotation.y=(Math.PI/2)*e;
+      F.board.rotation.x=-1.32*e;
+      F.board.rotation.z=0.10*e;}
+    if(ru>=1){
+      F.phase='idle';F.t=0;
+      surf196BoardHome();
+      updateRidePrompt();}
+    return;}}
+window.__surf196state=function(){
+  var F=SURF196;
+  return {phase:F.phase,kind:surf196Kind().k,
+    u:surf196U(),lift:surf196Lift(),wet:F.wet,
+    leaned:F.leaned.slice(),
+    perfectsRun:F.perfectsRun,goodsRun:F.goodsRun,
+    rentals:F.rentals,perfects:F.perfects,
+    bestRun:F.bestRun,n:surf196N(),
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:surf196Label()};};
+
+
+
+/* ---- v0.10.197 cat lost-and-found box (interaction
+   loop) ---- East platform west edge at (17.55,23.05),
+   gap between the luggage cart (17.5,21.55) and the
+   departure bell (17.5,24.6); deck walkway east stays
+   clear (v0.10.186 rule). Press E: the keeper cat lifts
+   the next lost item out of the box and reads its clue;
+   three candidate owners cycle highlighted in the
+   prompt, press E when the right owner is lit to return
+   it (first try = perfect, sparkles). Wrong owner: the
+   cat shakes its head, three misses and the cat tells
+   you. Six lost items into an atlas, unseen first;
+   returns / first-try / best streak persist. Rain:
+   items come in damp and the owner cycle runs faster.
+   Walking beyond 4.8m pauses the cycle. Purely local
+   visual/sound: judgement/chart/multiplayer protocol/
+   collision/layout, cabinets/furniture, indoor ~4000K
+   + lights, NPC purple/white pool and tejun untouched,
+   message board/rocks/iron fence/awning stay removed,
+   no fur/tail. Optimisation: box + lid + posts + crate
+   + ring merged to one vertex-colour mesh, plus sign,
+   cat and item = 4 idle draws (sparkles only on a
+   first-try return); lazy-built and scene-removed
+   beyond 26m; prompt scan gated to the south platform
+   band; no new light. */
+var LOST197={x:17.55,z:23.05,gy:0.62,px:0,py:0,
+  phase:'idle',t:0,wet:false,kindIdx:0,hi:0,hiT:0,
+  tries:0,returns:0,firsts:0,streak:0,bestStreak:0,
+  seen:{},msg:'',msgT:0,catCd:0,lastResult:'',
+  paused:false,inScene:false,body:null,sign:null,
+  cat:null,item:null,itemMat:null,spark:null,
+  sparkPos:null,sparkT:0,_tick:0,shake:0,
+  kinds:[
+   {k:'umbrella',icon:'☂️',n:'黃色雨傘',col:0xf4b942,
+    clue:'傘柄刻著一條小魚',owner:1,
+    cand:['燈塔守望貓','借傘的路人貓','冰淇淋攤貓'],
+    cat:'傘回來了,下雨不用淋喵'},
+   {k:'glove',icon:'🧤',n:'紅色手套',col:0xd23b2e,
+    clue:'只剩左手那一隻',owner:2,
+    cand:['太鼓貓','列車車長貓','堆石塔的貓'],
+    cat:'左手終於不冷了喵'},
+   {k:'ticket',icon:'🎫',n:'紀念票根',col:0xf2a7c3,
+    clue:'票面蓋著月台章',owner:0,
+    cand:['集章散步貓','店員 Yu','扭蛋機貓'],
+    cat:'票根是回憶,不能丟喵'},
+   {k:'scarf',icon:'🧣',n:'藍色圍巾',col:0x4a7fc9,
+    clue:'還留著海風的味道',owner:2,
+    cand:['衝浪板出租貓','貝殼電話亭貓','風向袋觀測貓'],
+    cat:'圍巾回來,冬天穩了喵'},
+   {k:'key',icon:'🔑',n:'小銅鑰匙',col:0xd9a441,
+    clue:'鑰匙圈是貝殼形狀',owner:1,
+    cand:['行李寄放櫃貓','貝殼沙畫貓','夾娃娃機貓'],
+    cat:'鑰匙找到了,箱子能開了喵'},
+   {k:'plush',icon:'🧸',n:'小貓玩偶',col:0xb79ced,
+    clue:'耳朵縫過一次',owner:0,
+    cand:['拍貼機前的貓','黑膠試聽貓','小費罐貓'],
+    cat:'玩偶回來了,今晚好睡喵'}]};
+LOST197.px=50+LOST197.x/SX;
+LOST197.py=50+LOST197.z/SZ;
+try{var _s197=JSON.parse(
+    localStorage.getItem('lost197')||'{}');
+  LOST197.seen=_s197.seen||{};
+  LOST197.returns=_s197.returns||0;
+  LOST197.firsts=_s197.firsts||0;
+  LOST197.bestStreak=_s197.bestStreak||0;
+  }catch(e){}
+window.__lost197=LOST197;
+function lost197Save(){
+  try{localStorage.setItem('lost197',
+    JSON.stringify({seen:LOST197.seen,
+      returns:LOST197.returns,
+      firsts:LOST197.firsts,
+      bestStreak:LOST197.bestStreak}));}catch(e){}}
+function lost197N(){
+  return Object.keys(LOST197.seen).length;}
+function lost197Kind(){
+  return LOST197.kinds[LOST197.kindIdx];}
+function lost197Pick(){
+  for(var i=0;i<LOST197.kinds.length;i++)
+    if(!LOST197.seen[LOST197.kinds[i].k])return i;
+  return LOST197.returns%LOST197.kinds.length;}
+function lost197Label(){
+  var F=LOST197,kd=lost197Kind();
+  if(F.msgT>0&&F.phase!=='guess')return F.msg;
+  if(F.phase==='guess'){
+    var c='';
+    for(var i=0;i<3;i++)
+      c+=(i===F.hi?'【'+kd.cand[i]+'】':kd.cand[i])
+        +(i<2?'・':'');
+    return '🧳 '+kd.icon+kd.n+'「'+kd.clue+'」'
+      +'・失主是誰? '+c+' 按(E)歸還'
+      +(F.tries?'・已猜 '+F.tries+' 次':'')
+      +(F.paused?'・走近一點繼續':'');}
+  if(F.phase==='done')
+    return '🧳 貓咪把失物登記好了喵';
+  return '🧳 貓咪失物招領・按(E)看下一件失物'
+    +'・失物圖鑑 '+lost197N()+'/6'
+    +'・已歸還 '+F.returns+' 件';}
+function lost197ItemHome(){
+  var F=LOST197;
+  if(!F.item)return;
+  F.item.position.set(F.x,F.gy+0.78,F.z);
+  F.item.rotation.set(0,0.4,0);}
+function lost197Build(){
+  var F=LOST197;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* open lost-and-found box: base, four walls, rim,
+     lid leaning open against the west side */
+  box(0.95,0.07,0.70,0,0.30,0,0x2e8f86);
+  box(0.95,0.55,0.06,0,0.58,0.34,0x35a396);
+  box(0.95,0.55,0.06,0,0.58,-0.34,0x35a396);
+  box(0.06,0.55,0.70,0.46,0.58,0,0x2e8f86);
+  box(0.06,0.55,0.70,-0.46,0.58,0,0x2e8f86);
+  box(1.03,0.06,0.78,0,0.88,0,0xfdf6e8);
+  box(0.95,0.05,0.70,-0.62,0.72,0,0x2e8f86,1.15);
+  box(0.08,0.30,0.08,-0.40,0.15,0.28,0x8a5a2c);
+  box(0.08,0.30,0.08,0.40,0.15,0.28,0x8a5a2c);
+  box(0.08,0.30,0.08,-0.40,0.15,-0.28,0x8a5a2c);
+  box(0.08,0.30,0.08,0.40,0.15,-0.28,0x8a5a2c);
+  /* waiting items peeking inside the box */
+  var peek=[[0xf4b942,-0.25,0.12],[0xd23b2e,0.05,-0.14],
+    [0x4a7fc9,0.28,0.10]];
+  for(var b=0;b<peek.length;b++){
+    var pg=new THREE.SphereGeometry(1,10,8);
+    pg.scale(0.13,0.10,0.13);
+    add(pg,peek[b][1],0.92,peek[b][2],peek[b][0]);}
+  /* tag crate south of the box */
+  box(0.5,0.05,0.38,0.1,0.26,0.85,0xa06a34);
+  box(0.5,0.28,0.05,0.1,0.13,1.02,0xb07a3f);
+  box(0.5,0.28,0.05,0.1,0.13,0.68,0xb07a3f);
+  box(0.2,0.03,0.14,0.02,0.31,0.85,0xfdf6e8,0,0,0.3);
+  box(0.2,0.03,0.14,0.2,0.33,0.9,0xf2a7c3,0,0,-0.2);
+  /* standing ring east of the box on the deck */
+  var ring=new THREE.RingGeometry(0.42,0.50,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,1.25,0.015,0,0x2e8f86);
+  /* sign posts east of the box */
+  box(0.06,1.4,0.06,0.72,0.70,-0.62,0x8a5a2c);
+  box(0.06,1.4,0.06,0.72,0.70,0.62,0x8a5a2c);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing east (+x) toward the deck walkway;
+     rotateY(+90deg) as on the surf196 sign, text not
+     mirrored (verified in close-up) */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#2e8f86';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='56px sans-serif';
+  sg.fillText('🧳',66,100);
+  sg.font='bold 40px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('失物招領',306,66);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#1e6a62';
+  sg.fillText('看線索・按 E 還給失主',306,112);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.40),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x+0.72,F.gy+1.32,F.z);
+  F.sign.rotation.y=Math.PI/2;
+  /* hero item lifted out of the box, recoloured per
+     lost item, with a paper tag */
+  F.item=new THREE.Group();
+  F.itemMat=new THREE.MeshStandardMaterial({
+    color:lost197Kind().col,roughness:0.55,
+    metalness:0.0});
+  var ig=new THREE.SphereGeometry(1,14,10);
+  ig.scale(0.20,0.16,0.20);
+  var im=new THREE.Mesh(ig,F.itemMat);
+  im.castShadow=true;
+  F.item.add(im);
+  var tg=new THREE.BoxGeometry(0.16,0.10,0.01);
+  var tm=new THREE.Mesh(tg,
+    new THREE.MeshStandardMaterial({color:0xfdf6e8,
+      roughness:0.8,metalness:0.0}));
+  tm.position.set(0.16,-0.14,0.10);
+  tm.rotation.z=0.4;
+  F.item.add(tm);
+  lost197ItemHome();
+  /* keeper cat north of the box, facing east */
+  F.cat=see172CatMesh(0xfdf6e8,0x2e8f86);
+  F.cat.position.set(F.x+0.35,F.gy+0.02,F.z-1.05);
+  F.cat.rotation.y=Math.PI/2;
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* sparkles on a first-try return */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.2;
+    F.sparkPos[j*3+1]=Math.random()*1.2;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.2;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xffd97f,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x+0.6,F.gy+1.1,F.z);}
+function lost197Cat(line){
+  var F=LOST197,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function lost197Finish(firstTry,told){
+  var F=LOST197,kd=lost197Kind();
+  F.phase='done';F.t=0;
+  F.returns++;
+  if(firstTry){F.firsts++;F.streak++;
+    if(F.streak>F.bestStreak)F.bestStreak=F.streak;
+  }else F.streak=0;
+  var got=!F.seen[kd.k];
+  F.seen[kd.k]=1;
+  F.msg='🧳 '+(told?'貓咪告訴你:是'+kd.cand[kd.owner]
+      :(firstTry?'一眼認出失主!':'物歸原主!'))
+    +' '+kd.icon+kd.n+'還給'+kd.cand[kd.owner]
+    +(got?'・失物圖鑑 '+lost197N()+'/6':'')
+    +'・已歸還 '+F.returns+' 件';
+  F.msgT=5.0;
+  F.lastResult='return-'+kd.k
+    +(firstTry?'-first':(told?'-told':''));
+  if(firstTry){
+    F.sparkT=1.6;
+    [880,1175,1568].forEach(function(f,i){
+      vend123Tone('sine',f,f,0.3,0.03,i*0.11);});}
+  else vend123Tone('sine',784,1046,0.25,0.03,0);
+  lost197Cat(kd.cat);
+  lost197Save();
+  updateRidePrompt();}
+function lost197Press(){
+  var F=LOST197;
+  lost197Build();
+  if(F.phase==='guess'){
+    if(F.paused)return true;
+    var kd=lost197Kind();
+    if(F.hi===kd.owner){
+      lost197Finish(F.tries===0,false);
+      return true;}
+    F.tries++;
+    F.shake=1;
+    F.lastResult='wrong-'+F.tries;
+    vend123Tone('sine',330,262,0.22,0.03,0);
+    if(F.tries>=3)lost197Finish(false,true);
+    updateRidePrompt();return true;}
+  if(F.phase!=='idle')return true;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>2.9*2.9)return false;
+  F.kindIdx=lost197Pick();
+  if(F.itemMat)F.itemMat.color.setHex(lost197Kind().col);
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  F.tries=0;F.hi=0;F.hiT=0;F.msgT=0;F.t=0;
+  F.paused=false;
+  F.phase='guess';
+  F.lastResult='show-'+lost197Kind().k;
+  vend123Noise(0.3,'bandpass',500,1000,1,0.03,0);
+  vend123Tone('sine',659,880,0.2,0.03,0.05);
+  updateRidePrompt();return true;}
+function lost197Update(dt){
+  var F=LOST197;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.shake>0)F.shake=Math.max(0,F.shake-dt*1.6);
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    lost197Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cat);scene.add(F.item);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cat);scene.remove(F.item);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>1.2)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  F.paused=(F.phase==='guess'&&d2>4.8*4.8);
+  if(F.phase==='guess'&&!F.paused){
+    F.hiT+=dt;
+    var step=F.wet?0.68:0.95;
+    if(F.hiT>=step){
+      F.hiT=0;F.hi=(F.hi+1)%3;
+      vend123Tone('sine',523,523,0.06,0.012,0);
+      updateRidePrompt();}}
+  if(F.item){
+    var lift=F.phase==='guess'?0.55
+      :(F.phase==='done'?0.15:0);
+    var bob=F.phase==='guess'
+      ?Math.sin(now*0.004)*0.05:0;
+    F.item.position.set(F.x,
+      F.gy+0.78+lift+bob,F.z);
+    F.item.rotation.y=0.4
+      +(F.phase==='guess'?now*0.0006%6.28:0)
+      +F.shake*Math.sin(now*0.04)*0.3;}
+  if(F.cat){
+    var excited=F.phase==='guess';
+    F.cat.rotation.z=Math.sin(now*(excited?0.010:0.0016))
+      *(excited?0.08:0.03)
+      -F.shake*Math.sin(now*0.05)*0.12;
+    F.cat.position.y=F.gy+0.02
+      +Math.abs(Math.sin(now*(excited?0.007:0.0022)))
+      *(excited?0.07:0.03);}
+  if(F.phase==='done'){
+    F.t+=dt;
+    if(F.t>=1.6){
+      F.phase='idle';F.t=0;
+      lost197ItemHome();
+      updateRidePrompt();}}}
+window.__lost197state=function(){
+  var F=LOST197;
+  return {phase:F.phase,kind:lost197Kind().k,
+    hi:F.hi,owner:lost197Kind().owner,
+    tries:F.tries,wet:F.wet,paused:F.paused,
+    returns:F.returns,firsts:F.firsts,
+    bestStreak:F.bestStreak,n:lost197N(),
+    lastResult:F.lastResult,inScene:F.inScene,
+    label:lost197Label()};};
+
+
+
+/* ---- v0.10.198 cat beach treasure map (interaction
+   loop) ---- South-shore sand at (-5.5,32.9), gap
+   between the shell phone booth (-7.2,33.0) and the
+   ice-cream stand (-3.8,32.7); the south promenade
+   north of it stays clear (v0.10.186 rule). Press E
+   at the map table: the keeper cat unrolls the next
+   treasure map and reads its clue; a red X marks the
+   spot on the sand, the prompt gives direction and
+   distance, walk to the X and press E to dig (three
+   digs, two in rain-softened sand) until the treasure
+   pops out. Six treasures into an atlas, unseen first;
+   digs / finds persist. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/collision/
+   layout, cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched, message
+   board/rocks/iron fence/awning stay removed, no
+   fur/tail. Optimisation: table + map rolls + shovel
+   + crate + ring merged to one vertex-colour mesh,
+   plus sign, cat, X mark and treasure = 5 idle draws
+   (X/treasure hidden until a hunt starts, sparkles
+   only on a find); lazy-built and scene-removed
+   beyond 26m; prompt scan gated to the south-shore
+   band; no new light. */
+var MAP198={x:-5.5,z:32.9,gy:0.10,px:0,py:0,
+  phase:'idle',t:0,wet:false,kindIdx:0,digs:0,need:3,
+  finds:0,totalDigs:0,seen:{},msg:'',msgT:0,catCd:0,
+  lastResult:'',inScene:false,body:null,sign:null,
+  cat:null,xmark:null,treasure:null,treMat:null,
+  spark:null,sparkPos:null,sparkT:0,digT:0,
+  kinds:[
+   {k:'coin',icon:'🪙',n:'貓爪金幣',col:0xf2c14e,
+    sx:-8.6,sz:34.1,clue:'電話亭往海邊三步',
+    cat:'金幣上有貓爪印喵'},
+   {k:'pearl',icon:'🦪',n:'珍珠貝殼',col:0xfdf0f5,
+    sx:-2.6,sz:34.3,clue:'冰淇淋攤的影子盡頭',
+    cat:'珍珠比冰淇淋還亮喵'},
+   {k:'bottle',icon:'🍾',n:'迷你漂流瓶',col:0x7fc4e8,
+    sx:-6.9,sz:34.4,clue:'浪花退到最遠的地方',
+    cat:'瓶裡有封小小的信喵'},
+   {k:'compass',icon:'🧭',n:'黃銅羅盤',col:0xd9a441,
+    sx:-1.2,sz:33.6,clue:'沙堡往東、鞦韆往西',
+    cat:'羅盤還指著北方喵'},
+   {k:'gem',icon:'💎',n:'海藍寶石',col:0x4ab8d9,
+    sx:-10.0,sz:33.5,clue:'漂流瓶擱淺處的西邊',
+    cat:'寶石像一小塊海喵'},
+   {k:'bell',icon:'🔔',n:'小小出發鈴',col:0xe8b13c,
+    sx:-4.1,sz:34.5,clue:'聽得到列車鈴聲的沙地',
+    cat:'鈴聲清脆,好兆頭喵'}]};
+MAP198.px=50+MAP198.x/SX;
+MAP198.py=50+MAP198.z/SZ;
+try{var _s198=JSON.parse(
+    localStorage.getItem('map198')||'{}');
+  MAP198.seen=_s198.seen||{};
+  MAP198.finds=_s198.finds||0;
+  MAP198.totalDigs=_s198.totalDigs||0;
+  }catch(e){}
+window.__map198=MAP198;
+function map198Save(){
+  try{localStorage.setItem('map198',
+    JSON.stringify({seen:MAP198.seen,
+      finds:MAP198.finds,
+      totalDigs:MAP198.totalDigs}));}catch(e){}}
+function map198N(){
+  return Object.keys(MAP198.seen).length;}
+function map198Kind(){
+  return MAP198.kinds[MAP198.kindIdx];}
+function map198Pick(){
+  for(var i=0;i<MAP198.kinds.length;i++)
+    if(!MAP198.seen[MAP198.kinds[i].k])return i;
+  return MAP198.finds%MAP198.kinds.length;}
+function map198Dir(){
+  var kd=map198Kind();
+  var dx=kd.sx-X(player.px),dz=kd.sz-Z(player.py);
+  var d=Math.sqrt(dx*dx+dz*dz);
+  var ns=dz>0.7?'南':(dz<-0.7?'北':'');
+  var ew=dx>0.7?'東':(dx<-0.7?'西':'');
+  return {d:d,dir:(ns+ew)||'就在腳邊'};}
+function map198Label(){
+  var F=MAP198,kd=map198Kind();
+  if(F.msgT>0&&F.phase!=='hunt')return F.msg;
+  if(F.phase==='hunt'){
+    var px=X(player.px),pz=Z(player.py);
+    var dx=px-kd.sx,dz=pz-kd.sz;
+    if(dx*dx+dz*dz<2.2*2.2)
+      return '🗺️ X 就在這裡!「'+kd.clue+'」'
+        +'・按(E)挖沙 ('+F.digs+'/'+F.need+')'
+        +(F.wet?'・濕沙好挖':'');
+    var di=map198Dir();
+    return '🗺️ 藏寶圖「'+kd.clue+'」・往'+di.dir
+      +'約 '+di.d.toFixed(1)+'m・找紅色 X';}
+  if(F.phase==='done')
+    return '🗺️ 貓咪把寶物登記好了喵';
+  return '🗺️ 貓咪沙灘尋寶圖・按(E)領一張藏寶圖'
+    +'・寶物圖鑑 '+map198N()+'/6'
+    +'・已挖到 '+F.finds+' 件';}
+function map198Build(){
+  var F=MAP198;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* map table: top, legs, unrolled map sheet with a
+     red X painted as geometry, rolled spare maps */
+  box(1.25,0.07,0.85,0,0.78,0,0xa06a34);
+  box(0.08,0.78,0.08,-0.55,0.39,0.34,0x8a5a2c);
+  box(0.08,0.78,0.08,0.55,0.39,0.34,0x8a5a2c);
+  box(0.08,0.78,0.08,-0.55,0.39,-0.34,0x8a5a2c);
+  box(0.08,0.78,0.08,0.55,0.39,-0.34,0x8a5a2c);
+  box(0.95,0.02,0.62,0,0.83,0,0xfdf3d8,0,0,0.06);
+  box(0.30,0.015,0.07,0.18,0.85,0.10,0xd23b2e,0,0,0.7);
+  box(0.30,0.015,0.07,0.18,0.85,0.10,0xd23b2e,0,0,-0.7);
+  box(0.55,0.015,0.05,-0.15,0.85,-0.12,0x7fc4e8,0,0,0.25);
+  for(var r=0;r<3;r++){
+    var roll=new THREE.CylinderGeometry(0.045,0.045,0.6,10);
+    roll.rotateZ(Math.PI/2);
+    add(roll,-0.35+r*0.02,0.86,-0.30+r*0.11,0xf3e3bc);}
+  /* shovel leaning on the east side of the table */
+  box(0.05,0.95,0.05,0.78,0.48,0.15,0xb07a3f,0.35);
+  box(0.20,0.28,0.03,0.95,0.10,0.15,0x9aa4ae,0.35);
+  /* crate of digging tools west of the table */
+  box(0.5,0.05,0.38,-0.95,0.26,0.25,0xa06a34);
+  box(0.5,0.28,0.05,-0.95,0.13,0.42,0xb07a3f);
+  box(0.5,0.28,0.05,-0.95,0.13,0.08,0xb07a3f);
+  box(0.16,0.03,0.12,-1.02,0.31,0.25,0xd23b2e,0,0,0.4);
+  /* standing ring north of the table on the sand */
+  var ring=new THREE.RingGeometry(0.42,0.50,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.015,-1.05,0xd9a441);
+  /* sign posts north of the table */
+  box(0.06,1.4,0.06,-0.62,0.70,-0.85,0x8a5a2c);
+  box(0.06,1.4,0.06,0.62,0.70,-0.85,0x8a5a2c);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing north (-z) toward the promenade;
+     rotateY(PI), text not mirrored from the north */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf3d8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#d9a441';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='56px sans-serif';
+  sg.fillText('🗺️',66,100);
+  sg.font='bold 40px sans-serif';sg.fillStyle='#2e2a33';
+  sg.fillText('沙灘尋寶圖',306,66);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#8a5a2c';
+  sg.fillText('領圖・找 X・挖寶物',306,112);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.40),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x,F.gy+1.32,F.z-0.85);
+  F.sign.rotation.y=Math.PI;
+  /* red X mark on the sand at the dig spot */
+  var xp=[];
+  function xbox(rz){
+    var g=new THREE.BoxGeometry(0.85,0.03,0.16);
+    g.rotateY(rz);
+    xp.push(umb137Paint(g,0xd23b2e));}
+  xbox(0.7);xbox(-0.7);
+  var xring=new THREE.RingGeometry(0.55,0.64,36);
+  xring.rotateX(-Math.PI/2);
+  xp.push(umb137Paint(xring,0xd9a441));
+  F.xmark=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(xp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.xmark.position.set(F.x,F.gy+0.03,F.z);
+  F.xmark.visible=false;
+  /* treasure that pops out of the sand, recoloured
+     per find, with a paper tag */
+  F.treasure=new THREE.Group();
+  F.treMat=new THREE.MeshStandardMaterial({
+    color:map198Kind().col,roughness:0.35,
+    metalness:0.35});
+  var tg2=new THREE.SphereGeometry(1,14,10);
+  tg2.scale(0.19,0.15,0.19);
+  var tm2=new THREE.Mesh(tg2,F.treMat);
+  tm2.castShadow=true;
+  F.treasure.add(tm2);
+  var tag=new THREE.Mesh(
+    new THREE.BoxGeometry(0.16,0.10,0.01),
+    new THREE.MeshStandardMaterial({color:0xfdf3d8,
+      roughness:0.8,metalness:0.0}));
+  tag.position.set(0.16,-0.13,0.10);
+  tag.rotation.z=0.4;
+  F.treasure.add(tag);
+  F.treasure.visible=false;
+  /* keeper cat north-east of the table, facing north */
+  F.cat=see172CatMesh(0xfdf6e8,0xd9a441);
+  F.cat.position.set(F.x+1.30,F.gy+0.02,F.z-0.55);
+  F.cat.rotation.y=Math.PI;
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* sparkles on a find */
+  var sgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var j=0;j<24;j++){
+    F.sparkPos[j*3]=(Math.random()-0.5)*1.2;
+    F.sparkPos[j*3+1]=Math.random()*1.2;
+    F.sparkPos[j*3+2]=(Math.random()-0.5)*1.2;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xffd97f,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,F.gy+0.6,F.z);}
+function map198Cat(line){
+  var F=MAP198,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function map198Finish(){
+  var F=MAP198,kd=map198Kind();
+  F.phase='done';F.t=0;
+  F.finds++;
+  var got=!F.seen[kd.k];
+  F.seen[kd.k]=1;
+  if(F.treasure){
+    F.treasure.visible=true;
+    F.treasure.position.set(kd.sx,F.gy+0.35,kd.sz);}
+  if(F.spark)F.spark.position.set(kd.sx,F.gy+0.5,kd.sz);
+  F.msg='🗺️ 挖到了! '+kd.icon+kd.n
+    +(got?'・寶物圖鑑 '+map198N()+'/6':'')
+    +'・已挖到 '+F.finds+' 件';
+  F.msgT=5.0;
+  F.lastResult='find-'+kd.k;
+  F.sparkT=1.6;
+  [784,988,1319].forEach(function(f,i){
+    vend123Tone('sine',f,f,0.3,0.03,i*0.11);});
+  map198Cat(kd.cat);
+  map198Save();
+  updateRidePrompt();}
+function map198Press(){
+  var F=MAP198;
+  map198Build();
+  var px=X(player.px),pz=Z(player.py);
+  if(F.phase==='hunt'){
+    var kd=map198Kind();
+    var dx=px-kd.sx,dz=pz-kd.sz;
+    if(dx*dx+dz*dz>2.2*2.2)return true;
+    F.digs++;F.totalDigs++;F.digT=1;
+    F.lastResult='dig-'+F.digs;
+    vend123Noise(0.25,'bandpass',400,700,1,0.035,0);
+    vend123Tone('sine',392+F.digs*98,392+F.digs*98,
+      0.15,0.025,0.05);
+    if(F.digs>=F.need)map198Finish();
+    else{map198Save();updateRidePrompt();}
+    return true;}
+  if(F.phase!=='idle')return true;
+  var dx2=px-F.x,dz2=pz-F.z;
+  if(dx2*dx2+dz2*dz2>2.9*2.9)return false;
+  F.kindIdx=map198Pick();
+  var kd2=map198Kind();
+  if(F.treMat)F.treMat.color.setHex(kd2.col);
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  F.need=F.wet?2:3;
+  F.digs=0;F.msgT=0;F.t=0;
+  F.phase='hunt';
+  if(F.xmark){
+    F.xmark.position.set(kd2.sx,F.gy+0.03,kd2.sz);
+    F.xmark.visible=true;}
+  if(F.treasure)F.treasure.visible=false;
+  F.lastResult='map-'+kd2.k;
+  vend123Noise(0.3,'bandpass',600,1100,1,0.03,0);
+  vend123Tone('sine',659,880,0.2,0.03,0.05);
+  updateRidePrompt();return true;}
+function map198Update(dt){
+  var F=MAP198;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.digT>0)F.digT=Math.max(0,F.digT-dt*2.2);
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    map198Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cat);scene.add(F.xmark);
+      scene.add(F.treasure);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cat);scene.remove(F.xmark);
+      scene.remove(F.treasure);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>1.2)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  if(F.xmark&&F.xmark.visible){
+    var pulse=1+Math.sin(now*0.005)*0.08
+      +F.digT*0.15;
+    F.xmark.scale.set(pulse,1,pulse);
+    F.xmark.position.y=F.gy+0.03+F.digT*0.06;}
+  if(F.treasure&&F.treasure.visible){
+    var kd=map198Kind();
+    F.treasure.position.set(kd.sx,
+      F.gy+0.35+Math.sin(now*0.004)*0.05,kd.sz);
+    F.treasure.rotation.y=now*0.0012%6.28;}
+  if(F.cat){
+    var excited=F.phase==='hunt';
+    F.cat.rotation.z=Math.sin(now*(excited?0.010:0.0016))
+      *(excited?0.08:0.03);
+    F.cat.position.y=F.gy+0.02
+      +Math.abs(Math.sin(now*(excited?0.007:0.0022)))
+      *(excited?0.07:0.03);}
+  if(F.phase==='done'){
+    F.t+=dt;
+    if(F.t>=2.2){
+      F.phase='idle';F.t=0;
+      if(F.xmark)F.xmark.visible=false;
+      if(F.treasure)F.treasure.visible=false;
+      updateRidePrompt();}}}
+window.__map198state=function(){
+  var F=MAP198,kd=map198Kind();
+  return {phase:F.phase,kind:kd.k,sx:kd.sx,sz:kd.sz,
+    digs:F.digs,need:F.need,wet:F.wet,
+    finds:F.finds,totalDigs:F.totalDigs,
+    n:map198N(),lastResult:F.lastResult,
+    inScene:F.inScene,label:map198Label()};};
+
+
+
+/* ---- v0.10.199 cat star telescope deck (interaction
+   loop) ---- North-shore sand at (9.5,-16.7), east of
+   the cairn (0,-17.8) and clear of the laundry line
+   (6,-15.05); the backyard path south of it stays
+   clear (v0.10.186 rule). Press E at the telescope:
+   the keeper cat aims it at the next constellation
+   and the tube slowly sweeps the north sky; the
+   prompt shows the alignment (wait / close / locked
+   window), press E inside the window to lock a star,
+   three stars complete the constellation. Dead-centre
+   locks sparkle; pressing far off shakes the tube,
+   three shakes and the cat recalibrates. Six
+   constellations into an atlas, unseen first; locks /
+   perfects persist. Rain clouds sweep faster. Purely
+   local visual/sound: judgement/chart/multiplayer
+   protocol/collision/layout, cabinets/furniture,
+   indoor ~4000K + lights, NPC purple/white pool and
+   tejun untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail. Optimisation:
+   deck + tripod + chart table + crate + ring merged
+   to one vertex-colour mesh, plus sign, cat, tube
+   and star points = 5 idle draws (stars hidden until
+   observing, sparkles only on a perfect/complete);
+   lazy-built and scene-removed beyond 26m; prompt
+   scan gated to the north-shore band; no new light. */
+var STAR199={x:9.5,z:-16.7,gy:0.10,px:0,py:0,
+  phase:'idle',t:0,sweep:0,cloudy:false,kindIdx:0,
+  stars:0,shakes:0,locks:0,perfects:0,seen:{},
+  msg:'',msgT:0,catCd:0,lastResult:'',inScene:false,
+  body:null,sign:null,cat:null,tube:null,stars3:null,
+  spark:null,sparkPos:null,sparkT:0,shakeT:0,
+  kinds:[
+   {k:'paw',icon:'🐾',n:'貓掌座',col:0xffd97f,
+    cat:'貓掌座的肉球最亮喵'},
+   {k:'train',icon:'🚆',n:'海上列車座',col:0x7fe8e0,
+    cat:'列車座跟著班次走喵'},
+   {k:'lighthouse',icon:'🗼',n:'燈塔座',col:0xf2c14e,
+    cat:'燈塔座會一閃一閃喵'},
+   {k:'note',icon:'🎵',n:'音符座',col:0xf2a7c3,
+    cat:'音符座聽說有聲音喵'},
+   {k:'shell',icon:'🐚',n:'貝殼座',col:0xfdf0f5,
+    cat:'貝殼座像海邊撿的那顆喵'},
+   {k:'moon',icon:'🌙',n:'月亮座',col:0xb8c8f2,
+    cat:'月亮座旁邊有小貓星喵'}]};
+STAR199.px=50+STAR199.x/SX;
+STAR199.py=50+STAR199.z/SZ;
+try{var _s199=JSON.parse(
+    localStorage.getItem('star199')||'{}');
+  STAR199.seen=_s199.seen||{};
+  STAR199.locks=_s199.locks||0;
+  STAR199.perfects=_s199.perfects||0;
+  }catch(e){}
+window.__star199=STAR199;
+function star199Save(){
+  try{localStorage.setItem('star199',
+    JSON.stringify({seen:STAR199.seen,
+      locks:STAR199.locks,
+      perfects:STAR199.perfects}));}catch(e){}}
+function star199N(){
+  return Object.keys(STAR199.seen).length;}
+function star199Kind(){
+  return STAR199.kinds[STAR199.kindIdx];}
+function star199Pick(){
+  for(var i=0;i<STAR199.kinds.length;i++)
+    if(!STAR199.seen[STAR199.kinds[i].k])return i;
+  return STAR199.locks%STAR199.kinds.length;}
+function star199Off(){return Math.sin(STAR199.sweep);}
+function star199Label(){
+  var F=STAR199,kd=star199Kind();
+  if(F.msgT>0&&F.phase!=='observe')return F.msg;
+  if(F.phase==='observe'){
+    var o=Math.abs(star199Off());
+    var bar=o<0.18?'🟩 就是現在!按(E)鎖星'
+      :(o<0.38?'🟨 快對準了…'
+        :(star199Off()>0?'⬜ 望遠鏡往東掃…'
+          :'⬜ 望遠鏡往西掃…'));
+    return '🔭 '+kd.icon+kd.n+'・星星 '
+      +F.stars+'/3・'+bar
+      +(F.cloudy?'・雲多掃得快':'');}
+  if(F.phase==='done')
+    return '🔭 貓咪把星圖登記好了喵';
+  return '🔭 貓咪星空望遠台・按(E)開始觀星'
+    +'・星座圖鑑 '+star199N()+'/6'
+    +'・已鎖星 '+F.locks+' 顆';}
+function star199Build(){
+  var F=STAR199;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* wooden deck the telescope stands on */
+  box(2.3,0.09,1.7,0,0.05,0,0xa06a34);
+  box(2.3,0.03,0.10,0,0.11,-0.55,0x8a5a2c);
+  box(2.3,0.03,0.10,0,0.11,0.0,0x8a5a2c);
+  box(2.3,0.03,0.10,0,0.11,0.55,0x8a5a2c);
+  /* tripod legs + mount head (tube is separate) */
+  box(0.07,1.15,0.07,-0.38,0.62,-0.30,0x6b4a26,0.32,0.25);
+  box(0.07,1.15,0.07,0.38,0.62,-0.30,0x6b4a26,-0.32,0.25);
+  box(0.07,1.15,0.07,0,0.62,0.42,0x6b4a26,0,-0.35);
+  box(0.30,0.22,0.30,0,1.18,0,0x3c4656);
+  /* star-chart table west of the deck */
+  box(0.85,0.06,0.60,-1.55,0.72,0.25,0xa06a34);
+  box(0.07,0.72,0.07,-1.90,0.36,0.48,0x8a5a2c);
+  box(0.07,0.72,0.07,-1.20,0.36,0.48,0x8a5a2c);
+  box(0.07,0.72,0.07,-1.90,0.36,0.02,0x8a5a2c);
+  box(0.07,0.72,0.07,-1.20,0.36,0.02,0x8a5a2c);
+  box(0.70,0.02,0.46,-1.55,0.77,0.25,0x232c4a,0,0,0.05);
+  box(0.06,0.015,0.06,-1.72,0.79,0.16,0xffd97f);
+  box(0.06,0.015,0.06,-1.45,0.79,0.30,0xffd97f);
+  box(0.06,0.015,0.06,-1.30,0.79,0.14,0xffffff);
+  /* crate of spare lenses east of the deck */
+  box(0.46,0.05,0.36,1.45,0.26,0.30,0xa06a34);
+  box(0.46,0.26,0.05,1.45,0.13,0.46,0xb07a3f);
+  box(0.46,0.26,0.05,1.45,0.13,0.14,0xb07a3f);
+  box(0.14,0.03,0.14,1.38,0.31,0.30,0x7fe8e0,0,0,0.4);
+  /* standing ring south of the deck on the sand */
+  var ring=new THREE.RingGeometry(0.42,0.50,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,0,0.015,1.35,0x7fe8e0);
+  /* sign posts south of the deck */
+  box(0.06,1.4,0.06,-2.42,0.70,1.05,0x8a5a2c);
+  box(0.06,1.4,0.06,-1.18,0.70,1.05,0x8a5a2c);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing south (+z) toward the backyard path;
+     default plane normal +z, text not mirrored */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#232c4a';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#7fe8e0';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='56px sans-serif';
+  sg.fillText('🔭',66,100);
+  sg.font='bold 40px sans-serif';sg.fillStyle='#fdf6e8';
+  sg.fillText('星空望遠台',306,66);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#7fe8e0';
+  sg.fillText('對準星星・鎖三顆',306,112);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.40),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.position.set(F.x-1.80,F.gy+1.32,F.z+1.05);
+  /* telescope tube: merged brass/painted parts in a
+     group that yaws with the sweep, tilted up north */
+  var tp=[];
+  function tadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    tp.push(umb137Paint(g,col));}
+  var tubeG=new THREE.CylinderGeometry(0.16,0.19,1.55,14);
+  tubeG.rotateX(Math.PI/2-0.62);
+  tadd(tubeG,0,0.36,-0.24,0x2e5f6e);
+  var rimG=new THREE.CylinderGeometry(0.205,0.205,0.11,14);
+  rimG.rotateX(Math.PI/2-0.62);
+  tadd(rimG,0,0.82,-0.88,0xd9a441);
+  var eyeG=new THREE.CylinderGeometry(0.045,0.045,0.22,10);
+  eyeG.rotateX(Math.PI/2-0.62);
+  tadd(eyeG,0,-0.08,0.40,0x3c4656);
+  var finderG=new THREE.CylinderGeometry(0.035,0.035,0.5,8);
+  finderG.rotateX(Math.PI/2-0.62);
+  tadd(finderG,0.19,0.62,-0.40,0xd9a441);
+  F.tube=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(tp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.45,metalness:0.35,
+      side:THREE.DoubleSide}));
+  F.tube.castShadow=true;
+  F.tube.position.set(F.x,F.gy+1.24,F.z);
+  /* constellation stars high over the north sea,
+     shown only while observing */
+  var sgeo=new THREE.BufferGeometry();
+  var spos=new Float32Array(30*3);
+  for(var j=0;j<30;j++){
+    spos[j*3]=(Math.random()-0.5)*16;
+    spos[j*3+1]=6+Math.random()*7;
+    spos[j*3+2]=-14-Math.random()*8;}
+  sgeo.setAttribute('position',
+    new THREE.BufferAttribute(spos,3));
+  F.stars3=new THREE.Points(sgeo,
+    new THREE.PointsMaterial({color:0xfff2c8,
+      size:0.14,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.stars3.position.set(F.x,F.gy,F.z);
+  F.stars3.visible=false;
+  /* keeper cat south-east of the deck, facing south */
+  F.cat=see172CatMesh(0x8a93a8,0x232c4a);
+  F.cat.position.set(F.x+1.30,F.gy+0.02,F.z+0.85);
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* sparkles on a perfect lock / completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*1.2;
+    F.sparkPos[k*3+1]=Math.random()*1.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*1.2;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xffd97f,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x,F.gy+1.5,F.z-0.5);}
+function star199Cat(line){
+  var F=STAR199,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function star199Finish(){
+  var F=STAR199,kd=star199Kind();
+  F.phase='done';F.t=0;
+  var got=!F.seen[kd.k];
+  F.seen[kd.k]=1;
+  if(F.stars3)F.stars3.visible=false;
+  F.msg='🔭 鎖滿三顆! '+kd.icon+kd.n
+    +(got?'・星座圖鑑 '+star199N()+'/6':'')
+    +'・已鎖星 '+F.locks+' 顆';
+  F.msgT=5.0;
+  F.lastResult='done-'+kd.k;
+  F.sparkT=1.6;
+  [880,1109,1319].forEach(function(f,i){
+    vend123Tone('sine',f,f,0.3,0.03,i*0.11);});
+  star199Cat(kd.cat);
+  star199Save();
+  updateRidePrompt();}
+function star199Press(){
+  var F=STAR199;
+  star199Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>2.9*2.9)return false;
+  if(F.phase==='observe'){
+    var o=Math.abs(star199Off());
+    if(o<0.38){
+      var perfect=o<0.18;
+      F.stars++;F.locks++;
+      if(perfect){F.perfects++;F.sparkT=1.2;}
+      F.lastResult=(perfect?'perfect-':'lock-')+F.stars;
+      vend123Tone('sine',659+F.stars*132,
+        659+F.stars*132,0.22,0.03,0);
+      if(perfect)vend123Tone('sine',1319,1319,
+        0.3,0.025,0.09);
+      if(F.stars>=3)star199Finish();
+      else{star199Save();updateRidePrompt();}
+    }else{
+      F.shakes++;F.shakeT=1;
+      F.lastResult='shake-'+F.shakes;
+      vend123Noise(0.2,'bandpass',300,500,1,0.03,0);
+      vend123Tone('sine',220,180,0.18,0.025,0.03);
+      if(F.shakes>=3){
+        F.shakes=0;F.stars=0;
+        F.lastResult='recalibrate';
+        F.msg='🔭 貓咪重新校準望遠鏡喵,星星重鎖';
+        F.msgT=3.0;}
+      updateRidePrompt();}
+    return true;}
+  if(F.phase!=='idle')return true;
+  F.kindIdx=star199Pick();
+  F.cloudy=(typeof WX!=='undefined'&&WX.rain>0.35);
+  F.stars=0;F.shakes=0;F.msgT=0;F.t=0;F.sweep=0.9;
+  F.phase='observe';
+  if(F.stars3)F.stars3.visible=true;
+  F.lastResult='start-'+star199Kind().k;
+  vend123Noise(0.25,'bandpass',800,1400,1,0.025,0);
+  vend123Tone('sine',784,988,0.2,0.03,0.05);
+  updateRidePrompt();return true;}
+function star199Update(dt){
+  var F=STAR199;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.shakeT>0)F.shakeT=Math.max(0,F.shakeT-dt*2.2);
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    star199Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cat);scene.add(F.tube);
+      scene.add(F.stars3);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cat);scene.remove(F.tube);
+      scene.remove(F.stars3);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>1.2)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  /* sweep only while the player stays near, so an
+     abandoned observation never shakes itself */
+  if(F.phase==='observe'&&d2<4.8*4.8){
+    F.sweep+=dt*(F.cloudy?1.55:1.05);
+    if(F.sweep>Math.PI*40)F.sweep-=Math.PI*40;}
+  if(F.tube){
+    var yaw=F.phase==='observe'
+      ?star199Off()*0.55:Math.sin(now*0.0004)*0.18;
+    F.tube.rotation.y=yaw
+      +F.shakeT*Math.sin(now*0.09)*0.05;}
+  if(F.cat){
+    var excited=F.phase==='observe';
+    F.cat.rotation.z=Math.sin(now*(excited?0.010:0.0016))
+      *(excited?0.08:0.03);
+    F.cat.position.y=F.gy+0.02
+      +Math.abs(Math.sin(now*(excited?0.007:0.0022)))
+      *(excited?0.07:0.03);}
+  if(F.phase==='done'){
+    F.t+=dt;
+    if(F.t>=2.2){
+      F.phase='idle';F.t=0;
+      updateRidePrompt();}}}
+window.__star199state=function(){
+  var F=STAR199,kd=star199Kind();
+  return {phase:F.phase,kind:kd.k,stars:F.stars,
+    shakes:F.shakes,off:star199Off(),cloudy:F.cloudy,
+    locks:F.locks,perfects:F.perfects,
+    n:star199N(),lastResult:F.lastResult,
+    inScene:F.inScene,label:star199Label()};}
+
+
+/* ---- v0.10.200 cat waiting-room puzzle board
+   (interaction loop) ---- East platform west edge at
+   (17.55,19.90), gap between the broadcast theatre
+   (18.15) and the luggage cart (21.55); the deck
+   walkway east of it stays clear (v0.10.186 rule).
+   Press E: the keeper cat flashes a three-tile
+   sequence on the board (watch the glow + prompt),
+   then the glow cycles the four picture tiles and
+   E must land on the next tile of the sequence,
+   three in order completes the picture. A wrong
+   tile buzzes and restarts the sequence entry,
+   three wrongs and the cat re-flashes it. Six
+   pictures into an atlas, unseen first; completes /
+   flawless persist. Rain makes the glow cycle
+   faster. Purely local visual/sound: judgement/
+   chart/multiplayer protocol/collision/layout,
+   cabinets/furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun, loading lines and
+   opening movie untouched, message board/rocks/
+   iron fence/awning stay removed, no fur/tail.
+   Optimisation: frame + legs + tiles + crate + ring
+   merged to one vertex-colour mesh, plus sign, cat
+   and glow frame = 4 idle draws (glow hidden when
+   idle, sparkles only on a flawless/complete);
+   lazy-built and scene-removed beyond 26m; prompt
+   scan gated to the mid-platform band; no light. */
+var PUZZLE200={x:17.55,z:19.90,gy:0.62,px:0,py:0,
+  phase:'idle',t:0,wet:false,kindIdx:0,seq:[0,1,2],
+  step:0,hi:0,hiT:0,showIdx:0,showT:0,wrongs:0,
+  completes:0,flawless:0,seen:{},
+  msg:'',msgT:0,catCd:0,lastResult:'',inScene:false,
+  body:null,sign:null,cat:null,glow:null,
+  spark:null,sparkPos:null,sparkT:0,shakeT:0,
+  tiles:[
+   {icon:'🚆',n:'列車',col:0x2e8f86},
+   {icon:'🗼',n:'燈塔',col:0xf2c14e},
+   {icon:'🐾',n:'貓掌',col:0xe85d8a},
+   {icon:'🎵',n:'音符',col:0x7fc4e8}],
+  kinds:[
+   {k:'train',icon:'🚆',n:'海上列車圖',
+    cat:'拼圖的列車跟真的一樣準時喵'},
+   {k:'lighthouse',icon:'🗼',n:'黃昏燈塔圖',
+    cat:'燈塔那塊最難找喵'},
+   {k:'paw',icon:'🐾',n:'貓掌印圖',
+    cat:'肉球拼出來軟軟的喵'},
+   {k:'note',icon:'🎵',n:'圓屏音符圖',
+    cat:'音符拼好會有聲音喵'},
+   {k:'sea',icon:'🌊',n:'海浪貝殼圖',
+    cat:'海浪那塊藍藍的喵'},
+   {k:'moon',icon:'🌙',n:'月夜月台圖',
+    cat:'月亮圖晚上看最亮喵'}]};
+PUZZLE200.px=50+PUZZLE200.x/SX;
+PUZZLE200.py=50+PUZZLE200.z/SZ;
+try{var _p200=JSON.parse(
+    localStorage.getItem('puzzle200')||'{}');
+  PUZZLE200.seen=_p200.seen||{};
+  PUZZLE200.completes=_p200.completes||0;
+  PUZZLE200.flawless=_p200.flawless||0;
+  }catch(e){}
+window.__puzzle200=PUZZLE200;
+function puzzle200Save(){
+  try{localStorage.setItem('puzzle200',
+    JSON.stringify({seen:PUZZLE200.seen,
+      completes:PUZZLE200.completes,
+      flawless:PUZZLE200.flawless}));}catch(e){}}
+function puzzle200N(){
+  return Object.keys(PUZZLE200.seen).length;}
+function puzzle200Kind(){
+  return PUZZLE200.kinds[PUZZLE200.kindIdx];}
+function puzzle200Pick(){
+  for(var i=0;i<PUZZLE200.kinds.length;i++)
+    if(!PUZZLE200.seen[PUZZLE200.kinds[i].k])return i;
+  return PUZZLE200.completes%PUZZLE200.kinds.length;}
+function puzzle200SeqText(upto){
+  var F=PUZZLE200,out='';
+  for(var i=0;i<3;i++)
+    out+=(i<upto?F.tiles[F.seq[i]].icon:'⬜');
+  return out;}
+function puzzle200Label(){
+  var F=PUZZLE200,kd=puzzle200Kind();
+  if(F.msgT>0&&F.phase!=='show'&&F.phase!=='play')
+    return F.msg;
+  if(F.phase==='show')
+    return '🧩 '+kd.icon+kd.n+'・記住順序 '
+      +puzzle200SeqText(F.showIdx+1)+' …';
+  if(F.phase==='play'){
+    var want=F.tiles[F.seq[F.step]];
+    var cur=F.tiles[F.hi];
+    return '🧩 '+kd.n+'・已拼 '
+      +puzzle200SeqText(F.step)
+      +'・亮的是'+cur.icon+cur.n
+      +(F.hi===F.seq[F.step]
+        ?'・🟩 就是它!按(E)放下'
+        :'・等'+want.icon+want.n+'亮起…')
+      +(F.wet?'・雨天亮得快':'');}
+  if(F.phase==='done')
+    return '🧩 貓咪把拼圖裱框好了喵';
+  return '🧩 貓咪候車拼圖・按(E)開始拼'
+    +'・拼圖圖鑑 '+puzzle200N()+'/6'
+    +'・已完成 '+F.completes+' 幅';}
+function puzzle200Build(){
+  var F=PUZZLE200;
+  if(F.body)return;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  /* board frame facing east (+x) toward the deck
+     walkway; legs on the deck west edge */
+  box(0.10,1.15,1.30,0,1.05,0,0x6b4a26);
+  box(0.06,1.00,1.14,0.05,1.05,0,0xfdf6e8);
+  box(0.08,0.75,0.08,-0.05,0.38,-0.52,0x8a5a2c);
+  box(0.08,0.75,0.08,-0.05,0.38,0.52,0x8a5a2c);
+  box(0.30,0.06,0.30,-0.05,0.03,-0.52,0x6b4a26);
+  box(0.30,0.06,0.30,-0.05,0.03,0.52,0x6b4a26);
+  /* four picture tiles on the east face, 2x2 */
+  var tp=[[-0.28,1.30],[0.28,1.30],
+          [-0.28,0.80],[0.28,0.80]];
+  for(var i=0;i<4;i++)
+    box(0.05,0.42,0.42,0.10,tp[i][1],tp[i][0],
+      F.tiles[i].col);
+  /* crate of spare pieces south of the board */
+  box(0.42,0.05,0.34,0,0.24,0.95,0xa06a34);
+  box(0.42,0.24,0.05,0,0.12,1.10,0xb07a3f);
+  box(0.42,0.24,0.05,0,0.12,0.80,0xb07a3f);
+  box(0.16,0.03,0.16,0,0.29,0.95,0xe85d8a,0,0,0.4);
+  /* standing ring east of the board on the deck */
+  var ring=new THREE.RingGeometry(0.42,0.50,36);
+  ring.rotateX(-Math.PI/2);
+  add(ring,1.15,0.015,0,0xf2c14e);
+  /* sign posts north of the board */
+  box(0.06,1.4,0.06,0,0.70,-1.55,0x8a5a2c);
+  box(0.06,1.4,0.06,0,0.70,-0.55,0x8a5a2c);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.body.position.set(F.x,F.gy,F.z);
+  /* sign facing east (+x) toward the deck walkway;
+     rotateY(+90deg) turns the +z normal to +x and
+     the text reads correctly from the east */
+  var sc2=document.createElement('canvas');
+  sc2.width=512;sc2.height=150;
+  var sg=sc2.getContext('2d');
+  sg.fillStyle='#fdf6e8';sg.fillRect(0,0,512,150);
+  sg.strokeStyle='#e85d8a';sg.lineWidth=8;
+  sg.strokeRect(9,9,494,132);
+  sg.textAlign='center';
+  sg.font='56px sans-serif';
+  sg.fillText('🧩',66,100);
+  sg.font='bold 40px sans-serif';sg.fillStyle='#3c2a1e';
+  sg.fillText('候車拼圖',306,66);
+  sg.font='bold 27px sans-serif';sg.fillStyle='#e85d8a';
+  sg.fillText('記住順序・亮了就放',306,112);
+  var stex=new THREE.CanvasTexture(sc2);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.10,0.34),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.7,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.35,
+      side:THREE.DoubleSide}));
+  F.sign.rotation.y=Math.PI/2;
+  F.sign.position.set(F.x,F.gy+1.30,F.z-1.05);
+  /* glow frame that hops between tiles */
+  var gp=[];
+  function gadd(g,dx,dy,dz){
+    g.translate(dx,dy,dz);
+    gp.push(umb137Paint(g,0xffd97f));}
+  var gt=new THREE.BoxGeometry(0.04,0.05,0.52);
+  gadd(gt,0,0.24,0);
+  var gb=new THREE.BoxGeometry(0.04,0.05,0.52);
+  gadd(gb,0,-0.24,0);
+  var gl=new THREE.BoxGeometry(0.04,0.52,0.05);
+  gadd(gl,0,0,-0.24);
+  var gr=new THREE.BoxGeometry(0.04,0.52,0.05);
+  gadd(gr,0,0,0.24);
+  F.glow=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(gp),
+    new THREE.MeshBasicMaterial({vertexColors:true}));
+  F.glow.position.set(F.x+0.14,F.gy+1.30,F.z-0.28);
+  F.glow.visible=false;
+  /* keeper cat south-east of the board, facing east */
+  F.cat=see172CatMesh(0xf2c14e,0xe85d8a);
+  F.cat.position.set(F.x+0.85,F.gy+0.02,F.z+0.95);
+  F.cat.scale.set(1.25,1.25,1.25);
+  /* sparkles on a flawless / complete */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*1.0;
+    F.sparkPos[k*3+1]=Math.random()*1.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*1.2;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xffd97f,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(F.x+0.3,F.gy+1.1,F.z);}
+function puzzle200GlowAt(i){
+  var F=PUZZLE200;
+  var tp=[[-0.28,1.30],[0.28,1.30],
+          [-0.28,0.80],[0.28,0.80]];
+  if(F.glow)F.glow.position.set(
+    F.x+0.14,F.gy+tp[i][1],F.z+tp[i][0]);}
+function puzzle200Cat(line){
+  var F=PUZZLE200,now=performance.now();
+  if(now<F.catCd||typeof catNpcs==='undefined')return;
+  var best=null,bd=1e9;
+  catNpcs.forEach(function(n){
+    if(n.hidden)return;
+    if(n.state!=='idle'&&n.state!=='walk')return;
+    var d=distM(n.px,n.py,player.px,player.py);
+    if(d<bd){bd=d;best=n;}});
+  if(!best||bd>11)return;
+  F.catCd=now+12000;
+  npcSay(best,line,3400);}
+function puzzle200Finish(){
+  var F=PUZZLE200,kd=puzzle200Kind();
+  F.phase='done';F.t=0;
+  var got=!F.seen[kd.k];
+  var flawless=F.wrongs===0;
+  F.seen[kd.k]=1;F.completes++;
+  if(flawless)F.flawless++;
+  if(F.glow)F.glow.visible=false;
+  F.msg='🧩 拼好了! '+kd.icon+kd.n
+    +(flawless?'・一次都沒放錯!':'')
+    +(got?'・拼圖圖鑑 '+puzzle200N()+'/6':'')
+    +'・已完成 '+F.completes+' 幅';
+  F.msgT=5.0;
+  F.lastResult='done-'+kd.k;
+  F.sparkT=1.6;
+  [784,988,1175].forEach(function(f,i){
+    vend123Tone('sine',f,f,0.3,0.03,i*0.11);});
+  puzzle200Cat(kd.cat);
+  puzzle200Save();
+  updateRidePrompt();}
+function puzzle200Show(){
+  var F=PUZZLE200;
+  F.phase='show';F.showIdx=0;F.showT=0;F.step=0;
+  if(F.glow)F.glow.visible=true;
+  puzzle200GlowAt(F.seq[0]);
+  vend123Tone('sine',659+F.seq[0]*110,
+    659+F.seq[0]*110,0.2,0.03,0);
+  updateRidePrompt();}
+function puzzle200Press(){
+  var F=PUZZLE200;
+  puzzle200Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dx*dx+dz*dz>2.9*2.9)return false;
+  if(F.phase==='show')return true;
+  if(F.phase==='play'){
+    if(F.hi===F.seq[F.step]){
+      F.step++;
+      F.lastResult='place-'+F.step;
+      vend123Tone('sine',587+F.step*147,
+        587+F.step*147,0.22,0.03,0);
+      if(F.step>=3)puzzle200Finish();
+      else updateRidePrompt();
+    }else{
+      F.wrongs++;F.step=0;F.shakeT=1;
+      F.lastResult='wrong-'+F.wrongs;
+      vend123Noise(0.2,'bandpass',300,500,1,0.03,0);
+      vend123Tone('sine',220,180,0.18,0.025,0.03);
+      if(F.wrongs>=3){
+        F.wrongs=0;
+        F.lastResult='reshow';
+        F.msg='🧩 貓咪再閃一次順序給你看喵';
+        F.msgT=2.5;
+        puzzle200Show();
+      }else updateRidePrompt();}
+    return true;}
+  if(F.phase!=='idle')return true;
+  F.kindIdx=puzzle200Pick();
+  F.wet=(typeof WX!=='undefined'&&WX.rain>0.35);
+  /* deterministic-ish sequence from kind + completes,
+     no immediate repeats */
+  var seed=F.kindIdx*7+F.completes*3+1;
+  F.seq=[seed%4,(seed+1+(seed%2))%4,(seed+3)%4];
+  if(F.seq[1]===F.seq[0])F.seq[1]=(F.seq[1]+1)%4;
+  if(F.seq[2]===F.seq[1])F.seq[2]=(F.seq[2]+1)%4;
+  F.wrongs=0;F.msgT=0;F.t=0;
+  F.lastResult='start-'+puzzle200Kind().k;
+  puzzle200Show();
+  return true;}
+function puzzle200Update(dt){
+  var F=PUZZLE200;
+  if(F.msgT>0)F.msgT-=dt;
+  if(F.shakeT>0)F.shakeT=Math.max(0,F.shakeT-dt*2.2);
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(d2<26*26){
+    puzzle200Build();
+    if(!F.inScene){
+      scene.add(F.body);scene.add(F.sign);
+      scene.add(F.cat);scene.add(F.glow);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){
+      scene.remove(F.body);scene.remove(F.sign);
+      scene.remove(F.cat);scene.remove(F.glow);
+      if(F.spark&&F.spark.parent)scene.remove(F.spark);
+      F.inScene=false;}
+    return;}
+  var now=performance.now();
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark&&!F.spark.parent)scene.add(F.spark);
+    if(F.spark){
+      var pos=F.sparkPos;
+      for(var k=0;k<24;k++){
+        pos[k*3+1]+=dt*0.4;
+        if(pos[k*3+1]>1.2)pos[k*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark&&F.spark.parent)
+    scene.remove(F.spark);
+  /* sequence + glow only advance while the player
+     stays near, so walking away pauses the puzzle */
+  if(d2<4.8*4.8){
+    if(F.phase==='show'){
+      F.showT+=dt;
+      if(F.showT>=0.85){
+        F.showT=0;F.showIdx++;
+        if(F.showIdx>=3){
+          F.phase='play';F.step=0;
+          F.hi=0;F.hiT=0;
+          puzzle200GlowAt(0);
+          F.lastResult='play';
+        }else{
+          puzzle200GlowAt(F.seq[F.showIdx]);
+          vend123Tone('sine',
+            659+F.seq[F.showIdx]*110,
+            659+F.seq[F.showIdx]*110,0.2,0.03,0);}
+        updateRidePrompt();}}
+    else if(F.phase==='play'){
+      F.hiT+=dt;
+      if(F.hiT>=(F.wet?0.55:0.8)){
+        F.hiT=0;F.hi=(F.hi+1)%4;
+        puzzle200GlowAt(F.hi);
+        updateRidePrompt();}}}
+  if(F.body)
+    F.body.rotation.z=F.shakeT*Math.sin(now*0.09)*0.02;
+  if(F.cat){
+    var excited=F.phase==='show'||F.phase==='play';
+    F.cat.rotation.z=Math.sin(now*(excited?0.010:0.0016))
+      *(excited?0.08:0.03);
+    F.cat.position.y=F.gy+0.02
+      +Math.abs(Math.sin(now*(excited?0.007:0.0022)))
+      *(excited?0.07:0.03);}
+  if(F.phase==='done'){
+    F.t+=dt;
+    if(F.t>=2.2){
+      F.phase='idle';F.t=0;
+      updateRidePrompt();}}}
+window.__puzzle200state=function(){
+  var F=PUZZLE200,kd=puzzle200Kind();
+  return {phase:F.phase,kind:kd.k,seq:F.seq.slice(),
+    step:F.step,hi:F.hi,wrongs:F.wrongs,wet:F.wet,
+    completes:F.completes,flawless:F.flawless,
+    n:puzzle200N(),lastResult:F.lastResult,
+    inScene:F.inScene,label:puzzle200Label()};}
+
+
 function nearInteract(){
   var best=null,bd=1e9;
   function consider(kind,obj,dist,label){
@@ -48226,6 +50107,43 @@ function nearInteract(){
       WIND195.px,WIND195.py);
     if(dwi<3.2)consider('wind195',0,dwi-0.35,
       wind195Label());}
+  if(X(player.px)<-14&&X(player.px)>-20
+      &&Z(player.py)>7.5&&Z(player.py)<13){
+    var dsf=distM(player.px,player.py,
+      SURF196.px,SURF196.py);
+    if(dsf<3.6)consider('surf196',0,dsf-0.35,
+      surf196Label());}
+  if(X(player.px)>15.5&&X(player.px)<20.5
+      &&Z(player.py)>20.5&&Z(player.py)<25.8){
+    var dlo=distM(player.px,player.py,
+      LOST197.px,LOST197.py);
+    if(dlo<2.9)consider('lost197',0,dlo-0.35,
+      lost197Label());}
+  if(X(player.px)>-12&&X(player.px)<1
+      &&Z(player.py)>30.5&&Z(player.py)<36){
+    var dma=distM(player.px,player.py,
+      MAP198.px,MAP198.py);
+    var near198=dma<2.9;
+    if(MAP198.phase==='hunt'){
+      var kd198=map198Kind();
+      var dsp=Math.hypot(X(player.px)-kd198.sx,
+        Z(player.py)-kd198.sz);
+      if(dsp<2.2){near198=true;
+        dma=Math.min(dma,dsp);}}
+    if(near198)consider('map198',0,dma-0.35,
+      map198Label());}
+  if(X(player.px)>4&&X(player.px)<15
+      &&Z(player.py)>-20.6&&Z(player.py)<-13.5){
+    var dst=distM(player.px,player.py,
+      STAR199.px,STAR199.py);
+    if(dst<2.9)consider('star199',0,dst-0.35,
+      star199Label());}
+  if(X(player.px)>15.5&&X(player.px)<20.5
+      &&Z(player.py)>17.5&&Z(player.py)<22.3){
+    var dpu=distM(player.px,player.py,
+      PUZZLE200.px,PUZZLE200.py);
+    if(dpu<2.9)consider('puzzle200',0,dpu-0.35,
+      puzzle200Label());}
   if(X(player.px)<-14&&Z(player.py)>9&&Z(player.py)<19){
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -48464,6 +50382,11 @@ function doInteract(it){
   if(it.kind==='scale193')return scale193Press();
   if(it.kind==='yarn194')return yarn194Press();
   if(it.kind==='wind195')return wind195Press();
+  if(it.kind==='surf196')return surf196Press();
+  if(it.kind==='lost197')return lost197Press();
+  if(it.kind==='map198')return map198Press();
+  if(it.kind==='star199')return star199Press();
+  if(it.kind==='puzzle200')return puzzle200Press();
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -49049,6 +50972,8 @@ function interactE(){
     if(wheel176Press())return;}
   if(TAIKO174.phase==='demo'||TAIKO174.phase==='player'){
     if(taiko174Press())return;}
+  if(typeof SURF196!=='undefined'
+      &&SURF196.phase==='ride'){surf196Press();return;}
   if(ROPE162.state!=='idle'){rope162Press();return;}
   if(MAIL161.state!=='idle'){mail161Press();return;}
   if(SKIP160.state!=='idle'){skip160Press();return;}
@@ -49332,6 +51257,10 @@ function updateRidePrompt(){
       '🚆 在車上・走出車門回月台':
       '🚆 列車行駛中・下一站 靜音堂');
     return;}
+  if(typeof SURF196!=='undefined'
+      &&SURF196.phase==='ride'){
+    prompt166Show();
+    prompt166Text(surf196Label());return;}
   if(ROPE162.state!=='idle'){
     prompt166Show();
     prompt166Text(rope162Label());return;}
@@ -50519,6 +52448,11 @@ function frame(now){
   scale193Update(dt); /* v0.10.193 */
   yarn194Update(dt); /* v0.10.194 */
   wind195Update(dt); /* v0.10.195 */
+  surf196Update(dt); /* v0.10.196 */
+  lost197Update(dt); /* v0.10.197 */
+  map198Update(dt); /* v0.10.198 */
+  star199Update(dt); /* v0.10.199 */
+  puzzle200Update(dt); /* v0.10.200 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -50622,7 +52556,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.195',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.200',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
