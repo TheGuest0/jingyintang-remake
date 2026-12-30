@@ -2505,6 +2505,12 @@ scene.add(seaMesh);
     [-23,21],[-20,-23],[-12,-20],[-4,-24],[4,-20],
     [11,-24],[15,-21.5],[14.8,-5],[15.5,-12.5]];
   function clearOf(x,z){
+    var adx222=x+17.2,adz222=z+14.2;
+    if(adx222*adx222+adz222*adz222<11.6)
+      return false; /* v0.10.222 balloon mat */
+    var adx221=x-14.2,adz221=z+16.4;
+    if(adx221*adx221+adz221*adz221<8.4)
+      return false; /* v0.10.221 bug-net patch */
     var adx220=x-9.5,adz220=z+15.3;
     if(adx220*adx220+adz220*adz220<10.3)
       return false; /* v0.10.220 kite-spool bench */
@@ -17526,6 +17532,8 @@ var MAP149_MARKERS=[
    [2.00,44.00,'⛱️ 遮陽傘租賃','#3e9db8',0,16],
    [-17.20,-6.00,'🙀 躲貓貓','#e85d8a',-14,-12],
    [9.50,-15.30,'🪁 風箏維修','#3e7ea6',12,-12],
+   [14.20,-16.40,'🦋 捕蟲網','#6fae4e',14,-12],
+   [-17.20,-14.20,'🎈 氣球打氣','#e85d8a',-14,-12],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -27928,6 +27936,9 @@ function city207Build(){
   ferry211Build(grp); /* v0.10.211 */
   picnic215Build(grp); /* v0.10.215 */
   dock217Build(grp); /* v0.10.217 */
+  fris223Build(grp); /* v0.10.223 */
+  cross224Build(grp); /* v0.10.224 */
+  bowl225Build(grp); /* v0.10.225 */
   grp.visible=false;
   C.grp=grp;}
 function city207Swap(){
@@ -27937,6 +27948,9 @@ function city207Swap(){
   ferry211Reset(); /* v0.10.211 */
   picnic215Reset(); /* v0.10.215 */
   dock217Reset(); /* v0.10.217 */
+  fris223Reset(); /* v0.10.223 */
+  cross224Reset(); /* v0.10.224 */
+  bowl225Reset(); /* v0.10.225 */
   C.crossings++;
   if(!C.active){
     /* mute -> city: unload mute island */
@@ -28017,6 +28031,12 @@ function city207Near(){
   if(_bn)return _bn;
   var _fn=ferry211Near(); /* v0.10.211 */
   if(_fn)return _fn;
+  var _fn2=fris223Near(); /* v0.10.223 */
+  if(_fn2)return _fn2;
+  var _bw=bowl225Near(); /* v0.10.225 */
+  if(_bw)return _bw;
+  var _cn=cross224Near(); /* v0.10.224 */
+  if(_cn)return _cn;
   var _pn=picnic215Near(); /* v0.10.215 */
   if(_pn)return _pn;
   var _dn=dock217Near(); /* v0.10.217 */
@@ -28033,6 +28053,12 @@ function city207Press(kind){
     return bus208Press(); /* v0.10.208 */
   if(kind==='cityferry')
     return ferry211Press(); /* v0.10.211 */
+  if(kind==='cityfrisbee')
+    return fris223Press(); /* v0.10.223 */
+  if(kind==='citybowl')
+    return bowl225Press(); /* v0.10.225 */
+  if(kind==='citycross')
+    return cross224Press(); /* v0.10.224 */
   if(kind==='citypicnic')
     return picnic215Press(); /* v0.10.215 */
   if(kind==='citydock')
@@ -60380,6 +60406,3527 @@ window.__spool220state=function(){
       z:Math.round(Z(player.py)*100)/100}};};
 
 
+
+/* ---- v0.10.221 north-east lawn cat bug net
+   (interaction loop; stacked after v0.10.220
+   kite-spool repair; takes the previous
+   round's candidate, new mechanism --
+   stealth approach: the insect's alertness
+   rises with proximity and player speed, so
+   creeping in short bursts and freezing
+   calms it, while running or swinging from
+   too far scares it off; not watch-and-repeat,
+   not meow-loudness search, not shadow
+   steering, not net-haul sorting, not balance
+   counterweight, not ant-divert, not
+   push-collect, not body-catching, not
+   sweep-timing) ----
+   Site: north-east lawn flower patch centre
+   (14.2,-16.4), east of the shop north-east
+   corner and south of the north gravel path:
+   4.8m from the kite-spool bench (9.5,-15.3),
+   4.0m from the yarn ball (15.5,-12.5), 5.2m
+   from the waiting puzzle (15,-21.5), 8.6m
+   from the star deck (11,-24); sign and
+   standing ring on the west edge, path kept
+   clear, shop door/platform far south/east,
+   no collider added, no expansion. v204
+   shrub/stone scatter gains a 2.9m clearing
+   at the patch.
+   Sign facing north toward the path approach
+   (single-sided canvas text, not mirrored),
+   keeper cat on a crate north-east of the
+   patch facing north, glass jar beside it,
+   five flower spots the insect can perch on,
+   spare nets on a stand by the sign.
+   Play: E at the ring starts a hunt -- an
+   insect perches on a flower and the player
+   carries a net. Alertness (prompt bar, sign
+   bar and the ring under the insect, green
+   to red) rises when the player moves fast
+   close by and falls while standing still;
+   light joystick / tap-walking creeps, Shift
+   running spooks it. Within net range E
+   swings and catches; swinging from too far
+   whooshes and raises alertness. Full
+   alertness and the insect flees to another
+   flower (a miss); three flees end the hunt
+   with no atlas entry. Six insects
+   (butterfly/ladybug/bee/grasshopper/beetle/
+   firefly, unseen first) into an atlas, zero
+   flees and zero empty swings is a perfect
+   catch; rain shelters the insect so
+   alertness rises slower. Atlas/completions/
+   perfects persist in localStorage; walking
+   beyond 11m freezes the hunt paused (no
+   alertness change, no fleeing while absent),
+   returning resumes; finish/fail resets the
+   patch. City-island update early-outs and E
+   never dispatches it there (mute-island
+   prop), fullscreen map gains a bug-net
+   marker.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: meadow+flowers+grass+sign
+   posts+ring+crate+net stand merged to one
+   vertex-colour mesh, insect body and wings
+   one merged mesh each, net frame+mesh two
+   draws only while hunting, alert ring one
+   draw, jar one, sign canvas redrawn only
+   when displayed values change, ~9 draws in
+   scene, lazy-built and scene-removed beyond
+   26m (a finished hunt still resets while
+   far), prompt scan north-east band-gated,
+   sparkles only on completion, no new light,
+   no new assets. */
+var BUG221={x:14.2,z:-16.4,gy:0.02,px:0,py:0,
+  spx:0,spy:0,built:false,inScene:false,
+  phase:'idle',t:0,kindIdx:0,spotIdx:0,
+  alert:0,flees:0,misses:0,swingT:0,
+  fleeT:0,fromX:0,fromZ:0,toX:0,toZ:0,
+  tickT:0,catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,insect:null,wings:null,
+  net:null,ring:null,jar:null,
+  spark:null,sparkPos:null,
+  spots:[[1.35,-0.85],[0.15,1.15],[1.45,0.65],
+    [-0.35,-1.25],[0.75,-0.15]],
+  kinds:[
+   {k:'butterfly',name:'🦋 粉蝶',col:0xe88ac0,
+    wing:1.25,body:0x6e4a6e,cat:'翅膀像花瓣喵'},
+   {k:'ladybug',name:'🐞 瓢蟲',col:0xd23b2e,
+    wing:0.55,body:0x3a2a2a,cat:'紅殼亮晶晶喵'},
+   {k:'bee',name:'🐝 蜜蜂',col:0xf2b83c,
+    wing:0.7,body:0x8a6a1b,cat:'嗡嗡聲好忙喵'},
+   {k:'hopper',name:'🦗 蚱蜢',col:0x6fae4e,
+    wing:0.6,body:0x4e7a34,cat:'後腿好有力喵'},
+   {k:'beetle',name:'🪲 甲蟲',col:0x3e7ea6,
+    wing:0.65,body:0x2c3e5a,cat:'殼像寶石喵'},
+   {k:'firefly',name:'✨ 螢火蟲',col:0xf6e27a,
+    wing:0.8,body:0x5a5a2c,cat:'肚子會發光喵'}]};
+BUG221.px=50+BUG221.x/SX;
+BUG221.py=50+BUG221.z/SZ;
+BUG221.spx=50+(BUG221.x-2.6)/SX;
+BUG221.spy=50+(BUG221.z-0.2)/SZ;
+try{var _b221=JSON.parse(
+    localStorage.getItem('bug221')||'{}');
+  BUG221.seen=_b221.seen||{};
+  BUG221.done=_b221.done||0;
+  BUG221.perfects=_b221.perfects||0;
+  }catch(e){}
+window.__bug221=BUG221;
+function bug221Save(){
+  try{localStorage.setItem('bug221',
+    JSON.stringify({seen:BUG221.seen,
+      done:BUG221.done,
+      perfects:BUG221.perfects}));}catch(e){}}
+function bug221N(){
+  return Object.keys(BUG221.seen).length;}
+function bug221Kind(){
+  return BUG221.kinds[BUG221.kindIdx];}
+function bug221Pick(){
+  for(var i=0;i<BUG221.kinds.length;i++)
+    if(!BUG221.seen[BUG221.kinds[i].k])return i;
+  return BUG221.done%BUG221.kinds.length;}
+function bug221Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function bug221Paused(){
+  var F=BUG221;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function bug221Spot(){
+  return BUG221.spots[BUG221.spotIdx];}
+function bug221InsectXZ(){
+  var F=BUG221;
+  if(F.phase==='flee'){
+    var u=Math.min(1,F.fleeT/1.1);
+    return [F.fromX+(F.toX-F.fromX)*u,
+      F.fromZ+(F.toZ-F.fromZ)*u];}
+  var s=bug221Spot();
+  return [s[0],s[1]];}
+function bug221Dist(){
+  var F=BUG221,iz=bug221InsectXZ();
+  return Math.hypot(X(player.px)-F.x-iz[0],
+    Z(player.py)-F.z-iz[1]);}
+function bug221Bar(){
+  var n=Math.round(BUG221.alert*5),s='';
+  for(var i=0;i<5;i++)
+    s+=i<n?(i<3?'🟨':'🟥'):'⬜';
+  return s;}
+function bug221Label(){
+  var F=BUG221;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(bug221Paused())
+    return '🦋 捕蟲等你回來・蟲還在花上喵';
+  if(F.phase==='stalk'){
+    if(bug221Dist()<=1.9)
+      return '🦋 進到網程了・按(E)揮網! '
+        +bug221Bar();
+    return '🦋 慢慢靠近'+bug221Kind().name
+      +'・驚覺 '+bug221Bar()
+      +'・停下會冷靜喵';}
+  if(F.phase==='flee')
+    return '🦋 飛走了! 看牠停在哪朵花喵';
+  if(F.phase==='done')return F.msg;
+  return '🦋 貓咪捕蟲網・按(E)開始'
+    +'・昆蟲圖鑑 '+bug221N()+'/6';}
+function bug221DrawSign(){
+  var F=BUG221;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#6fae4e';
+  g.strokeRect(8,8,624,304);
+  /* little net and butterfly */
+  g.strokeStyle='#8a6a3b';g.lineWidth=10;
+  g.beginPath();g.moveTo(150,300);g.lineTo(262,196);
+  g.stroke();
+  g.strokeStyle='#3e7ea6';g.lineWidth=8;
+  g.beginPath();g.arc(310,158,58,0,Math.PI*2);
+  g.stroke();
+  g.strokeStyle='rgba(62,126,166,.4)';g.lineWidth=3;
+  for(var i=-2;i<=2;i++){
+    g.beginPath();
+    g.moveTo(310+i*24,104);g.lineTo(310+i*24,212);
+    g.moveTo(256,158+i*24);g.lineTo(364,158+i*24);
+    g.stroke();}
+  g.fillStyle=bug221Kind().name?'#e88ac0':'#e88ac0';
+  g.beginPath();g.ellipse(438,138,42,26,-0.6,0,
+    Math.PI*2);g.fill();
+  g.beginPath();g.ellipse(438,182,34,20,0.6,0,
+    Math.PI*2);g.fill();
+  g.fillStyle='#4e2438';
+  g.beginPath();g.ellipse(408,160,10,30,0.2,0,
+    Math.PI*2);g.fill();
+  g.textAlign='center';
+  g.font='bold 54px sans-serif';
+  g.fillText('🦋 貓咪捕蟲網',320,62);
+  g.font='bold 36px sans-serif';g.fillStyle='#2c5a2c';
+  if(F.phase==='stalk'||F.phase==='flee'){
+    g.fillText(bug221Kind().name+'・驚覺 '
+      +bug221Bar(),320,112);
+  }else if(F.phase==='done'){
+    g.fillText(bug221Kind().name+'・昆蟲圖鑑 '
+      +bug221N()+' / 6',320,112);
+  }else{
+    g.fillText('慢慢靠近・停下讓牠冷靜',320,112);
+    g.font='bold 34px sans-serif';g.fillStyle='#4e2438';
+    g.fillText('昆蟲圖鑑 '+bug221N()+' / 6',320,306);}}
+function bug221SyncSign(){
+  var F=BUG221;
+  var key=F.phase+'|'+Math.round(F.alert*5)+'|'
+    +F.flees+'|'+bug221N()+'|'+F.kindIdx;
+  if(key!==F.signKey){F.signKey=key;
+    bug221DrawSign();}}
+function bug221Build(){
+  var F=BUG221;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,10,7);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* meadow disc + mown edge ring */
+  cyl(1.95,2.05,0.07,28,0,0.035,0,0x7ab85c);
+  var edge=new THREE.TorusGeometry(1.98,0.045,6,36);
+  edge.rotateX(Math.PI/2);
+  add(edge,0,0.05,0,0x5a9a44);
+  /* five flower spots: stem, petals, centre,
+     leaves -- the insect perches on these */
+  var petCols=[0xe88ac0,0xf6e27a,0xf28b6e,
+    0xb79ced,0xfdf6e8];
+  F.spots.forEach(function(s,si){
+    cyl(0.025,0.035,0.55,6,s[0],0.32,s[1],
+      0x4e8a3a);
+    sph(0.11,s[0]-0.13,0.22,s[1]+0.05,0x5a9a44,
+      1.6,0.35,0.8);
+    sph(0.11,s[0]+0.13,0.30,s[1]-0.05,0x6fae4e,
+      1.6,0.35,0.8);
+    for(var p=0;p<6;p++){
+      var a=p*Math.PI/3+si*0.5;
+      sph(0.13,s[0]+Math.cos(a)*0.19,0.62,
+        s[1]+Math.sin(a)*0.19,petCols[si],
+        1.25,0.38,1.25);}
+    sph(0.11,s[0],0.66,s[1],0xf2b83c,1,0.6,1);
+    /* two smaller side blooms */
+    [[0.34,0.22],[-0.30,-0.26]].forEach(
+      function(o,oi){
+      cyl(0.018,0.026,0.36,5,s[0]+o[0],0.22,
+        s[1]+o[1],0x4e8a3a);
+      sph(0.085,s[0]+o[0],0.43,s[1]+o[1],
+        petCols[(si+oi+2)%5],1.15,0.5,1.15);});});
+  /* grass tufts around the patch */
+  for(var i=0;i<16;i++){
+    var ga=i*2.39996,gr=0.7+((i*37)%10)/10*1.15;
+    var gx=Math.cos(ga)*gr,gz=Math.sin(ga)*gr;
+    var tuft=new THREE.ConeGeometry(0.13,0.42,6);
+    add(tuft,gx,0.24,gz,i%2?0x6fae4e:0x86c463);}
+  /* stepping stones + a low log */
+  [[-1.9,0.55],[-1.25,-0.15],[-0.55,0.62],
+   [0.35,-0.72]].forEach(function(p){
+    cyl(0.30,0.36,0.07,10,p[0],0.05,p[1],
+      0xb8b0a0);});
+  cyl(0.16,0.18,1.5,10,0.55,0.17,1.62,0x8a6a3b,
+    0,Math.PI/2);
+  cyl(0.145,0.145,0.04,10,-0.22,0.17,1.62,
+    0xd9b98a,0,Math.PI/2);
+  cyl(0.145,0.145,0.04,10,1.32,0.17,1.62,
+    0xd9b98a,0,Math.PI/2);
+  /* keeper crate north-east + cushion */
+  box(0.52,0.40,0.52,1.8,0.20,-1.8,0x9a6a44);
+  box(0.58,0.06,0.58,1.8,0.43,-1.8,0x7c5330);
+  cyl(0.30,0.34,0.09,16,1.8,0.50,-1.8,0xd8f0c8);
+  /* spare-net stand by the sign: post + two
+     spare nets leaning on it */
+  box(0.09,1.05,0.09,-2.25,0.52,-1.15,0x6e4a2c);
+  box(0.55,0.07,0.07,-2.25,1.02,-1.15,0x8a6a3b);
+  [[-2.42,0.18],[-2.08,-0.15]].forEach(
+    function(p){
+    var hoop=new THREE.TorusGeometry(0.30,0.025,
+      6,20);
+    hoop.rotateX(0.35);
+    add(hoop,p[0],1.28,-1.18,0x3e7ea6);
+    cyl(0.022,0.022,0.95,6,p[0]+p[1]*0.4,0.62,
+      -1.02,0x8a6a3b,0.3,p[1]);});
+  /* sign posts west + standing ring */
+  box(0.08,1.46,0.08,-3.65,0.73,-1.6,0x6e4a2c);
+  box(0.08,1.46,0.08,-2.15,0.73,-1.6,0x6e4a2c);
+  box(1.66,0.07,0.07,-2.9,1.50,-1.6,0x6fae4e);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,-2.6,0.035,-0.2,0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing north (path approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-2.9,1.05,-1.66);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  bug221DrawSign();
+  /* keeper cat on the crate, facing north */
+  F.keeper=see172CatMesh(0xf2d8b8,0x6fae4e);
+  F.keeper.position.set(1.8,0.55,-1.8);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI/2;
+  F.grp.add(F.keeper);
+  /* glass jar beside the keeper */
+  F.jar=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17,0.19,0.42,14),
+    new THREE.MeshStandardMaterial({color:0xcfeaf2,
+      transparent:true,opacity:0.45,roughness:0.15,
+      metalness:0.05}));
+  F.jar.position.set(1.28,0.24,-1.5);
+  F.grp.add(F.jar);
+  /* insect: tinted merged body + wings */
+  var ip=[];
+  function iadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    ip.push(umb137Paint(g,col));}
+  var abd=new THREE.SphereGeometry(0.11,12,9);
+  abd.scale(0.85,0.8,1.5);
+  iadd(abd,0,0,-0.05,0xffffff);
+  var tho=new THREE.SphereGeometry(0.085,12,9);
+  iadd(tho,0,0.02,0.13,0xdddddd);
+  var hed=new THREE.SphereGeometry(0.065,10,8);
+  iadd(hed,0,0.05,0.25,0xbbbbbb);
+  [-1,1].forEach(function(sd){
+    var eye=new THREE.SphereGeometry(0.028,8,6);
+    iadd(eye,sd*0.045,0.08,0.29,0x222222);
+    var ant=new THREE.CylinderGeometry(0.008,
+      0.008,0.22,5);
+    ant.rotateX(0.9);ant.rotateZ(sd*0.5);
+    iadd(ant,sd*0.07,0.16,0.33,0x555555);
+    for(var lg=0;lg<3;lg++){
+      var leg=new THREE.CylinderGeometry(0.01,
+        0.01,0.24,5);
+      leg.rotateZ(sd*1.15);
+      leg.rotateY((lg-1)*0.5);
+      iadd(leg,sd*0.13,-0.09,0.14-lg*0.13,
+        0x555555);}});
+  F.insect=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(ip),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.55,
+      metalness:0.05,emissive:0x000000,
+      emissiveIntensity:0.35}));
+  F.insect.castShadow=true;
+  F.insect.scale.set(1.4,1.4,1.4);
+  var wp=[];
+  [-1,1].forEach(function(sd){
+    var wgeo=new THREE.SphereGeometry(0.20,12,8);
+    wgeo.scale(1.15,0.10,0.72);
+    wgeo.rotateY(sd*0.45);
+    wgeo.translate(sd*0.20,0.07,-0.03);
+    wp.push(umb137Paint(wgeo,0xffffff));});
+  F.wings=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(wp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,transparent:true,
+      opacity:0.55,roughness:0.35,metalness:0.0,
+      side:THREE.DoubleSide,emissive:0xffffff,
+      emissiveIntensity:0.12}));
+  F.insect.add(F.wings);
+  F.insect.visible=false;
+  F.grp.add(F.insect);
+  /* alert ring under the insect */
+  F.ring=new THREE.Mesh(
+    new THREE.TorusGeometry(0.38,0.03,6,24),
+    new THREE.MeshBasicMaterial({color:0x6fae4e,
+      transparent:true,opacity:0.9}));
+  F.ring.rotation.x=Math.PI/2;
+  F.ring.visible=false;
+  F.grp.add(F.ring);
+  /* player's net: frame + translucent mesh */
+  var np=[];
+  function nadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    np.push(umb137Paint(g,col));}
+  var hoop2=new THREE.TorusGeometry(0.34,0.028,
+    6,22);
+  nadd(hoop2,0,0.42,0,0x3e7ea6);
+  var handle=new THREE.CylinderGeometry(0.024,
+    0.024,0.95,7);
+  handle.rotateX(0.5);
+  nadd(handle,0,-0.18,-0.22,0x8a6a3b);
+  var netFrame=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(np),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.7,
+      metalness:0.02}));
+  netFrame.castShadow=true;
+  var netMesh=new THREE.Mesh(
+    new THREE.CircleGeometry(0.33,20),
+    new THREE.MeshStandardMaterial({color:0xeaf6fb,
+      transparent:true,opacity:0.35,roughness:0.4,
+      side:THREE.DoubleSide,depthWrite:false}));
+  netMesh.position.set(0,0.42,-0.05);
+  F.net=new THREE.Group();
+  F.net.add(netFrame);F.net.add(netMesh);
+  F.net.visible=false;
+  F.grp.add(F.net);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0.6,1.2,-0.6);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  bug221PoseInsect(0);}
+function bug221PoseInsect(now){
+  var F=BUG221;
+  if(!F.insect)return;
+  var hunting=F.phase==='stalk'||F.phase==='flee'
+    ||F.phase==='done';
+  F.insect.visible=hunting;
+  if(F.ring)F.ring.visible=
+    F.phase==='stalk'||F.phase==='flee';
+  if(!hunting)return;
+  var kd=bug221Kind(),iz=bug221InsectXZ();
+  var iy=0.78+Math.sin(now*0.004)*0.02;
+  if(F.phase==='flee'){
+    var u=Math.min(1,F.fleeT/1.1);
+    iy=0.78+Math.sin(u*Math.PI)*1.5;}
+  if(F.phase==='done'&&F.lastResult.indexOf(
+      'done-')===0){
+    /* caught: settle into the jar */
+    var du=Math.min(1,F.t/0.9);
+    iz=[iz[0]+(1.28-iz[0])*du,
+      iz[1]+(-1.5-iz[1])*du];
+    iy=iy+(0.30-iy)*du;}
+  F.insect.position.set(iz[0],iy,iz[1]);
+  F.insect.material.color.setHex(kd.body);
+  F.insect.material.emissive.setHex(
+    kd.k==='firefly'?0xf6e27a:0x000000);
+  if(F.wings){
+    F.wings.material.color.setHex(kd.col);
+    var flap=F.phase==='flee'?0.9
+      :0.15+F.alert*0.75;
+    var ws=kd.wing*(1+Math.sin(now*0.03)*0.08*flap);
+    F.wings.scale.set(ws,1,ws);
+    F.wings.rotation.z=
+      Math.sin(now*0.045)*0.35*flap;}
+  if(F.ring){
+    F.ring.position.set(iz[0],0.10,iz[1]);
+    var rc=F.alert<0.45?0x6fae4e
+      :(F.alert<0.75?0xf2b83c:0xe2543e);
+    F.ring.material.color.setHex(rc);
+    var rs=1+F.alert*0.35
+      +Math.sin(now*0.008)*0.05;
+    F.ring.scale.set(rs,rs,1);}}
+function bug221Reset(){
+  var F=BUG221;
+  F.phase='idle';F.t=0;F.alert=0;F.flees=0;
+  F.misses=0;F.swingT=0;F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.net)F.net.visible=false;
+  bug221PoseInsect(0);
+  bug221SyncSign();}
+function bug221Finish(ok){
+  var F=BUG221,kd=bug221Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.flees===0&&F.misses===0;
+    if(perfect)F.perfects++;
+    F.msg='🦋 抓到'+kd.name+'了'
+      +(perfect?'・完美捕捉!'
+        :'・驚飛 '+F.flees+' 次・空揮 '+F.misses+' 次')
+      +(got?'・昆蟲圖鑑 '+bug221N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    bug221Save();
+  }else{
+    F.msg='🦋 驚飛三次了・'+kd.name
+      +'飛去別的花園・下次慢慢來喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  bug221SyncSign();
+  updateRidePrompt();}
+function bug221Flee(){
+  var F=BUG221;
+  F.flees++;
+  var cur=bug221Spot();
+  F.fromX=cur[0];F.fromZ=cur[1];
+  var best=-1,bd=-1;
+  F.spots.forEach(function(s,i){
+    if(i===F.spotIdx)return;
+    var d=Math.hypot(X(player.px)-F.x-s[0],
+      Z(player.py)-F.z-s[1]);
+    if(d>bd){bd=d;best=i;}});
+  F.spotIdx=best;
+  F.toX=F.spots[best][0];F.toZ=F.spots[best][1];
+  F.phase='flee';F.fleeT=0;F.alert=0;
+  F.lastResult='flee-'+F.flees;
+  F.msg='🦋 驚覺滿了・'+bug221Kind().name
+    +'飛到另一朵花（驚飛 '+F.flees+'/3）喵';
+  F.msgT=2.8;
+  vend123Noise(0.35,'bandpass',1600,2400,2.0,
+    0.05,0);
+  bug221SyncSign();
+  updateRidePrompt();}
+function bug221Start(){
+  var F=BUG221;
+  F.kindIdx=bug221Pick();
+  F.spotIdx=F.done%F.spots.length;
+  F.alert=0;F.flees=0;F.misses=0;F.swingT=0;
+  F.msgT=0;
+  F.lastResult='start-'+bug221Kind().k;
+  F.msg='🦋 '+bug221Kind().name
+    +'停在花上・慢慢靠近、停下讓牠冷靜喵';
+  F.msgT=3.4;
+  F.phase='stalk';
+  bug221PoseInsect(performance.now());
+  bug221SyncSign();
+  updateRidePrompt();}
+function bug221Press(){
+  var F=BUG221;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.221: mute-island prop */
+  bug221Build();
+  var px=X(player.px)-F.x,pz=Z(player.py)-F.z;
+  var dc=Math.hypot(px,pz);
+  if(F.phase==='stalk'||F.phase==='flee'){
+    if(bug221Paused())return false;
+    if(F.phase==='flee'){
+      if(dc>8)return false;
+      F.msg='🦋 等牠停好再靠近喵';
+      F.msgT=1.8;F.lastResult='hint-flee';
+      updateRidePrompt();return true;}
+    var d=bug221Dist();
+    if(d>5.2)return false;
+    F.swingT=0.45;
+    vend123Noise(0.22,'bandpass',700,1500,1.2,
+      0.055,0);
+    if(d<=1.9){
+      F.lastResult='catch';
+      bug221Finish(true);
+      return true;}
+    F.misses++;
+    F.alert=Math.min(1,F.alert+0.45);
+    F.lastResult='miss-'+F.misses;
+    F.msg='🦋 太遠了空揮・驚覺上升了喵';
+    F.msgT=2.2;
+    bug221SyncSign();
+    updateRidePrompt();
+    if(F.alert>=1)bug221Flee();
+    return true;}
+  if(F.phase==='done')return dc<5.6;
+  var rd=Math.hypot(px+2.6,pz+0.2);
+  if(rd>2.9)return false;
+  if(F.phase==='idle'){bug221Start();return true;}
+  return false;}
+function bug221Update(dt){
+  var F=BUG221;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.221: never in the city */
+  if(!F.inScene&&(X(player.px)<-11.8
+      ||X(player.px)>40.2||Z(player.py)<-42.4
+      ||Z(player.py)>9.6))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    bug221Build();
+    if(!F.inScene){scene.add(F.grp);F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);F.inScene=false;}
+    /* a finished hunt still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)bug221Reset();}
+    return;}
+  var now=performance.now();
+  var paused=bug221Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.swingT>0)F.swingT-=dt;
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        bug221Reset();
+        updateRidePrompt();}}
+    if(F.phase==='flee'){
+      F.fleeT+=dt;
+      if(F.fleeT>=1.1){
+        if(F.flees>=3){bug221Finish(false);}
+        else{
+          F.phase='stalk';F.alert=0.2;
+          F.lastResult='landed';
+          bug221SyncSign();
+          updateRidePrompt();}}}
+    if(F.phase==='stalk'){
+      /* stealth: alertness from proximity and
+         player speed; freezing calms it, rain
+         shelters the insect (slower rise) */
+      var d=bug221Dist();
+      var sp=player.speedSm||0;
+      var prox=Math.max(0,Math.min(1,(4.5-d)/3));
+      if(sp<0.35){
+        F.alert=Math.max(0,F.alert-dt*0.5);
+      }else if(d<4.5){
+        var rate=sp<1.4?0.06*prox
+          :(sp<4.6?2.2*Math.pow(prox,1.5)
+            :3.4*prox);
+        if(bug221Rain())rate*=0.55;
+        F.alert=Math.min(1,F.alert+rate*dt);
+      }else{
+        F.alert=Math.max(0,F.alert-dt*0.2);}
+      if(F.alert>0.7){
+        F.tickT-=dt;
+        if(F.tickT<=0){
+          F.tickT=0.45;
+          vend123Tone('sine',1320,1320,0.07,
+            0.016,0);}}
+      bug221SyncSign();
+      if(F.alert>=1)bug221Flee();}}
+  bug221PoseInsect(now);
+  /* net in hand while hunting, swing sweep */
+  if(F.net){
+    var show=(F.phase==='stalk'||F.phase==='flee'
+      ||F.swingT>0)&&!paused;
+    F.net.visible=show;
+    if(show){
+      var h=player.heading||0;
+      var fx=Math.sin(h),fz=-Math.cos(h);
+      F.net.position.set(dx+fx*0.45,
+        0.95+Math.sin(now*0.003)*0.03,
+        dz+fz*0.45);
+      F.net.rotation.y=Math.atan2(fx,fz);
+      var sw=F.swingT>0
+        ?Math.sin((0.45-F.swingT)/0.45*Math.PI)
+        :0;
+      F.net.rotation.x=-0.25-sw*1.15;
+      F.net.rotation.z=sw*0.5;}}
+  /* keeper hop */
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.08:0;
+  if(F.keeper){
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__bug221state=function(){
+  var F=BUG221,iz=bug221InsectXZ();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    kind:F.phase==='idle'?null:bug221Kind().k,
+    spotIdx:F.spotIdx,
+    insect:{x:Math.round((F.x+iz[0])*100)/100,
+      z:Math.round((F.z+iz[1])*100)/100},
+    alert:Math.round(F.alert*1000)/1000,
+    flees:F.flees,misses:F.misses,
+    dist:Math.round(bug221Dist()*100)/100,
+    speed:Math.round((player.speedSm||0)*100)/100,
+    paused:bug221Paused(),
+    done:F.done,n:bug221N(),
+    lastResult:F.lastResult,
+    ring:{x:F.x-2.6,z:F.z-0.2},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100}};};
+
+
+
+/* ---- v0.10.222 west-lawn cat balloon pump
+   (interaction loop; stacked after v0.10.221
+   bug net; the previous round's candidates
+   were checked and passed over -- the city
+   harbour quay already holds the ferry board
+   and the v0.10.217 sorting table with no
+   4.5m-clear breakwater spot, and the south
+   shore already has beach volleyball plus
+   its scoreboard. New mechanism --
+   push-your-luck inflation: keep pressing E
+   at the pump to grow the cat balloon, walk
+   east to the tying post to bank it once it
+   reaches twelve pumps, sixteen-plus with
+   zero pops is perfect, but every balloon
+   has a hidden bursting point the creaks
+   and wobble warn about; not stealth
+   approach, not watch-and-repeat, not
+   meow-loudness search, not shadow
+   steering, not net-haul sorting, not
+   balance counterweight) ----
+   Site: open west lawn centre (-17.2,-14.2),
+   east of the west gravel path
+   (x[-21.35,-19.85]) and west of the shop
+   north-west corner: 8.0m from hide-and-seek
+   (-17.2,-6), 7.6m from tug-of-war (-24,-17),
+   7.8m from the hammock (-12,-20), 9.9m from
+   the seesaw (-26,-10); sign and standing
+   ring on the west edge clear of the path,
+   shop door/boarding lane far east/south,
+   no collider added, no expansion. v204
+   shrub/stone scatter gains a 3.4m clearing.
+   Sign facing west toward the path approach
+   (single-sided canvas text, not mirrored),
+   keeper cat on a crate at the mat south edge
+   facing west, pump west, balloon stand
+   centre, tying post east, spare balloons
+   in a basket by the sign.
+   Play: E at the ring starts a balloon --
+   stand at the pump and press E to inflate
+   (squeak pitch rises, past fourteen pumps
+   it creaks and wobbles); at twelve pumps
+   walk to the tying post and press E to
+   tie it off into the atlas, sixteen-plus
+   with zero pops is a perfect balloon.
+   Each balloon bursts at a hidden point
+   (17-24 pumps, rain-weakened balloons
+   burst sooner); a pop counts a miss and a
+   fresh balloon of the same kind goes on
+   the stand, three pops end the session
+   with no atlas entry. Six cat balloons
+   (orange/calico/black/white/grey/pink,
+   unseen first) into an atlas. Atlas/
+   completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   the session paused (the keeper holds the
+   balloon, nothing leaks or pops while
+   absent), returning resumes; finish/fail
+   resets the mat. City-island update
+   early-outs and E never dispatches it
+   there (mute-island prop), fullscreen map
+   gains a balloon marker.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: mat+pump+stand+tying post+
+   sign posts+ring+crate+basket merged to
+   one vertex-colour mesh, balloon one merged
+   mesh tinted per kind, pump handle one
+   small merged mesh, sign canvas redrawn
+   only when displayed values change, ~5
+   draws in scene, lazy-built and
+   scene-removed beyond 26m (a finished
+   session still resets while far), prompt
+   scan west-lawn band-gated, sparkles only
+   on completion/pop, no new light, no new
+   assets. */
+var BAL222={x:-17.2,z:-14.2,gy:0.02,px:0,py:0,
+  spx:0,spy:0,built:false,inScene:false,
+  phase:'idle',t:0,kindIdx:0,
+  pumps:0,pops:0,limit:20,pumpAnim:0,
+  scale:0.55,catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,balloon:null,
+  handle:null,spark:null,sparkPos:null,
+  pump:[-0.2,0.35],tie:[1.75,0.75],
+  kinds:[
+   {k:'orange',name:'🟠 橘貓氣球',col:0xf28b3c,
+    cat:'圓滾滾像橘子喵'},
+   {k:'calico',name:'🐱 三花氣球',col:0xf2d8b8,
+    cat:'花紋自己長的喵'},
+   {k:'black',name:'⚫ 黑貓氣球',col:0x4a4a58,
+    cat:'夜裡只看得到眼睛喵'},
+   {k:'white',name:'⚪ 白貓氣球',col:0xfdf6e8,
+    cat:'像一朵雲喵'},
+   {k:'grey',name:'🩶 灰貓氣球',col:0x9aa4ae,
+    cat:'灰得很有氣質喵'},
+   {k:'pink',name:'🩷 粉貓氣球',col:0xf2a0c0,
+    cat:'粉粉的捨不得綁喵'}]};
+BAL222.px=50+BAL222.x/SX;
+BAL222.py=50+BAL222.z/SZ;
+BAL222.spx=50+(BAL222.x-1.85)/SX;
+BAL222.spy=50+(BAL222.z+0.45)/SZ;
+try{var _b222=JSON.parse(
+    localStorage.getItem('bal222')||'{}');
+  BAL222.seen=_b222.seen||{};
+  BAL222.done=_b222.done||0;
+  BAL222.perfects=_b222.perfects||0;
+  }catch(e){}
+window.__bal222=BAL222;
+function bal222Save(){
+  try{localStorage.setItem('bal222',
+    JSON.stringify({seen:BAL222.seen,
+      done:BAL222.done,
+      perfects:BAL222.perfects}));}catch(e){}}
+function bal222N(){
+  return Object.keys(BAL222.seen).length;}
+function bal222Kind(){
+  return BAL222.kinds[BAL222.kindIdx];}
+function bal222Pick(){
+  for(var i=0;i<BAL222.kinds.length;i++)
+    if(!BAL222.seen[BAL222.kinds[i].k])return i;
+  return BAL222.done%BAL222.kinds.length;}
+function bal222Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function bal222Paused(){
+  var F=BAL222;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function bal222Roll(){
+  var F=BAL222;
+  F.limit=17+Math.floor(Math.random()*8);
+  if(bal222Rain())F.limit-=2;}
+function bal222Near(st,r){
+  var F=BAL222;
+  return Math.hypot(X(player.px)-F.x-st[0],
+    Z(player.py)-F.z-st[1])<=r;}
+function bal222Bar(){
+  var n=Math.min(5,Math.round(BAL222.pumps/16*5)),
+    s='';
+  for(var i=0;i<5;i++)
+    s+=i<n?(BAL222.pumps>=16?'🟩'
+      :(BAL222.pumps>=12?'🟨':'🟦')):'⬜';
+  return s;}
+function bal222Label(){
+  var F=BAL222;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(bal222Paused())
+    return '🎈 氣球等你回來・店員貓幫你扶著喵';
+  if(F.phase==='play'){
+    if(bal222Near(F.tie,1.6))
+      return F.pumps>=12
+        ?'🎈 按(E)綁結收下・'+F.pumps+' 下 '
+          +bal222Bar()
+          +(F.pumps>=16&&F.pops===0?'・完美區!':'')
+        :'🎈 還太小・先打到 12 下再綁（'
+          +F.pumps+'/12）';
+    if(bal222Near(F.pump,1.5))
+      return '🎈 按(E)打氣・已打 '+F.pumps
+        +' 下 '+bal222Bar()
+        +(F.pumps>=14?'・吱吱作響了…'
+          :'・目標 12 下・貪心會爆');
+    return '🎈 '+bal222Kind().name+'・'+F.pumps
+      +' 下・西邊打氣筒繼續、東邊綁結柱收下喵';}
+  if(F.phase==='done')return F.msg;
+  return '🎈 貓咪氣球打氣攤・按(E)開始'
+    +'・氣球圖鑑 '+bal222N()+'/6';}
+function bal222DrawSign(){
+  var F=BAL222;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#e85d8a';
+  g.strokeRect(8,8,624,304);
+  /* cat balloon */
+  g.fillStyle='#f2a0c0';
+  g.beginPath();g.moveTo(252,96);g.lineTo(286,44);
+  g.lineTo(312,92);g.closePath();g.fill();
+  g.beginPath();g.moveTo(388,96);g.lineTo(354,44);
+  g.lineTo(328,92);g.closePath();g.fill();
+  g.beginPath();g.ellipse(320,158,86,78,0,0,
+    Math.PI*2);g.fill();
+  g.fillStyle='#4e2438';
+  g.beginPath();g.ellipse(288,148,9,13,0,0,
+    Math.PI*2);g.fill();
+  g.beginPath();g.ellipse(352,148,9,13,0,0,
+    Math.PI*2);g.fill();
+  g.strokeStyle='#4e2438';g.lineWidth=6;
+  g.beginPath();g.arc(320,176,20,0.15*Math.PI,
+    0.85*Math.PI);g.stroke();
+  g.strokeStyle='#8a6a3b';g.lineWidth=5;
+  g.beginPath();g.moveTo(320,238);
+  g.quadraticCurveTo(300,268,322,296);g.stroke();
+  g.textAlign='center';
+  g.font='bold 54px sans-serif';g.fillStyle='#4e2438';
+  g.fillText('🎈 貓咪氣球打氣攤',320,62);
+  g.font='bold 36px sans-serif';g.fillStyle='#8a2c4e';
+  if(F.phase==='play'){
+    g.fillText(bal222Kind().name+'・'+F.pumps
+      +' 下 '+bal222Bar(),320,112);
+  }else if(F.phase==='done'){
+    g.fillText(bal222Kind().name+'・氣球圖鑑 '
+      +bal222N()+' / 6',320,112);
+  }else{
+    g.fillText('打到 12 下綁結・貪心會爆',320,112);
+    g.font='bold 34px sans-serif';g.fillStyle='#4e2438';
+    g.fillText('氣球圖鑑 '+bal222N()+' / 6',320,306);}}
+function bal222SyncSign(){
+  var F=BAL222;
+  var key=F.phase+'|'+F.pumps+'|'+F.pops+'|'
+    +bal222N()+'|'+F.kindIdx;
+  if(key!==F.signKey){F.signKey=key;
+    bal222DrawSign();}}
+function bal222Build(){
+  var F=BAL222;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,10,7);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* striped mat disc + rim */
+  cyl(2.05,2.15,0.07,28,0.1,0.035,0,0xf6d8e4);
+  var rim=new THREE.TorusGeometry(2.08,0.045,6,36);
+  rim.rotateX(Math.PI/2);
+  add(rim,0.1,0.05,0,0xe85d8a);
+  for(var i=0;i<8;i++){
+    var a=i*Math.PI/4;
+    box(0.5,0.02,0.16,0.1+Math.cos(a)*1.55,0.08,
+      Math.sin(a)*1.55,i%2?0xfdf6e8:0xf2a0c0,
+      0,0,-a);}
+  /* pump west: base, barrel, foot pedal, hose */
+  cyl(0.30,0.36,0.10,14,F.pump[0],0.10,F.pump[1],
+    0x3e7ea6);
+  cyl(0.13,0.15,0.72,12,F.pump[0],0.50,F.pump[1],
+    0xe2543e);
+  cyl(0.16,0.16,0.08,12,F.pump[0],0.90,F.pump[1],
+    0xf2b83c);
+  box(0.42,0.05,0.18,F.pump[0]-0.28,0.06,
+    F.pump[1],0x8a6a3b,0.12);
+  var hose=new THREE.TorusGeometry(0.42,0.028,6,18,
+    Math.PI*0.9);
+  hose.rotateZ(0.4);
+  add(hose,0.18,0.55,0.05,0x4a4a58);
+  /* balloon stand centre: pole + cup */
+  cyl(0.20,0.26,0.08,12,0.55,0.08,-0.25,0x6e4a2c);
+  cyl(0.035,0.045,0.95,8,0.55,0.55,-0.25,0x8a6a3b);
+  cyl(0.17,0.07,0.16,12,0.55,1.06,-0.25,0xf2b83c);
+  /* tying post east: post, crossbar, ribbons */
+  box(0.10,1.25,0.10,F.tie[0],0.62,F.tie[1],
+    0x6e4a2c);
+  box(0.07,0.07,0.85,F.tie[0],1.22,F.tie[1],
+    0x8a6a3b);
+  [-0.3,0,0.3].forEach(function(o,oi){
+    var rib=new THREE.ConeGeometry(0.09,0.42,7);
+    rib.rotateX(Math.PI);
+    add(rib,F.tie[0],0.95,F.tie[1]+o,
+      [0xe85d8a,0xf2b83c,0x3e7ea6][oi]);});
+  cyl(0.24,0.30,0.08,12,F.tie[0],0.06,F.tie[1],
+    0x9a6a44);
+  /* keeper crate south edge + cushion (clear
+     of the pump-to-tie walk line) */
+  box(0.52,0.40,0.52,0.2,0.20,1.85,0x9a6a44);
+  box(0.58,0.06,0.58,0.2,0.43,1.85,0x7c5330);
+  cyl(0.30,0.34,0.09,16,0.2,0.50,1.85,0xf6d8e4);
+  /* basket of spare balloons by the sign */
+  cyl(0.34,0.26,0.34,12,-1.55,0.20,-1.7,0xb98a56);
+  sph(0.17,-1.68,0.48,-1.78,0xf28b3c,1,1.12,1);
+  sph(0.15,-1.42,0.46,-1.62,0x3e7ea6,1,1.12,1);
+  sph(0.14,-1.56,0.52,-1.52,0xf2a0c0,1,1.12,1);
+  /* sign posts west (sign faces west, posts
+     behind it to the east) + standing ring */
+  box(0.08,1.46,0.08,-2.12,0.73,-1.75,0x6e4a2c);
+  box(0.08,1.46,0.08,-2.12,0.73,-0.55,0x6e4a2c);
+  box(0.07,0.07,1.36,-2.12,1.50,-1.15,0xe85d8a);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,-1.85,0.035,0.45,0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing west (path approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-2.2,1.05,-1.15);
+  F.sign.rotation.y=-Math.PI/2;
+  F.grp.add(F.sign);
+  bal222DrawSign();
+  /* keeper cat on the crate, facing west */
+  F.keeper=see172CatMesh(0xf2d8b8,0xe85d8a);
+  F.keeper.position.set(0.2,0.55,1.85);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI;
+  F.grp.add(F.keeper);
+  /* pump handle: rod + grip, bobs per pump */
+  var hp=[];
+  function hadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    hp.push(umb137Paint(g,col));}
+  var rod=new THREE.CylinderGeometry(0.03,0.03,
+    0.42,7);
+  hadd(rod,0,0.21,0,0xcfd3da);
+  var grip=new THREE.CylinderGeometry(0.045,0.045,
+    0.44,8);
+  grip.rotateX(Math.PI/2);
+  hadd(grip,0,0.46,0,0x6e4a2c);
+  F.handle=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(hp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.7,
+      metalness:0.05}));
+  F.handle.castShadow=true;
+  F.handle.position.set(F.pump[0],0.92,F.pump[1]);
+  F.grp.add(F.handle);
+  /* cat balloon: one merged mesh, tinted per
+     kind (white body verts take the tint,
+     dark eyes/nose stay dark) */
+  var bp=[];
+  function badd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    bp.push(umb137Paint(g,col));}
+  var bb=new THREE.SphereGeometry(0.42,18,13);
+  bb.scale(1,1.12,1);
+  badd(bb,0,0,0,0xffffff);
+  [-1,1].forEach(function(sd){
+    var ear=new THREE.ConeGeometry(0.15,0.30,8);
+    ear.rotateZ(sd*-0.35);
+    badd(ear,sd*0.26,0.48,0,0xf2f2f2);
+    var inner=new THREE.ConeGeometry(0.075,0.17,7);
+    inner.rotateZ(sd*-0.35);
+    badd(inner,sd*0.25,0.46,-0.09,0xd88aa8);
+    var eye=new THREE.SphereGeometry(0.045,8,6);
+    eye.scale(0.8,1.25,0.5);
+    badd(eye,sd*0.16,0.06,-0.40,0x2c2c34);
+    var cheek=new THREE.SphereGeometry(0.07,8,6);
+    cheek.scale(1.15,0.6,0.35);
+    badd(cheek,sd*0.27,-0.10,-0.35,0xe8a8bc);
+    for(var w=0;w<2;w++){
+      var wh=new THREE.CylinderGeometry(0.008,
+        0.008,0.30,4);
+      wh.rotateZ(Math.PI/2+(w?0.22:-0.22)*sd);
+      badd(wh,sd*0.42,-0.06-w*0.07,-0.33,
+        0x8a8a92);}});
+  var nose=new THREE.ConeGeometry(0.045,0.05,7);
+  nose.rotateX(-Math.PI/2);
+  badd(nose,0,-0.05,-0.43,0xc25a7a);
+  var knot=new THREE.ConeGeometry(0.07,0.13,8);
+  knot.rotateX(Math.PI);
+  badd(knot,0,-0.52,0,0xdddddd);
+  var str=new THREE.CylinderGeometry(0.01,0.01,
+    0.55,5);
+  badd(str,0.03,-0.82,0,0x8a6a3b);
+  F.balloon=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.38,
+      metalness:0.0,emissive:0x000000,
+      emissiveIntensity:0.16}));
+  F.balloon.castShadow=true;
+  F.balloon.position.set(0.55,1.62,-0.25);
+  F.balloon.rotation.y=Math.PI/2; /* face west */
+  F.balloon.visible=false;
+  F.grp.add(F.balloon);
+  /* sparkles on tie-off / pop */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.2;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf2a0c0,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0.55,1.5,-0.25);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  bal222Pose(0);}
+function bal222TargetScale(){
+  return 0.55+BAL222.pumps*0.045;}
+function bal222Pose(now){
+  var F=BAL222;
+  if(!F.balloon)return;
+  var show=F.phase!=='done'
+    ||F.lastResult.indexOf('done-')===0;
+  F.balloon.visible=show;
+  if(!show)return;
+  var kd=bal222Kind();
+  F.balloon.material.color.setHex(kd.col);
+  F.balloon.material.emissive.setHex(
+    F.pumps>=16?0xf4b942:0x000000);
+  var rise=F.phase==='done'
+    ?Math.min(1,F.t/2.6)*2.2:0;
+  var wob=F.pumps>=14
+    ?Math.sin(now*0.02)*0.055*(F.pumps-13):0;
+  F.balloon.position.set(0.55+rise*0.35,
+    1.62+Math.sin(now*0.0026)*0.045+rise,-0.25);
+  F.balloon.rotation.z=wob;
+  F.balloon.scale.set(F.scale,F.scale,F.scale);}
+function bal222Reset(){
+  var F=BAL222;
+  F.phase='idle';F.t=0;F.pumps=0;F.pops=0;
+  F.pumpAnim=0;F.scale=0.55;F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  bal222Pose(0);
+  bal222SyncSign();}
+function bal222Finish(ok){
+  var F=BAL222,kd=bal222Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.pumps>=16&&F.pops===0;
+    if(perfect)F.perfects++;
+    F.msg='🎈 綁好'+kd.name+'了・'+F.pumps+' 下'
+      +(perfect?'・完美氣球!'
+        :(F.pops?'・爆了 '+F.pops+' 顆':''))
+      +(got?'・氣球圖鑑 '+bal222N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    bal222Save();
+  }else{
+    F.msg='🎈 爆了三顆了・'+kd.name
+      +'下次見好就收喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  bal222SyncSign();
+  updateRidePrompt();}
+function bal222Pop(){
+  var F=BAL222;
+  F.pops++;
+  F.lastResult='pop-'+F.pops;
+  F.sparkT=0.9;
+  vend123Noise(0.28,'bandpass',900,2400,1.4,
+    0.11,0);
+  vend123Tone('square',180,60,0.22,0.05,0);
+  if(F.pops>=3){bal222Finish(false);return;}
+  F.msg='🎈 砰! '+F.pumps+' 下爆了（爆 '
+    +F.pops+'/3）・換一顆新的喵';
+  F.msgT=3.0;
+  F.pumps=0;
+  F.scale=0.55;
+  bal222Roll();
+  bal222SyncSign();
+  updateRidePrompt();}
+function bal222Start(){
+  var F=BAL222;
+  F.kindIdx=bal222Pick();
+  F.pumps=0;F.pops=0;F.scale=0.55;
+  bal222Roll();
+  F.lastResult='start-'+bal222Kind().k;
+  F.msg='🎈 '+bal222Kind().name
+    +'上架了・去打氣筒按(E)打氣，12 下去綁結喵'
+    +(bal222Rain()?'・雨天氣球比較脆弱喵':'');
+  F.msgT=3.6;
+  F.phase='play';
+  bal222Pose(performance.now());
+  bal222SyncSign();
+  updateRidePrompt();}
+function bal222Press(){
+  var F=BAL222;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.222: mute-island prop */
+  bal222Build();
+  var px=X(player.px)-F.x,pz=Z(player.py)-F.z;
+  var dc=Math.hypot(px,pz);
+  if(F.phase==='play'){
+    if(bal222Paused())return false;
+    if(bal222Near(F.tie,1.5)){
+      if(F.pumps>=12){bal222Finish(true);
+        return true;}
+      F.msg='🎈 還太小・先打到 12 下再綁（'
+        +F.pumps+'/12）喵';
+      F.msgT=2.0;F.lastResult='hint-small';
+      updateRidePrompt();return true;}
+    if(bal222Near(F.pump,1.35)){
+      F.pumps++;
+      F.pumpAnim=0.35;
+      var f=520+F.pumps*36;
+      vend123Tone('sine',f,f*1.25,0.16,0.026,0);
+      vend123Noise(0.14,'bandpass',1100,1700,1.6,
+        0.03,0);
+      if(F.pumps>=14)
+        vend123Noise(0.2,'bandpass',2600,3400,
+          3.0,0.035,0.05);
+      F.lastResult='pump-'+F.pumps;
+      bal222SyncSign();
+      updateRidePrompt();
+      if(F.pumps>=F.limit)bal222Pop();
+      return true;}
+    if(dc>6)return false;
+    F.msg='🎈 西邊打氣筒按(E)打氣、'
+      +'東邊綁結柱收下喵';
+    F.msgT=2.0;F.lastResult='hint-far';
+    updateRidePrompt();return true;}
+  if(F.phase==='done')return dc<5.6;
+  var rd=Math.hypot(px+1.85,pz-0.45);
+  if(rd>2.9)return false;
+  if(F.phase==='idle'){bal222Start();return true;}
+  return false;}
+function bal222Update(dt){
+  var F=BAL222;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.222: never in the city */
+  if(!F.inScene&&(X(player.px)<-43.2
+      ||X(player.px)>8.8||Z(player.py)<-40.2
+      ||Z(player.py)>11.8))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    bal222Build();
+    if(!F.inScene){scene.add(F.grp);F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);F.inScene=false;}
+    /* a finished session still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)bal222Reset();}
+    return;}
+  var now=performance.now();
+  var paused=bal222Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.pumpAnim>0)F.pumpAnim-=dt;
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        bal222Reset();
+        updateRidePrompt();}}
+    /* balloon grows toward its pumped size */
+    var ts=bal222TargetScale();
+    F.scale+=(ts-F.scale)*Math.min(1,dt*7);}
+  bal222Pose(now);
+  if(F.handle){
+    var dip=F.pumpAnim>0
+      ?Math.sin((0.35-F.pumpAnim)/0.35*Math.PI)
+        *0.30:0;
+    F.handle.position.y=0.92-dip;}
+  /* keeper hop */
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.08:0;
+  if(F.keeper){
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__bal222state=function(){
+  var F=BAL222;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    kind:F.phase==='idle'?null:bal222Kind().k,
+    pumps:F.pumps,pops:F.pops,
+    scale:Math.round(F.scale*1000)/1000,
+    paused:bal222Paused(),
+    done:F.done,n:bal222N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:F.x-1.85,z:F.z+0.45},
+    pump:{x:F.x+F.pump[0],z:F.z+F.pump[1]},
+    tie:{x:F.x+F.tie[0],z:F.z+F.tie[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100}};};
+
+
+
+/* ---- v0.10.223 city-island park cat frisbee
+   catch (interaction loop; stacked after
+   v0.10.222 west-lawn balloon pump; takes the
+   previous round's candidate -- new mechanism
+   is landing-spot prediction: the keeper cat
+   winds up facing the target pad, throws the
+   disc in a curving parabola, and the player
+   reads the throw direction plus the ground
+   shadow to run to the landing pad, pressing
+   E only as the disc descends into catch
+   height; the landing ring only fades in
+   late in the flight, and a sea gust can
+   shift the pad mid-flight. Not push-your-
+   luck inflation, not stealth approach, not
+   watch-and-repeat, not meow-loudness search,
+   not shadow steering, not body-catching
+   volleyball) ----
+   Site: city park south-east lawn, field
+   centre (12.6,44.6) on the park grass
+   (x1.5..16.5, z29.5..46.5): 6.6m from the
+   picnic blanket (6.6,41.8), 7.1m from the
+   lookout tower (10,38), 2.1m from the park
+   tree (14,43) whose canopy stays clear of
+   the pads, avenues/platform/store far
+   north/east, no collider added, no
+   expansion. Sign on the west edge facing
+   west toward the picnic approach
+   (single-sided canvas text, not mirrored),
+   standing ring west of the sign, keeper
+   cat on a crate at the east edge facing
+   west, five painted landing pads across
+   the lawn, spare-disc rack by the sign.
+   Play: E at the ring starts a session --
+   the keeper winds up facing a pad, then
+   throws; run to where the disc will land
+   (shadow blob + late landing ring) and
+   press E in the descent window to catch.
+   Catch five to complete; an uncaught disc
+   drops, three drops end the session with
+   no atlas entry. Six frisbee designs
+   (sakura/sea/lemon/matcha/grape/sunset,
+   unseen first) into an atlas, zero drops
+   is a perfect session. Atlas/completions/
+   perfects persist in localStorage; walking
+   beyond 11m freezes the throw paused (the
+   keeper holds the disc, nothing drops
+   while absent), returning resumes; swapping
+   islands resets it (city prop, built into
+   the city group like picnic215, never shown
+   on the mute island, E never dispatches it
+   there). The fullscreen map still shows the
+   mute island in the city (v0.10.207 limit),
+   so no map marker is added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: field+pads+sign posts+ring+
+   crate+rack+cones merged to one vertex-
+   colour mesh, disc one merged mesh tinted
+   per design, shadow blob and landing ring
+   one draw each, sign canvas redrawn only
+   when displayed values change, 7 draws in
+   scene, whole group visible=false beyond
+   26m (a finished session still resets while
+   far), prompt scan park band-gated, sparkles
+   only on completion, no new light, no new
+   assets. */
+var FRIS223={x:12.6,z:44.6,gy:0.095,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  catches:0,drops:0,throws:0,padIdx:-1,
+  padX:0,padZ:0,discT:0,flyDur:2.6,curve:0,
+  gust:false,gustDone:false,whiffCd:0,
+  fromX:0,fromZ:0,fromY:1.1,catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,disc:null,
+  shadow:null,landRing:null,spark:null,
+  sparkPos:null,
+  ring:[-4.6,1.0],keeperAt:[2.5,0.4],
+  pads:[[-3.2,-1.2],[-2.0,-3.4],[-0.2,-2.8],
+    [-1.4,1.4],[0.4,0.9]],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花飛盤',col:0xf2a0c0,
+    cat:'櫻花瓣一樣飄喵'},
+   {k:'sea',name:'🌊 海浪飛盤',col:0x2e9db8,
+    cat:'像海浪捲過來喵'},
+   {k:'lemon',name:'🍋 檸檬飛盤',col:0xf2d83c,
+    cat:'黃得像太陽喵'},
+   {k:'matcha',name:'🍵 抹茶飛盤',col:0x6fae4e,
+    cat:'草地裡要看仔細喵'},
+   {k:'grape',name:'🍇 葡萄飛盤',col:0x8a5fd0,
+    cat:'紫葡萄飛起來了喵'},
+   {k:'sunset',name:'🌇 夕陽飛盤',col:0xf2783c,
+    cat:'夕陽的顏色喵'}]};
+try{var _f223=JSON.parse(
+    localStorage.getItem('fris223')||'{}');
+  FRIS223.seen=_f223.seen||{};
+  FRIS223.done=_f223.done||0;
+  FRIS223.perfects=_f223.perfects||0;
+  }catch(e){}
+window.__fris223=FRIS223;
+function fris223Save(){
+  try{localStorage.setItem('fris223',
+    JSON.stringify({seen:FRIS223.seen,
+      done:FRIS223.done,
+      perfects:FRIS223.perfects}));}catch(e){}}
+function fris223N(){
+  return Object.keys(FRIS223.seen).length;}
+function fris223Kind(){
+  return FRIS223.kinds[FRIS223.kindIdx];}
+function fris223Pick(){
+  for(var i=0;i<FRIS223.kinds.length;i++)
+    if(!FRIS223.seen[FRIS223.kinds[i].k])return i;
+  return FRIS223.done%FRIS223.kinds.length;}
+function fris223Paused(){
+  var F=FRIS223;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function fris223Score(){
+  return '接 '+FRIS223.catches+'/5・掉 '
+    +FRIS223.drops+'/3';}
+function fris223Label(){
+  var F=FRIS223;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(fris223Paused())
+    return '🥏 飛盤等你回來・守場貓叼著不丟喵';
+  if(F.phase==='aim')
+    return '🥏 守場貓要丟了・看牠朝向預判落點・'
+      +fris223Score();
+  if(F.phase==='fly'){
+    var d=Math.hypot(X(player.px)-F.padX,
+      Z(player.py)-F.padZ);
+    if(d<=1.6&&F.discT>=0.60)
+      return '🥏 按(E)接住它!・'+fris223Score();
+    if(d<=1.6)
+      return '🥏 落點在你腳邊・等飛盤降下來…';
+    return '🥏 飛盤來了・看影子追落點'
+      +(F.gustDone?'・海風吹偏了!':'')
+      +'・'+fris223Score();}
+  if(F.phase==='back')
+    return '🥏 '+fris223Score()+'・下一盤要來了喵';
+  if(F.phase==='done')return F.msg;
+  return '🥏 貓咪飛盤接接樂・按(E)開始'
+    +'・飛盤圖鑑 '+fris223N()+'/6';}
+function fris223DrawSign(){
+  var F=FRIS223;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#eef7e4';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#4a7a42';
+  g.strokeRect(8,8,624,304);
+  /* frisbee with paw print, motion arcs */
+  g.strokeStyle='#9fc48a';g.lineWidth=7;
+  [0,1,2].forEach(function(i){
+    g.beginPath();
+    g.arc(320,196,118+i*34,Math.PI*1.12,
+      Math.PI*1.62);g.stroke();});
+  g.fillStyle='#f2783c';
+  g.beginPath();g.ellipse(320,196,104,34,0,0,
+    Math.PI*2);g.fill();
+  g.fillStyle='#f6a35c';
+  g.beginPath();g.ellipse(320,188,104,34,0,0,
+    Math.PI*2);g.fill();
+  g.fillStyle='#fdf6e8';
+  g.beginPath();g.ellipse(320,186,34,13,0,0,
+    Math.PI*2);g.fill();
+  [[-52,-6],[-18,-14],[18,-14],[52,-6]]
+  .forEach(function(o){
+    g.beginPath();
+    g.ellipse(320+o[0],196+o[1],11,6,0,0,
+      Math.PI*2);g.fill();});
+  g.textAlign='center';
+  g.font='bold 54px sans-serif';g.fillStyle='#2c4a26';
+  g.fillText('🥏 貓咪飛盤接接樂',320,62);
+  g.font='bold 36px sans-serif';g.fillStyle='#4a7a42';
+  if(F.phase==='idle'){
+    g.fillText('看影子預判落點・接住五盤',320,112);
+    g.font='bold 34px sans-serif';g.fillStyle='#2c4a26';
+    g.fillText('飛盤圖鑑 '+fris223N()+' / 6',320,306);
+  }else{
+    g.fillText(fris223Kind().name+'・'
+      +fris223Score(),320,112);}}
+function fris223SyncSign(){
+  var F=FRIS223;
+  var key=F.phase+'|'+F.catches+'|'+F.drops+'|'
+    +fris223N()+'|'+F.kindIdx;
+  if(key!==F.signKey){F.signKey=key;
+    fris223DrawSign();}}
+function fris223Build(parent){
+  var F=FRIS223;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz,sx,sz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(sx)g.scale(sx,1,sz);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,10,7);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* mown field ellipse, lighter than park grass */
+  cyl(1,1,0.025,36,-0.4,0.013,-0.8,0x6fa055,
+    0,0,4.4,2.8);
+  /* five landing pads: painted ring + centre dot */
+  var padCols=[0xe85d8a,0x2e9db8,0xf2b83c,
+    0x8a5fd0,0xf2783c];
+  F.pads.forEach(function(p,i){
+    var ring=new THREE.TorusGeometry(0.78,0.055,6,28);
+    ring.rotateX(Math.PI/2);
+    add(ring,p[0],0.035,p[1],padCols[i]);
+    cyl(0.16,0.16,0.03,14,p[0],0.03,p[1],
+      0xfdf6e8);});
+  /* throw line stripe from the keeper westward */
+  box(3.4,0.02,0.14,0.6,0.03,0.4,0xfdf6e8);
+  /* keeper crate east + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d8e4);
+  /* corner cones */
+  [[-3.7,-3.9],[2.3,-3.5],[2.5,1.9]].forEach(
+    function(c){
+      var cone=new THREE.ConeGeometry(0.17,0.42,10);
+      add(cone,c[0],0.21,c[1],0xf2783c);
+      box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* spare-disc rack by the sign */
+  box(0.07,0.85,0.07,-3.95,0.42,2.35,0x6e4a2c);
+  box(0.07,0.85,0.07,-3.35,0.42,2.35,0x6e4a2c);
+  [0.22,0.45,0.68].forEach(function(hy,i){
+    cyl(0.30,0.30,0.05,18,-3.65,hy,2.35,
+      [0x2e9db8,0xf2d83c,0xf2a0c0][i],
+      Math.PI/2.6);});
+  /* sign posts west (sign faces west, posts
+     behind it to the east) + standing ring */
+  box(0.08,1.46,0.08,-3.72,0.73,0.40,0x6e4a2c);
+  box(0.08,1.46,0.08,-3.72,0.73,1.60,0x6e4a2c);
+  box(0.07,0.07,1.36,-3.72,1.50,1.00,0x4a7a42);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.035,F.ring[1],0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing west (picnic approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-3.8,1.05,1.0);
+  F.sign.rotation.y=-Math.PI/2;
+  F.grp.add(F.sign);
+  fris223DrawSign();
+  /* keeper cat on the crate, facing west */
+  F.keeper=see172CatMesh(0xf6a35c,0x4a7a42);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI;
+  F.grp.add(F.keeper);
+  /* frisbee: one merged mesh, tinted per design
+     (white body verts take the tint, dark paw
+     print stays dark) */
+  var dp=[];
+  function dadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    dp.push(umb137Paint(g,col));}
+  var plate=new THREE.CylinderGeometry(0.34,0.30,
+    0.07,22);
+  dadd(plate,0,0,0,0xffffff);
+  var rim=new THREE.TorusGeometry(0.325,0.045,8,26);
+  rim.rotateX(Math.PI/2);
+  dadd(rim,0,-0.01,0,0xf0f0f0);
+  var stripe=new THREE.TorusGeometry(0.20,0.018,6,22);
+  stripe.rotateX(Math.PI/2);
+  dadd(stripe,0,0.04,0,0xe2e2e2);
+  var paw=new THREE.SphereGeometry(0.075,10,7);
+  paw.scale(1,0.35,1.25);
+  dadd(paw,0,0.045,0.02,0x3a3a44);
+  [[-0.11,-0.10],[-0.04,-0.14],[0.04,-0.14],
+   [0.11,-0.10]].forEach(function(o){
+    var toe=new THREE.SphereGeometry(0.032,8,6);
+    toe.scale(1,0.35,1.3);
+    dadd(toe,o[0],0.045,o[1],0x3a3a44);});
+  F.disc=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(dp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.45,
+      metalness:0.0,emissive:0x000000,
+      emissiveIntensity:0.14}));
+  F.disc.castShadow=true;
+  F.grp.add(F.disc);
+  /* ground shadow blob following the disc */
+  F.shadow=new THREE.Mesh(
+    new THREE.CircleGeometry(0.36,20),
+    new THREE.MeshBasicMaterial({color:0x1c2c18,
+      transparent:true,opacity:0.34,
+      depthWrite:false}));
+  F.shadow.rotation.x=-Math.PI/2;
+  F.shadow.position.y=0.045;
+  F.shadow.visible=false;
+  F.grp.add(F.shadow);
+  /* landing ring, fades in late in the flight */
+  var lring=new THREE.TorusGeometry(0.62,0.04,6,30);
+  lring.rotateX(Math.PI/2);
+  F.landRing=new THREE.Mesh(lring,
+    new THREE.MeshBasicMaterial({color:0xfff2b8,
+      transparent:true,opacity:0}));
+  F.landRing.position.y=0.05;
+  F.landRing.visible=false;
+  F.grp.add(F.landRing);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*5.0;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*4.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf6a35c,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(-0.6,1.2,-0.6);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  fris223Pose(0);
+  parent.add(F.grp);}
+function fris223DiscHome(){
+  var F=FRIS223;
+  return [F.keeperAt[0]-0.42,1.02,F.keeperAt[1]];}
+function fris223Pose(now){
+  var F=FRIS223;
+  if(!F.disc)return;
+  var kd=fris223Kind();
+  F.disc.material.color.setHex(kd.col);
+  F.disc.material.emissive.setHex(
+    F.phase==='done'&&F.catches>=5?0xf4b942:0);
+  var home=fris223DiscHome();
+  if(F.phase==='idle'||F.phase==='done'){
+    F.disc.position.set(home[0],
+      home[1]+Math.sin(now*0.0026)*0.04,home[2]);
+    F.disc.rotation.set(0.16,now*0.0006,0.10);
+    if(F.shadow)F.shadow.visible=false;
+    if(F.landRing)F.landRing.visible=false;
+    return;}
+  if(F.phase==='aim'){
+    /* wind-up: disc pulls back and bobs */
+    var w=Math.min(1,F.t/1.0);
+    F.disc.position.set(home[0]+w*0.30,
+      home[1]+Math.sin(w*Math.PI)*0.22,home[2]);
+    F.disc.rotation.set(0.5,now*0.004,0.35);
+    if(F.shadow)F.shadow.visible=false;
+    if(F.landRing)F.landRing.visible=false;
+    return;}
+  /* fly / back: parabola from -> pad (or home) */
+  var t=Math.min(1,F.discT);
+  var tx=F.phase==='fly'?F.padX-F.x:home[0];
+  var tz=F.phase==='fly'?F.padZ-F.z:home[2];
+  var ty=F.phase==='fly'?0.30:home[1];
+  var dx=tx-F.fromX,dz=tz-F.fromZ;
+  var dl=Math.hypot(dx,dz)||1;
+  var bend=Math.sin(t*Math.PI)*F.curve;
+  var px=F.fromX+dx*t-dz/dl*bend;
+  var pz=F.fromZ+dz*t+dx/dl*bend;
+  var py=F.fromY+(ty-F.fromY)*t
+    +4*(F.phase==='fly'?1.85:0.8)*t*(1-t);
+  if(F.phase==='back'&&F.t<0.7&&F.drops>0
+      &&F.lastResult.indexOf('drop-')===0)
+    py=0.12; /* landed disc rests before return */
+  F.disc.position.set(px,py,pz);
+  F.disc.rotation.set(0.30*Math.sin(t*Math.PI),
+    now*0.016,0.38*Math.sin(t*Math.PI));
+  if(F.shadow){
+    F.shadow.visible=F.phase==='fly';
+    F.shadow.position.x=px;
+    F.shadow.position.z=pz;
+    var ss=Math.max(0.45,1.25-py*0.22);
+    F.shadow.scale.set(ss,ss,1);
+    F.shadow.material.opacity=
+      Math.max(0.12,0.40-py*0.07);}
+  if(F.landRing){
+    var show=F.phase==='fly'&&t>0.55;
+    F.landRing.visible=show;
+    if(show){
+      F.landRing.position.x=F.padX-F.x;
+      F.landRing.position.z=F.padZ-F.z;
+      F.landRing.material.opacity=
+        Math.min(0.95,(t-0.55)*2.4);
+      var rs=1.25-t*0.25
+        +Math.sin(now*0.012)*0.04;
+      F.landRing.scale.set(rs,1,rs);}}}
+function fris223NextThrow(){
+  var F=FRIS223;
+  var idx;
+  do{idx=Math.floor(Math.random()*F.pads.length);}
+  while(idx===F.padIdx&&F.pads.length>1);
+  F.padIdx=idx;
+  F.padX=F.x+F.pads[idx][0];
+  F.padZ=F.z+F.pads[idx][1];
+  F.curve=(Math.random()-0.5)*1.5;
+  F.gust=F.throws>=2&&Math.random()<0.4;
+  F.gustDone=false;
+  F.discT=0;
+  F.phase='aim';F.t=0;
+  F.lastResult='aim-'+idx;
+  fris223SyncSign();
+  updateRidePrompt();}
+function fris223Launch(){
+  var F=FRIS223,home=fris223DiscHome();
+  F.fromX=home[0];F.fromZ=home[2];F.fromY=home[1];
+  var dist=Math.hypot(F.padX-F.x-home[0],
+    F.padZ-F.z-home[2]);
+  F.flyDur=1.85+dist*0.17;
+  F.discT=0;F.phase='fly';F.t=0;F.throws++;
+  F.lastResult='fly-'+F.padIdx;
+  vend123Noise(0.5,'bandpass',700,1800,1.8,
+    0.045,0);
+  updateRidePrompt();}
+function fris223Back(fromPlayer){
+  var F=FRIS223;
+  F.fromX=F.disc.position.x;
+  F.fromZ=F.disc.position.z;
+  F.fromY=F.disc.position.y;
+  F.curve=0.3;
+  F.discT=0;F.phase='back';F.t=0;
+  updateRidePrompt();}
+function fris223Finish(ok){
+  var F=FRIS223,kd=fris223Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.drops===0;
+    if(perfect)F.perfects++;
+    F.msg='🥏 接滿五盤!'+kd.name
+      +(perfect?'・完美接接樂!'
+        :'・掉了 '+F.drops+' 盤')
+      +(got?'・飛盤圖鑑 '+fris223N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    fris223Save();
+  }else{
+    F.msg='🥏 掉了三盤了・'+kd.name
+      +'下次看準影子喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  fris223SyncSign();
+  updateRidePrompt();}
+function fris223Reset(){
+  var F=FRIS223;
+  F.phase='idle';F.t=0;F.catches=0;F.drops=0;
+  F.throws=0;F.padIdx=-1;F.discT=0;F.msgT=0;
+  F.sparkT=0;F.gust=false;F.gustDone=false;
+  if(F.spark)F.spark.visible=false;
+  if(F.keeper)F.keeper.rotation.y=Math.PI;
+  fris223Pose(0);
+  fris223SyncSign();}
+function fris223Start(){
+  var F=FRIS223;
+  F.kindIdx=fris223Pick();
+  F.catches=0;F.drops=0;F.throws=0;F.padIdx=-1;
+  F.msg='🥏 '+fris223Kind().name
+    +'・看守場貓朝向、追影子接五盤喵';
+  F.msgT=3.4;
+  fris223NextThrow();
+  F.lastResult='start-'+fris223Kind().k;
+  updateRidePrompt();}
+function fris223Press(){
+  var F=FRIS223;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.223: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var dc=Math.hypot(px-F.x,pz-F.z);
+  if(F.phase==='aim'||F.phase==='fly'
+      ||F.phase==='back'){
+    if(fris223Paused()||dc>7)return false;
+    if(F.phase==='aim'){
+      F.msg='🥏 還沒丟・看守場貓朝向預判落點喵';
+      F.msgT=1.8;F.lastResult='hint-aim';
+      updateRidePrompt();return true;}
+    if(F.phase==='back'){
+      F.msg='🥏 飛盤回守場貓那邊了・'+fris223Score();
+      F.msgT=1.8;F.lastResult='hint-back';
+      updateRidePrompt();return true;}
+    /* fly: attempt the catch */
+    if(F.whiffCd>0)return true;
+    var dPad=Math.hypot(px-F.padX,pz-F.padZ);
+    if(dPad<=1.5&&F.discT>=0.60&&F.discT<=0.98){
+      F.catches++;
+      F.catT=0.6;
+      F.lastResult='catch-'+F.catches;
+      vend123Tone('triangle',880+F.catches*90,
+        1320+F.catches*90,0.22,0.035,0);
+      vend123Noise(0.12,'bandpass',1600,2400,1.6,
+        0.03,0);
+      F.msg='🥏 接住了!（'+F.catches+'/5）'
+        +(F.discT>0.88?'・好險喵':'・漂亮喵');
+      F.msgT=2.0;
+      fris223SyncSign();
+      if(F.catches>=5){fris223Finish(true);
+        return true;}
+      fris223Back(true);
+      return true;}
+    F.whiffCd=0.5;
+    F.lastResult='whiff';
+    F.msg=dPad>1.5
+      ?'🥏 撲空了・落點不在這裡，看影子喵'
+      :'🥏 太早了・等飛盤降下來再按喵';
+    F.msgT=1.8;
+    vend123Noise(0.18,'bandpass',900,500,1.4,
+      0.03,0);
+    updateRidePrompt();
+    return true;}
+  var rd=Math.hypot(px-(F.x+F.ring[0]),
+    pz-(F.z+F.ring[1]));
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){fris223Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function fris223Near(){
+  var F=FRIS223;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<4||px>18||pz<36||pz>50)return null;
+  var d;
+  if(F.phase==='aim'||F.phase==='fly'
+      ||F.phase==='back'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=6.2)return null;
+  }else{
+    d=Math.hypot(px-(F.x+F.ring[0]),
+      pz-(F.z+F.ring[1]));
+    if(d>=3.0)return null;}
+  return {kind:'cityfrisbee',obj:null,dist:d,
+    label:fris223Label()};}
+function fris223Update(dt){
+  var F=FRIS223;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished session still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)fris223Reset();}
+    return;}
+  var now=performance.now();
+  var paused=fris223Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.whiffCd>0)F.whiffCd-=dt;
+    F.t+=dt;
+    if(F.phase==='aim'&&F.t>=1.0)
+      fris223Launch();
+    else if(F.phase==='fly'){
+      F.discT+=dt/F.flyDur;
+      if(F.gust&&!F.gustDone&&F.discT>=0.45){
+        F.gustDone=true;
+        F.padX+=(Math.random()<0.5?-0.8:0.8);
+        F.padZ+=(Math.random()-0.5)*0.9;
+        F.msg='🥏 海風!落點被吹偏了喵';
+        F.msgT=1.8;
+        vend123Noise(0.4,'bandpass',500,1100,1.2,
+          0.04,0);
+        updateRidePrompt();}
+      if(F.discT>=1){
+        F.drops++;
+        F.catT=0.5;
+        F.lastResult='drop-'+F.drops;
+        F.msg='🥏 掉地上了（掉 '+F.drops
+          +'/3）・守場貓叼回來喵';
+        F.msgT=2.2;
+        vend123Tone('sine',330,196,0.3,0.035,0);
+        vend123Noise(0.15,'lowpass',600,300,1,
+          0.05,0);
+        fris223SyncSign();
+        if(F.drops>=3)fris223Finish(false);
+        else fris223Back(false);}}
+    else if(F.phase==='back'){
+      /* landed disc rests 0.7s, then returns */
+      var rest=F.lastResult.indexOf('drop-')===0
+        ?0.7:0;
+      if(F.t>rest)
+        F.discT=Math.min(1,(F.t-rest)/0.9);
+      if(F.t>=rest+0.95)fris223NextThrow();}
+    else if(F.phase==='done'&&F.t>=3.4){
+      fris223Reset();
+      updateRidePrompt();}}
+  /* keeper faces the target pad while aiming/
+     flying, west while idle; hop on events */
+  if(F.keeper){
+    var targetYaw=Math.PI;
+    if(F.phase==='aim'||F.phase==='fly'){
+      var kdx=F.padX-(F.x+F.keeperAt[0]);
+      var kdz=F.padZ-(F.z+F.keeperAt[1]);
+      targetYaw=-Math.atan2(kdz,kdx);}
+    var dy=targetYaw-F.keeper.rotation.y;
+    while(dy>Math.PI)dy-=Math.PI*2;
+    while(dy<-Math.PI)dy+=Math.PI*2;
+    F.keeper.rotation.y+=dy*Math.min(1,dt*5);
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  fris223Pose(now);
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__fris223state=function(){
+  var F=FRIS223;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:fris223Kind().k,
+    catches:F.catches,drops:F.drops,
+    throws:F.throws,
+    discT:Math.round(F.discT*1000)/1000,
+    pad:{x:Math.round(F.padX*100)/100,
+      z:Math.round(F.padZ*100)/100},
+    paused:fris223Paused(),
+    done:F.done,n:fris223N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:F.x+F.ring[0],z:F.z+F.ring[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:fris223Label()};};
+
+
+
+/* ---- v0.10.224 city-island cat traffic-light
+   crossing escort (interaction loop; stacked
+   after v0.10.223 park frisbee; takes the
+   previous round's candidate -- new mechanism
+   is signal timing plus traffic-gap judgement:
+   a crossing-guard cat, a pedestrian light
+   cycling car-green / ped-green / flashing,
+   and mini cat cars streaming along the NS
+   avenue; press E to walk a kitten one
+   segment at a time (east sidewalk, southbound
+   lane, median refuge, northbound lane, west
+   sidewalk), stepping into a lane with a car
+   bearing down scares the kitten back and
+   counts a mistake, three mistakes end the
+   session with no atlas entry; escort three
+   kittens to complete, zero mistakes is
+   perfect. Not landing prediction, not
+   push-your-luck, not stealth, not
+   watch-and-repeat, not meow search, not
+   shadow steering) ----
+   Site check: the city crossing is avenues
+   NS x[-2.2,2.2] / EW z[15.8,20.2] with no
+   car traffic before this round; the east arm
+   is taken by the bus stop (3.9,12.6) and the
+   store approach, so the crosswalk sits on
+   the south arm at z=24.5, kitten start on
+   the east sidewalk (3.6,24.5), 2.8m from the
+   city cat (5.5,22.5), 8.4m from the store
+   label (12,22.1), bus stop 12m north, park
+   grass east from x1.5 z29.5 clear of the
+   sign/ring, west building face x-2.8 starts
+   z26.4 so the west landing (-3.6,24.5) is
+   open. No collider added (cars and kitten
+   are local visuals, the player walks the
+   avenue as before), no expansion. Sign on
+   the east sidewalk facing east toward the
+   store/park approach (single-sided canvas
+   text, not mirrored), standing ring east of
+   the kitten start, guard cat by the sign,
+   ped-signal poles at both landings, painted
+   crosswalk stripes, stop lines and a median
+   refuge. Cars loop the whole NS avenue and
+   wrap at the far north end / south bridge,
+   braking for the ped light and for a kitten
+   standing in their lane; starting is refused
+   while the cat bus is touring (same lane).
+   Six kitten kinds (orange/milk/black/calico/
+   grey/tabby, unseen first) into an atlas;
+   atlas/completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   the session paused (light, cars and kitten
+   hold, nothing is lost), returning resumes;
+   swapping islands resets it (city prop,
+   built into the city group like fris223,
+   never shown on the mute island, E never
+   dispatches it there). The fullscreen map
+   still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop. Purely local visual/
+   sound: judgement/chart/multiplayer
+   protocol/existing collision+layout (no new
+   collider), cabinets/furniture, indoor
+   ~4000K + lights, NPC purple/white pool and
+   tejun untouched, loading lines, opening
+   movie/portal/tunnel untouched, message
+   board/rocks/iron fence/awning stay removed,
+   no fur/tail.
+   Optimisation: crosswalk+sidewalks+sign
+   posts+ring+signal poles+goal banner+cones
+   merged to one vertex-colour mesh, six cars
+   one merged mesh each tinted per car, three
+   lamp meshes (both poles merged per colour),
+   sign canvas redrawn only when displayed
+   values change, 14 draws in scene, whole
+   group visible=false beyond 26m (a finished
+   session still resets while far, idle cars
+   only move while visible), prompt scan
+   south-arm band-gated, sparkles only on
+   completion, no new light, no new assets. */
+var CROSS224={x:0,z:24.5,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  seg:0,escorted:0,mistakes:0,entering:false,
+  enterT:0,hopT:1,fromX:3.6,kitX:3.6,stepCd:0,
+  laneT:0,light:'car',lightT:6.5,catT:0,
+  sparkT:0,done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,kitten:null,
+  cars:[],lamps:{},spark:null,sparkPos:null,
+  ring:[5.0,1.1],segs:[3.6,1.1,0,-1.1,-3.6],
+  kinds:[
+   {k:'orange',name:'🟠 橘子小貓',col:0xf2a83c,
+    scarf:0xe2543e,line:'橘子小貓過街啦喵'},
+   {k:'milk',name:'⚪ 牛奶小貓',col:0xf0ead8,
+    scarf:0x2e9db8,line:'牛奶小貓白白的喵'},
+   {k:'black',name:'⚫ 黑豆小貓',col:0x3c3c44,
+    scarf:0xf2d83c,line:'黑豆小貓眼睛亮亮喵'},
+   {k:'calico',name:'🐱 三花小貓',col:0xc47a4a,
+    scarf:0x7a5fd0,line:'三花小貓花紋漂亮喵'},
+   {k:'grey',name:'🩶 灰灰小貓',col:0x8a8f96,
+    scarf:0x6fae4e,line:'灰灰小貓穩穩走喵'},
+   {k:'tabby',name:'🐯 虎斑小貓',col:0xb98a56,
+    scarf:0xe85d8a,line:'虎斑小貓小老虎喵'}]};
+try{var _c224=JSON.parse(
+    localStorage.getItem('cross224')||'{}');
+  CROSS224.seen=_c224.seen||{};
+  CROSS224.done=_c224.done||0;
+  CROSS224.perfects=_c224.perfects||0;
+  }catch(e){}
+window.__cross224=CROSS224;
+function cross224Save(){
+  try{localStorage.setItem('cross224',
+    JSON.stringify({seen:CROSS224.seen,
+      done:CROSS224.done,
+      perfects:CROSS224.perfects}));}catch(e){}}
+function cross224N(){
+  return Object.keys(CROSS224.seen).length;}
+function cross224Kind(){
+  return CROSS224.kinds[CROSS224.kindIdx];}
+function cross224Pick(){
+  for(var i=0;i<CROSS224.kinds.length;i++)
+    if(!CROSS224.seen[CROSS224.kinds[i].k])return i;
+  return CROSS224.done%CROSS224.kinds.length;}
+function cross224Paused(){
+  var F=CROSS224;
+  if(F.phase!=='cross')return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function cross224Score(){
+  return '護送 '+CROSS224.escorted+'/3・失誤 '
+    +CROSS224.mistakes+'/3';}
+function cross224LightText(){
+  return CROSS224.light==='ped'?'🟢 行人綠燈'
+    :CROSS224.light==='flash'?'🟡 綠燈閃爍'
+    :'🔴 車流中';}
+function cross224Label(){
+  var F=CROSS224;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(cross224Paused())
+    return '🚦 小貓在路邊等你回來喵';
+  if(F.phase==='cross'){
+    if(F.entering)
+      return '🐾 下一隻小貓來了・'+cross224Score();
+    return '🚦 '+cross224LightText()
+      +'・按(E)帶小貓走一步・'+cross224Score();}
+  if(F.phase==='done')return F.msg;
+  return '🚦 貓咪紅綠燈護送・按(E)開始'
+    +'・小貓圖鑑 '+cross224N()+'/6';}
+function cross224DrawSign(){
+  var F=CROSS224;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#c4502e';
+  g.strokeRect(8,8,624,304);
+  /* signal box with the live lamp lit */
+  g.fillStyle='#2c3038';
+  g.beginPath();g.roundRect(52,86,86,196,18);g.fill();
+  var cols=['#e2543e','#f2b83c','#3fae5a'];
+  var on=F.light==='car'?0:F.light==='flash'?1:2;
+  for(var i=0;i<3;i++){
+    g.fillStyle=i===on?cols[i]:'#4a5058';
+    g.beginPath();g.arc(95,128+i*62,23,0,
+      Math.PI*2);g.fill();}
+  /* kitten paw prints crossing stripes */
+  g.fillStyle='#e8e2d2';
+  for(var s2=0;s2<4;s2++)
+    g.fillRect(196+s2*104,238,58,44);
+  g.fillStyle='#c4502e';
+  [[250,258],[356,250],[462,258]].forEach(
+    function(p){
+      g.beginPath();g.ellipse(p[0],p[1],17,13,0,
+        0,Math.PI*2);g.fill();
+      [[-20,-14],[-7,-19],[7,-19],[20,-14]]
+      .forEach(function(o){
+        g.beginPath();
+        g.ellipse(p[0]+o[0],p[1]+o[1],6,8,0,0,
+          Math.PI*2);g.fill();});});
+  g.textAlign='center';
+  g.font='bold 54px sans-serif';g.fillStyle='#7a2e1a';
+  g.fillText('🚦 貓咪紅綠燈護送',352,62);
+  g.font='bold 35px sans-serif';g.fillStyle='#c4502e';
+  if(F.phase==='idle'){
+    g.fillText('看燈號・護送三隻小貓過馬路',384,120);
+    g.font='bold 34px sans-serif';g.fillStyle='#7a2e1a';
+    g.fillText('小貓圖鑑 '+cross224N()+' / 6',384,180);
+  }else{
+    g.fillText(cross224Kind().name+'・'
+      +cross224Score(),384,120);
+    g.font='bold 34px sans-serif';g.fillStyle='#7a2e1a';
+    g.fillText(cross224LightText(),384,180);}}
+function cross224SyncSign(){
+  var F=CROSS224;
+  var key=F.phase+'|'+F.escorted+'|'+F.mistakes
+    +'|'+cross224N()+'|'+F.kindIdx+'|'+F.light;
+  if(key!==F.signKey){F.signKey=key;
+    cross224DrawSign();}}
+function cross224KittenMesh(){
+  var kd=cross224Kind();
+  var m=see172CatMesh(kd.col,kd.scarf);
+  m.scale.set(0.78,0.78,0.78);
+  m.rotation.y=Math.PI; /* face west, the road */
+  return m;}
+function cross224Build(parent){
+  var F=CROSS224;
+  if(F.built)return;
+  F.built=true;
+  F.kindIdx=cross224Pick();
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* sidewalk pads east/west */
+  box(2.9,0.06,4.8,4.35,0.05,0,0xcac2b2);
+  box(2.9,0.06,4.8,-4.35,0.05,0,0xcac2b2);
+  box(2.9,0.03,0.24,4.35,0.09,-2.28,0xf2b83c);
+  box(2.9,0.03,0.24,-4.35,0.09,2.28,0xf2b83c);
+  /* crosswalk stripes across the NS avenue */
+  for(var sx=-1.9;sx<=1.91;sx+=0.76)
+    box(0.42,0.025,2.7,sx,0.095,0,0xf4f0e2);
+  /* stop lines before the crosswalk */
+  box(1.7,0.025,0.3,1.1,0.095,-2.95,0xf2d83c);
+  box(1.7,0.025,0.3,-1.1,0.095,2.95,0xf2d83c);
+  /* median refuge disc + bollards */
+  cyl(0.58,0.58,0.04,22,0,0.10,0,0xf2b83c);
+  cyl(0.44,0.44,0.045,22,0,0.105,0,0xfdf6e8);
+  [-1.05,1.05].forEach(function(bz){
+    cyl(0.09,0.11,0.62,10,0,0.40,bz,0xe2543e);
+    cyl(0.095,0.095,0.12,10,0,0.58,bz,0xfdf6e8);});
+  /* paw prints along the crossing */
+  [[2.6,0.5],[1.6,-0.45],[0.55,0.45],[-0.55,-0.45],
+   [-1.6,0.45],[-2.6,-0.5]].forEach(function(p){
+    cyl(0.13,0.13,0.02,12,p[0],0.115,p[1],0xc4502e);});
+  /* ped-signal poles both landings (heads face
+     their sidewalk: east head east, west west) */
+  [[2.85,-1.7,1],[-2.85,1.7,-1]].forEach(
+    function(p){
+      cyl(0.06,0.08,2.5,10,p[0],1.25,p[1],0x3c444a);
+      box(0.34,0.95,0.30,p[0],2.62,p[1],0x2c3038);
+      box(0.44,0.08,0.40,p[0],3.14,p[1],0xe2543e);});
+  /* sign posts east (sign faces east, posts
+     behind it to the west) + standing ring */
+  box(0.08,1.46,0.08,4.55,0.73,1.9,0x6e4a2c);
+  box(0.08,1.46,0.08,4.55,0.73,3.1,0x6e4a2c);
+  box(0.07,0.07,1.36,4.55,1.50,2.5,0xc4502e);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.10,F.ring[1],0xf4b942);
+  /* guard flag by the keeper + goal banner west */
+  cyl(0.035,0.035,1.7,8,3.55,0.85,2.15,0x8a6a48);
+  box(0.62,0.4,0.04,3.24,1.48,2.15,0xf2d83c);
+  [-1.45,1.45].forEach(function(gz){
+    cyl(0.05,0.06,2.3,8,-4.35,1.15,gz,0x6e4a2c);});
+  box(0.05,0.5,2.95,-4.35,2.05,0,0x3fae5a);
+  box(0.06,0.34,2.5,-4.35,2.05,0,0xfdf6e8);
+  /* cones at the landing corners */
+  [[3.0,1.75],[-3.0,-1.75]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.29,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.10,c[1],0xd85f2c);});
+  /* keeper crate + cushion south of the sign */
+  box(0.52,0.40,0.52,3.95,0.28,2.15,0x9a6a44);
+  cyl(0.30,0.34,0.09,16,3.95,0.52,2.15,0xf6d8e4);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,0,F.z);
+  F.grp.add(F.body);
+  /* sign facing east (store/park approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(4.63,1.05,2.5);
+  F.sign.rotation.y=Math.PI/2;
+  F.grp.add(F.sign);
+  cross224DrawSign();
+  /* guard keeper cat on the crate, facing west */
+  F.keeper=see172CatMesh(0xf6a35c,0xc4502e);
+  F.keeper.position.set(3.95,0.57,2.15);
+  F.keeper.scale.set(1.35,1.35,1.35);
+  F.keeper.rotation.y=Math.PI;
+  F.grp.add(F.keeper);
+  /* kitten waiting at the east landing */
+  F.kitten=cross224KittenMesh();
+  F.kitten.position.set(F.segs[0],0.08,0);
+  F.grp.add(F.kitten);
+  /* signal lamps: one merged mesh per colour,
+     both poles together, basic material so the
+     lit lamp reads at dusk */
+  var lampCols={red:0xe2543e,yellow:0xf2b83c,
+    green:0x3fae5a};
+  ['red','yellow','green'].forEach(function(name,li){
+    var lp=[];
+    [[2.85,-1.7,1],[-2.85,1.7,-1]].forEach(
+      function(p){
+        var g=new THREE.SphereGeometry(0.105,12,9);
+        g.translate(p[0]+p[2]*0.19,2.92-li*0.30,p[1]);
+        lp.push(g);});
+    var lm=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(lp),
+      new THREE.MeshBasicMaterial({
+        color:lampCols[name]}));
+    F.lamps[name]=lm;
+    F.grp.add(lm);});
+  /* mini cat cars: one merged mesh each, white
+     body tinted per car, ears on the roof */
+  var carCols=[0xe2543e,0x2e9db8,0xf2b83c,
+    0x7a5fd0,0x3fae5a,0xf2783c];
+  function carMesh(tint){
+    var cp=[];
+    function cadd(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      cp.push(umb137Paint(g,col));}
+    function cbox(w,h,d,dx,dy,dz,col){
+      cadd(new THREE.BoxGeometry(w,h,d),dx,dy,dz,col);}
+    cbox(1.35,0.42,2.3,0,0.42,0,0xffffff);
+    cbox(1.42,0.16,2.38,0,0.20,0,0xe8e8e8);
+    cbox(1.15,0.5,1.25,0,0.86,-0.12,0xf4f4f4);
+    cbox(1.19,0.34,1.05,0,0.88,-0.12,0x9fd4e8);
+    cbox(1.2,0.09,1.35,0,1.15,-0.12,0xffffff);
+    [-0.42,0.42].forEach(function(ex){
+      cadd(new THREE.ConeGeometry(0.17,0.34,8),
+        ex,1.36,-0.12,0xf0f0f0);});
+    [-0.5,0.5].forEach(function(hx){
+      cadd(new THREE.SphereGeometry(0.11,10,8),
+        hx,0.46,1.16,0xfff2b8);
+      cadd(new THREE.SphereGeometry(0.09,10,8),
+        hx,0.46,-1.16,0xe2543e);});
+    [[-0.62,0.78],[0.62,0.78],[-0.62,-0.78],
+     [0.62,-0.78]].forEach(function(w){
+      var wg=new THREE.CylinderGeometry(0.27,0.27,
+        0.2,14);
+      wg.rotateZ(Math.PI/2);
+      cadd(wg,w[0],0.27,w[1],0x2c3038);
+      var hg=new THREE.CylinderGeometry(0.12,0.12,
+        0.22,10);
+      hg.rotateZ(Math.PI/2);
+      cadd(hg,w[0],0.27,w[1],0xd8d8d8);});
+    var m=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(cp),
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.5,
+        metalness:0.05}));
+    m.material.color.setHex(tint);
+    m.castShadow=true;
+    return m;}
+  var starts=[{lane:0,z:-20},{lane:0,z:7},
+    {lane:0,z:36},{lane:1,z:46},{lane:1,z:17},
+    {lane:1,z:-10}];
+  starts.forEach(function(s,i){
+    var dir=s.lane===0?1:-1; /* lane0 southbound
+      x=+1.1, lane1 northbound x=-1.1 */
+    var mesh=carMesh(carCols[i]);
+    mesh.position.set(dir*1.1,0.08,s.z-F.z);
+    if(dir<0)mesh.rotation.y=Math.PI;
+    F.grp.add(mesh);
+    F.cars.push({lane:s.lane,dir:dir,z:s.z,v:0,
+      varr:(i%3)*0.35,mesh:mesh});});
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=-3.6+(Math.random()-0.5)*2.4;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.4;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0x3fae5a,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.2,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  cross224SyncLamps();
+  parent.add(F.grp);}
+function cross224SyncLamps(){
+  var F=CROSS224;
+  if(!F.lamps.red)return;
+  var on=F.light==='car'?'red'
+    :F.light==='flash'?'yellow':'green';
+  ['red','yellow','green'].forEach(function(n){
+    F.lamps[n].material.color.setHex(
+      n===on?{red:0xff5040,yellow:0xffc83c,
+        green:0x40e070}[n]
+      :{red:0x5a2c28,yellow:0x5a4a28,
+        green:0x28503a}[n]);});}
+function cross224SetLight(name){
+  var F=CROSS224;
+  F.light=name;
+  F.lightT=name==='car'?6.5:name==='ped'?5.5:2.0;
+  cross224SyncLamps();
+  cross224SyncSign();
+  if(name==='ped'){
+    vend123Tone('sine',1046,1046,0.16,0.03,0);
+    vend123Tone('sine',1318,1318,0.22,0.03,0.18);}
+  updateRidePrompt();}
+function cross224Danger(lane){
+  /* a moving car bearing down on the crosswalk
+     in this lane (0 southbound, 1 northbound) */
+  var F=CROSS224;
+  for(var i=0;i<F.cars.length;i++){
+    var c=F.cars[i];
+    if(c.lane!==lane||c.v<=0.5)continue;
+    var ahead=(F.z-c.z)*c.dir;
+    if(ahead>-2.0&&ahead<5.2)return c;}
+  return null;}
+function cross224Mistake(why){
+  var F=CROSS224;
+  F.mistakes++;
+  F.catT=0.7;
+  F.stepCd=0.85;
+  F.laneT=0;
+  /* kitten hops back to the previous refuge */
+  if(F.seg===1||F.seg===3){
+    F.fromX=F.kitX;F.seg=F.seg-1;F.hopT=0;}
+  F.lastResult='mistake-'+F.mistakes;
+  F.msg=why+'（失誤 '+F.mistakes+'/3）';
+  F.msgT=2.4;
+  vend123Tone('square',220,220,0.28,0.045,0);
+  vend123Tone('square',185,185,0.34,0.045,0.3);
+  cross224SyncSign();
+  if(F.mistakes>=3)cross224Finish(false);
+  else updateRidePrompt();}
+function cross224Finish(ok){
+  var F=CROSS224,kd=cross224Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.mistakes===0;
+    if(perfect)F.perfects++;
+    F.msg='🚦 三隻小貓都過街了!'+kd.name
+      +(perfect?'・完美護送!'
+        :'・失誤 '+F.mistakes+' 次')
+      +(got?'・小貓圖鑑 '+cross224N()+'/6':'')
+      +'・'+kd.line;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    cross224Save();
+  }else{
+    F.msg='🚦 失誤三次了・'+kd.name
+      +'先在路邊休息，下次看準燈號喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  cross224SyncSign();
+  updateRidePrompt();}
+function cross224Reset(){
+  var F=CROSS224;
+  F.phase='idle';F.t=0;F.seg=0;F.escorted=0;
+  F.mistakes=0;F.entering=false;F.msgT=0;
+  F.sparkT=0;F.laneT=0;F.stepCd=0;
+  F.kitX=F.segs[0];F.fromX=F.segs[0];F.hopT=1;
+  if(F.spark)F.spark.visible=false;
+  if(F.kitten){
+    F.kitten.position.set(F.segs[0],0.08,0);
+    F.kitten.rotation.y=Math.PI;}
+  cross224SyncSign();}
+function cross224Start(){
+  var F=CROSS224;
+  F.kindIdx=cross224Pick();
+  F.seg=0;F.escorted=0;F.mistakes=0;
+  F.entering=false;F.laneT=0;F.stepCd=0;
+  F.kitX=F.segs[0];F.fromX=F.segs[0];F.hopT=1;
+  /* recolour the kitten for this kind */
+  if(F.kitten&&F.grp){
+    F.grp.remove(F.kitten);
+    F.kitten.geometry.dispose();
+    F.kitten.material.dispose();
+    F.kitten=cross224KittenMesh();
+    F.kitten.position.set(F.segs[0],0.08,0);
+    F.grp.add(F.kitten);}
+  F.phase='cross';F.t=0;
+  F.msg='🚦 '+cross224Kind().name
+    +'・看燈號帶小貓一步步過馬路喵';
+  F.msgT=3.4;
+  F.lastResult='start-'+cross224Kind().k;
+  vend123Tone('sine',1568,1568,0.14,0.035,0);
+  vend123Tone('sine',1568,1568,0.2,0.035,0.2);
+  cross224SyncSign();
+  updateRidePrompt();}
+function cross224Press(){
+  var F=CROSS224;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.224: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  if(F.phase==='cross'){
+    if(cross224Paused())return false;
+    var dk=Math.hypot(px-F.kitX,pz-F.z);
+    if(dk>4.2)return false;
+    if(F.entering){
+      F.msg='🐾 等下一隻小貓走到路邊喵';
+      F.msgT=1.6;F.lastResult='hint-enter';
+      updateRidePrompt();return true;}
+    if(F.stepCd>0)return true;
+    var target=F.seg+1;
+    if(target>4)return true;
+    var lane=target===1?0:target===3?1:-1;
+    if(lane>=0){
+      var car=cross224Danger(lane);
+      if(car&&F.light==='car'){
+        cross224Mistake('🚗 車來了!小貓嚇回路邊');
+        return true;}
+      if(car){
+        F.msg='🚦 等車停穩再走喵';
+        F.msgT=1.6;F.lastResult='hint-waitcar';
+        updateRidePrompt();return true;}}
+    F.fromX=F.kitX;F.seg=target;F.hopT=0;
+    F.stepCd=0.55;F.laneT=0;
+    F.lastResult='step-'+target;
+    vend123Tone('triangle',660+target*70,
+      880+target*70,0.16,0.03,0);
+    if(target===4){
+      F.escorted++;
+      F.catT=0.6;
+      F.lastResult='escorted-'+F.escorted;
+      F.msg='🐾 過街了!（'+F.escorted+'/3）'
+        +'守護貓揮旗喵';
+      F.msgT=2.2;
+      vend123Tone('triangle',988,1318,0.3,0.035,0.1);
+      cross224SyncSign();
+      if(F.escorted>=3){cross224Finish(true);
+        return true;}
+      F.entering=true;F.enterT=0;}
+    updateRidePrompt();
+    return true;}
+  var rd=Math.hypot(px-(F.x+F.ring[0]),
+    pz-(F.z+F.ring[1]));
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){
+    if(typeof BUS208!=='undefined'
+        &&BUS208.phase!=='idle'){
+      F.msg='🚌 公車行駛中・等它回站再護送喵';
+      F.msgT=2.2;F.lastResult='hint-bus';
+      updateRidePrompt();return true;}
+    cross224Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function cross224Near(){
+  var F=CROSS224;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<-9||px>10||pz<16||pz>33)return null;
+  var d;
+  if(F.phase==='cross'){
+    d=Math.hypot(px-F.kitX,pz-F.z);
+    if(d>=4.2)return null;
+  }else{
+    d=Math.hypot(px-(F.x+F.ring[0]),
+      pz-(F.z+F.ring[1]));
+    if(d>=3.0)return null;}
+  return {kind:'citycross',obj:null,dist:d,
+    label:cross224Label()};}
+function cross224UpdateCars(dt){
+  var F=CROSS224;
+  var cruise=5.4+F.escorted*0.6;
+  F.cars.forEach(function(c){
+    var p=c.dir*c.z;
+    var stopP=c.dir>0?21.8:-27.2;
+    var limit=Infinity;
+    var kittenInLane=F.phase==='cross'
+      &&((c.lane===0&&F.seg===1)
+        ||(c.lane===1&&F.seg===3));
+    if((F.light!=='car'||kittenInLane)
+        &&p<stopP&&p>stopP-16)
+      limit=stopP;
+    F.cars.forEach(function(o){
+      if(o===c||o.lane!==c.lane)return;
+      var dp=c.dir*o.z-p;
+      if(dp>0&&dp<7)
+        limit=Math.min(limit,p+dp-3.6);});
+    var target=cruise+c.varr;
+    if(limit<Infinity){
+      var dist=limit-p;
+      target=dist<=0.02?0
+        :Math.min(target,Math.max(0.7,dist*1.1));}
+    var dv=target-c.v;
+    c.v+=Math.max(-8*dt,Math.min(4*dt,dv));
+    if(c.v<0)c.v=0;
+    p+=c.v*dt;
+    if(p>limit){p=limit;c.v=0;}
+    c.z=c.dir*p;
+    if(c.dir>0&&c.z>64)c.z=-30;
+    if(c.dir<0&&c.z<-30)c.z=64;
+    c.mesh.position.z=c.z-F.z;});}
+function cross224Update(dt){
+  var F=CROSS224;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished session still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)cross224Reset();}
+    return;}
+  var now=performance.now();
+  var paused=cross224Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.stepCd>0)F.stepCd-=dt;
+    F.t+=dt;
+    /* light cycle runs in idle too, so the
+       crossing reads before starting */
+    F.lightT-=dt;
+    if(F.lightT<=0)
+      cross224SetLight(F.light==='car'?'ped'
+        :F.light==='ped'?'flash':'car');
+    cross224UpdateCars(dt);
+    if(F.phase==='cross'){
+      if(F.entering){
+        F.enterT+=dt;
+        var et=Math.min(1,F.enterT/1.1);
+        F.kitX=6.8+(F.segs[0]-6.8)*et;
+        if(et>=1){
+          F.entering=false;F.seg=0;
+          F.fromX=F.segs[0];F.hopT=1;
+          updateRidePrompt();}}
+      else if(F.hopT<1){
+        F.hopT=Math.min(1,F.hopT+dt/0.45);
+        F.kitX=F.fromX+(F.segs[F.seg]-F.fromX)
+          *F.hopT;}
+      /* lingering in a lane after the light
+         turns: horn, mistake, retreat */
+      if((F.seg===1||F.seg===3)
+          &&F.light==='car'&&!F.entering){
+        F.laneT+=dt;
+        if(F.laneT>2.2)
+          cross224Mistake('🚗 喇叭!小貓退回路邊');
+      }else F.laneT=0;}
+    else if(F.phase==='done'){
+      if(F.hopT<1){
+        F.hopT=Math.min(1,F.hopT+dt/0.45);
+        F.kitX=F.fromX+(F.segs[F.seg]-F.fromX)
+          *F.hopT;}
+      if(F.t>=3.4){
+        cross224Reset();
+        updateRidePrompt();}}}
+  /* kitten hop arc + idle bob */
+  if(F.kitten){
+    var hopY=F.hopT<1
+      ?Math.sin(F.hopT*Math.PI)*0.22:0;
+    F.kitten.position.x=F.kitX;
+    F.kitten.position.y=0.08+hopY
+      +Math.abs(Math.sin(now*0.0026))*0.015;
+    F.kitten.rotation.y=F.entering
+      ?Math.PI+Math.sin(now*0.01)*0.08:Math.PI;}
+  if(F.keeper){
+    var khop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.57+khop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__cross224state=function(){
+  var F=CROSS224;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,light:F.light,
+    lightT:Math.round(F.lightT*100)/100,
+    kind:F.phase==='idle'?null:cross224Kind().k,
+    seg:F.seg,entering:F.entering,
+    escorted:F.escorted,mistakes:F.mistakes,
+    kitX:Math.round(F.kitX*100)/100,
+    cars:F.cars.map(function(c){
+      return {lane:c.lane,
+        z:Math.round(c.z*10)/10,
+        v:Math.round(c.v*10)/10};}),
+    paused:cross224Paused(),
+    done:F.done,n:cross224N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:F.x+F.ring[0],z:F.z+F.ring[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:cross224Label()};};
+
+
+
+/* ---- v0.10.225 city-island north-edge cat
+   bowling (interaction loop; stacked after
+   v0.10.224 traffic-light escort; new
+   mechanism is two-stage timing lock: an aim
+   arrow sweeps left-right across the lane and
+   E locks the direction, then a power bar
+   runs back and forth and E locks the power,
+   and the ball rolls with the locked angle
+   and strength into ten pins -- direction
+   error bends the ball toward the gutter,
+   weak power dies before the pins, too much
+   power scatters the hit. Not signal/gap
+   judgement, not landing prediction, not
+   push-your-luck, not stealth, not
+   watch-and-repeat) ----
+   Site: city north-edge pavement strip,
+   lane centre (-8.2,-27.2), lane running
+   east-west with pins at the west end
+   (deck x[-13.4,-4.6], z[-28.5,-25.9]):
+   building faces at z=-23.6 leave a 2.3m
+   walkway north of the deck, island edge
+   z=-30.5 south, NS avenue x=-2.2 east of
+   the sign/ring, no other city interactive
+   within 40m (nearest cross224 (0,24.5)),
+   no collider added, no expansion. Sign
+   and standing ring at the east end facing
+   east toward the avenue approach
+   (single-sided canvas text, not mirrored),
+   keeper cat on a crate south of the foul
+   line facing north across the lane, ball
+   return rack north side by the sign.
+   Play: E at the ring starts a three-ball
+   game -- ball rolls up the return rail,
+   aim arrow sweeps, E locks direction,
+   power bar runs, E locks power (ideal
+   about 72%), ball rolls and pins fall by
+   aim/power error; gutter or dead ball
+   counts a mistake. Total 12+ pins over
+   three balls completes, 25+ is perfect,
+   three mistakes (or under 12) ends with
+   no atlas entry. Six ball designs
+   (peach/deep-sea/honey/mint/star/sunset,
+   unseen first) into an atlas. Atlas/
+   completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   aim/power/roll paused, returning resumes;
+   swapping islands resets it (city prop,
+   built into the city group like fris223,
+   never shown on the mute island, E never
+   dispatches it there). The fullscreen map
+   still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: deck+lane+gutters+rails+
+   backstop+sign posts+ring+crate+rack+cones
+   merged to one vertex-colour mesh, ten pins
+   one merged mesh each (they fall
+   individually), ball/arrow/power-bar one
+   draw each, sign canvas redrawn only when
+   displayed values change, 16 draws in
+   scene, whole group visible=false beyond
+   26m (a finished game still resets while
+   far), prompt scan north-strip band-gated,
+   sparkles only on completion, no new
+   light, no new assets. */
+var BOWL225={x:-8.2,z:-27.2,gy:0.04,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  ball:0,total:0,misses:0,lastPins:0,
+  aim:0,aimT:0,lockAim:0,power:0,powerT:0,
+  lockPower:0,rollT:0,fallOrder:[0,1,2,4,3,5,8,6,9,7],
+  down:[],catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,ballMesh:null,
+  pins:[],arrow:null,bar:null,spark:null,
+  sparkPos:null,
+  ring:[1.7,-4.9],keeperAt:[-1.85,-2.6],
+  pinAt:[[0,3.35],[-0.17,3.71],[0.17,3.71],
+    [-0.34,4.07],[0,4.07],[0.34,4.07],
+    [-0.51,4.43],[-0.17,4.43],[0.17,4.43],
+    [0.51,4.43]],
+  kinds:[
+   {k:'peach',name:'🍑 蜜桃球',col:0xf2a0a8,
+    cat:'粉粉的滾過去喵'},
+   {k:'deepsea',name:'🌊 深海球',col:0x2e6db8,
+    cat:'像海浪捲進球瓶喵'},
+   {k:'honey',name:'🍯 蜂蜜球',col:0xf2b83c,
+    cat:'甜甜的黃金球喵'},
+   {k:'mint',name:'🌿 薄荷球',col:0x5fc8a8,
+    cat:'清清涼涼的喵'},
+   {k:'star',name:'⭐ 星空球',col:0x5a4a9e,
+    cat:'星星在球上轉喵'},
+   {k:'sunset',name:'🌇 夕陽球',col:0xf2783c,
+    cat:'夕陽的顏色喵'}]};
+try{var _b225=JSON.parse(
+    localStorage.getItem('bowl225')||'{}');
+  BOWL225.seen=_b225.seen||{};
+  BOWL225.done=_b225.done||0;
+  BOWL225.perfects=_b225.perfects||0;
+  }catch(e){}
+window.__bowl225=BOWL225;
+function bowl225Save(){
+  try{localStorage.setItem('bowl225',
+    JSON.stringify({seen:BOWL225.seen,
+      done:BOWL225.done,
+      perfects:BOWL225.perfects}));}catch(e){}}
+function bowl225N(){
+  return Object.keys(BOWL225.seen).length;}
+function bowl225Kind(){
+  return BOWL225.kinds[BOWL225.kindIdx];}
+function bowl225Pick(){
+  for(var i=0;i<BOWL225.kinds.length;i++)
+    if(!BOWL225.seen[BOWL225.kinds[i].k])return i;
+  return BOWL225.done%BOWL225.kinds.length;}
+function bowl225RingW(){
+  var F=BOWL225;
+  return [F.x-F.ring[1],F.z+F.ring[0]];}
+function bowl225Paused(){
+  var F=BOWL225;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function bowl225Score(){
+  return '第 '+Math.max(1,BOWL225.ball)+'/3 球'
+    +'・倒瓶 '+BOWL225.total
+    +'・失誤 '+BOWL225.misses+'/3';}
+function bowl225Label(){
+  var F=BOWL225;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(bowl225Paused())
+    return '🎳 球道等你回來・守場貓抱著球喵';
+  if(F.phase==='ready')
+    return '🎳 新球來了・站到圈裡準備瞄準喵';
+  if(F.phase==='aim'){
+    var a=F.aim;
+    var dir=a<-0.35?'⬅⬅ 偏左':a<-0.12?'⬅ 微左'
+      :a>0.35?'偏右 ➡➡':a>0.12?'微右 ➡':'🎯 正中';
+    return '🎳 瞄準 '+dir+'・按(E)鎖定方向・'
+      +bowl225Score();}
+  if(F.phase==='power'){
+    var p=Math.round(F.power*100);
+    var hint=F.power<0.28?'太弱了'
+      :F.power<0.58?'再強一點'
+      :F.power<=0.86?'就是現在!':'太強了';
+    return '🎳 力道 '+p+'%（'+hint
+      +'）・按(E)鎖定力道・'+bowl225Score();}
+  if(F.phase==='roll')
+    return '🎳 球滾出去了…・'+bowl225Score();
+  if(F.phase==='settle')
+    return '🎳 倒了 '+F.lastPins+' 瓶・'
+      +bowl225Score();
+  if(F.phase==='done')return F.msg;
+  return '🎳 貓咪保齡球・按(E)開始'
+    +'・保齡球圖鑑 '+bowl225N()+'/6';}
+function bowl225DrawSign(){
+  var F=BOWL225;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf3e0';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#b85a2e';
+  g.strokeRect(8,8,624,304);
+  /* lane with pins and ball */
+  g.fillStyle='#e8c898';
+  g.beginPath();
+  g.moveTo(150,272);g.lineTo(262,150);
+  g.lineTo(378,150);g.lineTo(490,272);
+  g.closePath();g.fill();
+  g.strokeStyle='#c8a068';g.lineWidth=4;
+  [-60,-30,0,30,60].forEach(function(o){
+    g.beginPath();
+    g.moveTo(320+o*2.6,272);
+    g.lineTo(320+o,150);g.stroke();});
+  [[320,158],[300,146],[340,146],[282,134],
+   [320,134],[358,134]].forEach(function(p){
+    g.fillStyle='#ffffff';
+    g.beginPath();g.ellipse(p[0],p[1],13,20,0,0,
+      Math.PI*2);g.fill();
+    g.fillStyle='#e2543e';
+    g.fillRect(p[0]-11,p[1]-8,22,6);});
+  g.fillStyle='#f2783c';
+  g.beginPath();g.arc(320,246,30,0,Math.PI*2);
+  g.fill();
+  g.fillStyle='#7c3c14';
+  [[-10,-8],[8,-12],[0,6]].forEach(function(o){
+    g.beginPath();g.arc(320+o[0],246+o[1],5,0,
+      Math.PI*2);g.fill();});
+  g.textAlign='center';
+  g.font='bold 54px sans-serif';g.fillStyle='#6e3410';
+  g.fillText('🎳 貓咪保齡球',320,62);
+  g.font='bold 36px sans-serif';g.fillStyle='#b85a2e';
+  if(F.phase==='idle'){
+    g.fillText('鎖方向・鎖力道・三球倒滿',320,112);
+    g.font='bold 34px sans-serif';g.fillStyle='#6e3410';
+    g.fillText('保齡球圖鑑 '+bowl225N()+' / 6',320,306);
+  }else if(F.phase==='aim'||F.phase==='power'){
+    /* gauge: aim needle or power fill */
+    g.fillStyle='#e8dcc4';g.fillRect(170,86,300,26);
+    if(F.phase==='aim'){
+      g.fillStyle='#5fc8a8';g.fillRect(305,86,30,26);
+      g.fillStyle='#e2543e';
+      g.fillRect(317+F.aim*140,82,6,34);
+    }else{
+      g.fillStyle='#5fc8a8';g.fillRect(344,86,84,26);
+      g.fillStyle='#f2783c';
+      g.fillRect(170,86,F.power*300,26);}
+    g.font='bold 30px sans-serif';g.fillStyle='#6e3410';
+    g.fillText(bowl225Kind().name+'・'
+      +bowl225Score(),320,306);
+  }else{
+    g.fillText(bowl225Kind().name+'・'
+      +bowl225Score(),320,112);}}
+function bowl225SyncSign(){
+  var F=BOWL225;
+  var key=F.phase+'|'+F.ball+'|'+F.total+'|'
+    +F.misses+'|'+bowl225N()+'|'+F.kindIdx
+    +(F.phase==='aim'
+      ?'|a'+Math.round(F.aim*6):'')
+    +(F.phase==='power'
+      ?'|p'+Math.round(F.power*12):'');
+  if(key!==F.signKey){F.signKey=key;
+    bowl225DrawSign();}}
+function bowl225Build(parent){
+  var F=BOWL225;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz,sx,sz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(sx)g.scale(sx,1,sz);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,10,7);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* deck + lane + gutters (local +z = toward
+     pins; group rotated so pins sit west) */
+  box(2.6,0.08,8.8,0,0.04,0.8,0x9a6a44);
+  box(1.24,0.03,7.9,0,0.095,0.65,0xe8c898);
+  [-0.45,-0.22,0,0.22,0.45].forEach(function(px){
+    box(0.035,0.012,7.9,px,0.112,0.65,0xd8b078);});
+  box(0.30,0.05,7.9,-0.79,0.07,0.65,0x4a4a55);
+  box(0.30,0.05,7.9,0.79,0.07,0.65,0x4a4a55);
+  /* approach + foul line + lane arrows */
+  box(2.6,0.03,1.5,0,0.095,-3.35,0xdcb888);
+  box(1.24,0.014,0.09,0,0.115,-2.62,0xe2543e);
+  [[0,-0.6],[-0.32,0.1],[0.32,0.1],
+   [-0.16,0.85],[0.16,0.85]].forEach(function(p){
+    var cone=new THREE.ConeGeometry(0.09,0.34,4);
+    cone.rotateX(Math.PI/2);cone.scale(1,0.25,1);
+    add(cone,p[0],0.115,p[1],0xb85a2e);});
+  /* pin deck + backstop with cushion stripes */
+  box(1.7,0.035,1.7,0,0.10,4.05,0xf0d8a8);
+  box(2.2,0.95,0.18,0,0.55,5.15,0x6e4a2c);
+  [-0.66,0,0.66].forEach(function(px,i){
+    box(0.55,0.7,0.06,px,0.55,5.04,
+      [0xe2543e,0xf2b83c,0x2e9db8][i]);});
+  box(2.3,0.09,0.26,0,1.06,5.15,0x4a3220);
+  /* side rails */
+  [-1.18,1.18].forEach(function(px){
+    cyl(0.035,0.035,8.4,8,px,0.38,0.8,0x8a8f96,
+      Math.PI/2);
+    [-3.2,-0.6,2.0,4.6].forEach(function(pz){
+      box(0.07,0.38,0.07,px,0.19,pz,0x6e4a2c);});});
+  /* keeper crate south side + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d8e4);
+  /* ball return rack north side + spare balls */
+  box(0.07,0.55,0.07,1.55,0.28,-2.85,0x6e4a2c);
+  box(0.07,0.55,0.07,1.55,0.28,-1.75,0x6e4a2c);
+  box(0.34,0.06,1.3,1.55,0.56,-2.3,0x8a5a34);
+  sph(0.17,1.55,0.76,-2.78,0x2e6db8);
+  sph(0.17,1.55,0.76,-1.86,0x5fc8a8);
+  /* power bar base + ideal zone marker */
+  box(0.22,0.04,2.6,0.98,0.10,-1.8,0x4a4a55);
+  box(0.26,0.05,0.5,0.98,0.11,-1.27,0x5fc8a8);
+  /* corner cones */
+  [[-1.35,-3.9],[1.35,4.9]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.21,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* sign posts east end (sign faces local -z,
+     posts behind it) + standing ring */
+  box(0.08,1.46,0.08,1.15,0.73,-3.92,0x6e4a2c);
+  box(0.08,1.46,0.08,2.25,0.73,-3.92,0x6e4a2c);
+  box(1.36,0.07,0.07,1.70,1.50,-3.92,0xb85a2e);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.035,F.ring[1],0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.rotation.y=-Math.PI/2; /* pins west */
+  F.grp.add(F.body);
+  /* sign facing east toward the avenue */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(1.7,1.05,-4.0);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  bowl225DrawSign();
+  /* keeper cat on the crate, facing local -x
+     (north across the lane in world) */
+  F.keeper=see172CatMesh(0xf6a35c,0xb85a2e);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI;
+  F.grp.add(F.keeper);
+  /* ten pins, one merged mesh each */
+  F.pins=F.pinAt.map(function(p){
+    var pp=[];
+    function padd(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      pp.push(umb137Paint(g,col));}
+    var base=new THREE.SphereGeometry(0.145,10,7);
+    base.scale(1,1.45,1);
+    padd(base,0,0.21,0,0xfdf6e8);
+    var neck=new THREE.CylinderGeometry(0.055,
+      0.085,0.20,10);
+    padd(neck,0,0.46,0,0xfdf6e8);
+    var head=new THREE.SphereGeometry(0.075,10,7);
+    head.scale(1,1.2,1);
+    padd(head,0,0.60,0,0xfdf6e8);
+    var stripe=new THREE.TorusGeometry(0.068,
+      0.02,6,14);
+    stripe.rotateX(Math.PI/2);
+    padd(stripe,0,0.50,0,0xe2543e);
+    var m=new THREE.Mesh(
+      THREE.BufferGeometryUtils
+        .mergeGeometries(pp),
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.4,
+        metalness:0.0}));
+    m.castShadow=true;
+    m.position.set(p[0],0.11,p[1]);
+    F.grp.add(m);
+    return m;});
+  /* ball: one merged mesh, tinted per kind */
+  var bp=[];
+  function badd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    bp.push(umb137Paint(g,col));}
+  badd(new THREE.SphereGeometry(0.21,16,12),
+    0,0,0,0xffffff);
+  var bst=new THREE.TorusGeometry(0.205,0.028,
+    8,24);
+  bst.rotateX(Math.PI/2.4);
+  badd(bst,0,0,0,0xe8e8e8);
+  [[-0.07,0.17,0.10],[0.08,0.16,0.11],
+   [0.0,0.19,-0.06]].forEach(function(o){
+    badd(new THREE.SphereGeometry(0.035,8,6),
+      o[0],o[1],o[2],0x3a3a44);});
+  F.ballMesh=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.3,
+      metalness:0.05,emissive:0x000000,
+      emissiveIntensity:0.14}));
+  F.ballMesh.castShadow=true;
+  F.grp.add(F.ballMesh);
+  /* aim arrow on the lane at the foul line */
+  var ap=[];
+  var shaft=new THREE.BoxGeometry(0.09,0.02,1.15);
+  shaft.translate(0,0,0.58);
+  ap.push(umb137Paint(shaft,0xe2543e));
+  var tip=new THREE.ConeGeometry(0.17,0.42,4);
+  tip.rotateX(Math.PI/2);tip.scale(1,0.22,1);
+  tip.translate(0,0,1.36);
+  ap.push(umb137Paint(tip,0xe2543e));
+  F.arrow=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(ap),
+    new THREE.MeshBasicMaterial({
+      vertexColors:true,transparent:true,
+      opacity:0.85,depthWrite:false}));
+  F.arrow.position.set(0,0.13,-2.55);
+  F.arrow.visible=false;
+  F.grp.add(F.arrow);
+  /* power bar fill, grows toward the pins */
+  var bgeo=new THREE.BoxGeometry(0.16,0.05,1);
+  bgeo.translate(0,0,0.5);
+  F.bar=new THREE.Mesh(bgeo,
+    new THREE.MeshBasicMaterial({color:0xf2783c}));
+  F.bar.position.set(0.98,0.13,-3.05);
+  F.bar.visible=false;
+  F.grp.add(F.bar);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.0;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=3.4+(Math.random()-0.5)*2.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf2b83c,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.0,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  bowl225Pose(0);
+  parent.add(F.grp);}
+function bowl225Pose(now){
+  var F=BOWL225;
+  if(!F.ballMesh)return;
+  var kd=bowl225Kind();
+  F.ballMesh.material.color.setHex(kd.col);
+  F.ballMesh.material.emissive.setHex(
+    F.phase==='done'&&F.total>=12?0xf4b942:0);
+  if(F.phase==='idle'||F.phase==='done'){
+    F.ballMesh.position.set(1.55,
+      0.80+Math.sin(now*0.0026)*0.02,-2.3);
+    F.ballMesh.rotation.set(0,now*0.0006,0);
+  }else if(F.phase==='ready'){
+    var t=Math.min(1,F.t/0.9);
+    F.ballMesh.position.set(1.55-1.55*t,
+      0.80-0.48*t+Math.sin(t*Math.PI)*0.12,
+      -2.3-0.55*t);
+    F.ballMesh.rotation.x=t*4;
+  }else if(F.phase==='aim'||F.phase==='power'){
+    F.ballMesh.position.set(0,
+      0.32+Math.abs(Math.sin(now*0.004))*0.015,
+      -2.85);
+    F.ballMesh.rotation.set(0,0,0);
+  }else if(F.phase==='roll'){
+    var rt=Math.min(1,F.rollT);
+    var ease=1-Math.pow(1-rt,1.6);
+    var gutter=Math.abs(F.lockAim)>0.8;
+    var weak=F.lockPower<0.28;
+    var endZ=gutter?4.9:weak?0.7:3.30;
+    var bx=gutter
+      ?Math.sign(F.lockAim)*0.79
+        *Math.min(1,rt*1.8)
+      :F.lockAim*1.05*rt*rt;
+    F.ballMesh.position.set(bx,0.32,
+      -2.85+(endZ+2.85)*ease);
+    F.ballMesh.rotation.x=rt*22;
+    F.ballMesh.rotation.z=-bx*1.5;
+  }else if(F.phase==='settle'){
+    var st2=Math.min(1,F.t/1.2);
+    F.ballMesh.position.z+=0;
+    F.ballMesh.position.y=0.32-st2*0.10;
+  }
+  if(F.arrow){
+    F.arrow.visible=F.phase==='aim'
+      ||F.phase==='power';
+    F.arrow.rotation.y=
+      (F.phase==='power'?F.lockAim:F.aim)*0.42;}
+  if(F.bar){
+    F.bar.visible=F.phase==='power';
+    if(F.phase==='power'){
+      F.bar.scale.z=Math.max(0.02,F.power*2.5);
+      F.bar.material.color.setHSL(
+        0.33-F.power*0.33,0.85,0.55);}}
+  /* pins: fallen ones tip toward the backstop,
+     staggered by fall order during settle */
+  F.pins.forEach(function(m,i){
+    var home=F.pinAt[i];
+    var ord=F.fallOrder.indexOf(i);
+    var isDown=F.down.indexOf(i)>=0;
+    var ft=0;
+    if(isDown){
+      if(F.phase==='settle')
+        ft=Math.max(0,Math.min(1,
+          (F.t-ord*0.07)/0.35));
+      else if(F.phase==='done')ft=1;}
+    var e=ft*ft*(3-2*ft);
+    m.position.set(
+      home[0]+(F.lockAim>=0?1:-1)*e*0.10
+        *(ord%3-1),
+      0.11+e*0.02,
+      home[1]+e*0.34);
+    m.rotation.x=e*1.45;
+    m.rotation.z=e*0.25*(ord%3-1);});}
+function bowl225PinsFor(aim,power){
+  if(Math.abs(aim)>0.8||power<0.28)return 0;
+  var q=1-Math.abs(aim)*0.95
+    -Math.abs(power-0.72)*0.75;
+  return Math.max(1,Math.min(10,
+    Math.round(q*10)));}
+function bowl225NextBall(){
+  var F=BOWL225;
+  F.down=[];F.lastPins=0;
+  F.aimT=Math.random()*2;
+  F.aim=Math.sin(F.aimT*3.6);
+  F.phase='aim';F.t=0;
+  F.lastResult='aim-'+F.ball;
+  bowl225SyncSign();
+  updateRidePrompt();}
+function bowl225Finish(){
+  var F=BOWL225,kd=bowl225Kind();
+  F.phase='done';F.t=0;
+  var ok=F.total>=12&&F.misses<3;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.total>=25;
+    if(perfect)F.perfects++;
+    F.msg='🎳 三球倒了 '+F.total+' 瓶!'
+      +kd.name
+      +(perfect?'・完美保齡球!'
+        :'・失誤 '+F.misses+' 次')
+      +(got?'・保齡球圖鑑 '+bowl225N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    bowl225Save();
+  }else{
+    F.msg='🎳 三球倒了 '+F.total+' 瓶・'
+      +kd.name+'下次鎖準一點喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  bowl225SyncSign();
+  updateRidePrompt();}
+function bowl225Reset(){
+  var F=BOWL225;
+  F.phase='idle';F.t=0;F.ball=0;F.total=0;
+  F.misses=0;F.lastPins=0;F.down=[];F.msgT=0;
+  F.sparkT=0;F.aim=0;F.power=0;
+  if(F.spark)F.spark.visible=false;
+  bowl225Pose(0);
+  bowl225SyncSign();}
+function bowl225Start(){
+  var F=BOWL225;
+  F.kindIdx=bowl225Pick();
+  F.ball=1;F.total=0;F.misses=0;F.down=[];
+  F.lastPins=0;
+  F.msg='🎳 '+bowl225Kind().name
+    +'・先鎖方向、再鎖力道喵';
+  F.msgT=3.4;
+  F.phase='ready';F.t=0;
+  F.lastResult='start-'+bowl225Kind().k;
+  bowl225SyncSign();
+  updateRidePrompt();}
+function bowl225Press(){
+  var F=BOWL225;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.225: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var rw=bowl225RingW();
+  var rd=Math.hypot(px-rw[0],pz-rw[1]);
+  if(F.phase==='ready'||F.phase==='aim'
+      ||F.phase==='power'||F.phase==='roll'
+      ||F.phase==='settle'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(bowl225Paused()||dc>8)return false;
+    if(F.phase==='ready'){
+      F.msg='🎳 球還在路上・等它到犯規線喵';
+      F.msgT=1.6;F.lastResult='hint-ready';
+      updateRidePrompt();return true;}
+    if(F.phase==='roll'||F.phase==='settle'){
+      F.msg='🎳 看球滾完・'+bowl225Score();
+      F.msgT=1.6;F.lastResult='hint-roll';
+      updateRidePrompt();return true;}
+    if(rd>2.4){
+      F.msg='🎳 站到金色圈裡才能鎖定喵';
+      F.msgT=1.8;F.lastResult='hint-pos';
+      updateRidePrompt();return true;}
+    if(F.phase==='aim'){
+      F.lockAim=F.aim;
+      F.power=0;F.powerT=0;
+      F.phase='power';F.t=0;
+      F.lastResult='lock-aim';
+      vend123Tone('triangle',660,880,0.14,
+        0.03,0);
+      F.msg='🎳 方向鎖定・力道跑起來了'
+        +'・綠區附近按(E)喵';
+      F.msgT=1.8;
+      bowl225SyncSign();
+      updateRidePrompt();return true;}
+    /* power: lock and roll */
+    F.lockPower=F.power;
+    F.rollT=0;F.phase='roll';F.t=0;
+    F.lastResult='roll-'+F.ball;
+    vend123Noise(0.7,'lowpass',500,220,1,
+      0.05,0);
+    vend123Tone('sine',196,147,0.5,0.03,0);
+    bowl225SyncSign();
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){bowl225Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function bowl225Near(){
+  var F=BOWL225;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<-16||px>0||pz<-32||pz>-21)return null;
+  var d;
+  if(F.phase==='ready'||F.phase==='aim'
+      ||F.phase==='power'||F.phase==='roll'
+      ||F.phase==='settle'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    var rw=bowl225RingW();
+    d=Math.hypot(px-rw[0],pz-rw[1]);
+    if(d>=3.0)return null;}
+  return {kind:'citybowl',obj:null,dist:d,
+    label:bowl225Label()};}
+function bowl225Update(dt){
+  var F=BOWL225;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished game still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)bowl225Reset();}
+    return;}
+  var now=performance.now();
+  var paused=bowl225Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    F.t+=dt;
+    if(F.phase==='ready'&&F.t>=0.9)
+      bowl225NextBall();
+    else if(F.phase==='aim'){
+      F.aimT+=dt;
+      F.aim=Math.sin(F.aimT*3.6);
+      bowl225SyncSign();}
+    else if(F.phase==='power'){
+      F.powerT+=dt;
+      var cyc=(F.powerT/1.25)%2;
+      F.power=cyc<1?cyc:2-cyc;
+      bowl225SyncSign();}
+    else if(F.phase==='roll'){
+      F.rollT+=dt/(1.55-0.75*F.lockPower);
+      if(F.rollT>=1){
+        F.lastPins=bowl225PinsFor(
+          F.lockAim,F.lockPower);
+        F.down=F.fallOrder.slice(0,F.lastPins);
+        F.total+=F.lastPins;
+        if(F.lastPins===0)F.misses++;
+        F.catT=0.6;
+        F.phase='settle';F.t=0;
+        F.lastResult='settle-'+F.lastPins;
+        if(F.lastPins===10){
+          F.msg='🎳 全倒!漂亮的一球喵';
+          vend123Noise(0.5,'bandpass',900,500,
+            1.2,0.07,0);
+          [1047,1319,1568].forEach(function(f,i){
+            vend123Tone('triangle',f,f,0.5,
+              0.03,i*0.12);});
+        }else if(F.lastPins>0){
+          F.msg='🎳 倒了 '+F.lastPins+' 瓶喵';
+          vend123Noise(0.35,'bandpass',1100,600,
+            1.4,0.06,0);
+          vend123Tone('triangle',
+            700+F.lastPins*40,900+F.lastPins*40,
+            0.25,0.03,0.1);
+        }else{
+          F.msg=Math.abs(F.lockAim)>0.8
+            ?'🎳 進溝了・方向太偏喵'
+            :'🎳 力道太弱・球停在半路喵';
+          vend123Tone('sine',330,220,0.4,
+            0.03,0);}
+        F.msgT=2.2;
+        bowl225SyncSign();
+        updateRidePrompt();}}
+    else if(F.phase==='settle'&&F.t>=1.7){
+      if(F.ball>=3)bowl225Finish();
+      else{
+        F.ball++;
+        F.msg='🎳 守場貓把瓶子排好了・第 '
+          +F.ball+' 球喵';
+        F.msgT=1.8;
+        F.catT=0.5;
+        bowl225NextBall();}}
+    else if(F.phase==='done'&&F.t>=3.4){
+      bowl225Reset();
+      updateRidePrompt();}}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  bowl225Pose(now);
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__bowl225state=function(){
+  var F=BOWL225,rw=bowl225RingW();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:bowl225Kind().k,
+    ball:F.ball,total:F.total,misses:F.misses,
+    lastPins:F.lastPins,
+    aim:Math.round(F.aim*1000)/1000,
+    power:Math.round(F.power*1000)/1000,
+    lockAim:Math.round(F.lockAim*1000)/1000,
+    lockPower:Math.round(F.lockPower*1000)/1000,
+    paused:bowl225Paused(),
+    done:F.done,n:bowl225N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:rw[0],z:rw[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:bowl225Label()};};
+
+
 function nearInteract(){
   if(typeof CITY207!=='undefined'&&CITY207.active)
     return city207Near(); /* v0.10.207 */
@@ -60854,6 +64401,36 @@ function nearInteract(){
         ||SPOOL220.phase==='done')?2.6:5.4))
       consider('spool220',0,dsp2-0.9,
         spool220Label());} /* v0.10.220 */
+  if(X(player.px)>8&&X(player.px)<19.5
+      &&Z(player.py)>-22&&Z(player.py)<-11){
+    var db21=(BUG221.phase==='idle'
+        ||BUG221.phase==='done')
+      ?distM(player.px,player.py,BUG221.spx,BUG221.spy)
+      :distM(player.px,player.py,
+          50+(BUG221.x+bug221InsectXZ()[0])/SX,
+          50+(BUG221.z+bug221InsectXZ()[1])/SZ);
+    if(db21<((BUG221.phase==='idle'
+        ||BUG221.phase==='done')?2.6:5.6))
+      consider('bug221',0,db21-((BUG221.phase==='idle'
+          ||BUG221.phase==='done')?0.9:3.4),
+        bug221Label());} /* v0.10.221 */
+  if(X(player.px)>-22.5&&X(player.px)<-12
+      &&Z(player.py)>-19&&Z(player.py)<-9){
+    var db22=(BAL222.phase==='idle'
+        ||BAL222.phase==='done')
+      ?distM(player.px,player.py,BAL222.spx,BAL222.spy)
+      :Math.min(
+        distM(player.px,player.py,
+          50+(BAL222.x+BAL222.pump[0])/SX,
+          50+(BAL222.z+BAL222.pump[1])/SZ),
+        distM(player.px,player.py,
+          50+(BAL222.x+BAL222.tie[0])/SX,
+          50+(BAL222.z+BAL222.tie[1])/SZ));
+    if(db22<((BAL222.phase==='idle'
+        ||BAL222.phase==='done')?2.6:4.6))
+      consider('bal222',0,db22-((BAL222.phase==='idle'
+          ||BAL222.phase==='done')?0.9:2.2),
+        bal222Label());} /* v0.10.222 */
   if(X(player.px)<-16&&X(player.px)>-24&&Z(player.py)>29&&Z(player.py)<38){ /* v0.10.203 sand art */
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -61108,6 +64685,8 @@ function doInteract(it){
   if(it.kind==='umb218')return umb218Press(); /* v0.10.218 */
   if(it.kind==='hide219')return hide219Press(); /* v0.10.219 */
   if(it.kind==='spool220')return spool220Press(); /* v0.10.220 */
+  if(it.kind==='bug221')return bug221Press(); /* v0.10.221 */
+  if(it.kind==='bal222')return bal222Press(); /* v0.10.222 */
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -61724,6 +65303,13 @@ function interactE(){
         ||SPOOL220.phase==='repeat'
         ||SPOOL220.phase==='wind')){
     if(spool220Press())return;} /* v0.10.220 */
+  if(typeof BUG221!=='undefined'
+      &&(BUG221.phase==='stalk'
+        ||BUG221.phase==='flee')){
+    if(bug221Press())return;} /* v0.10.221 */
+  if(typeof BAL222!=='undefined'
+      &&BAL222.phase==='play'){
+    if(bal222Press())return;} /* v0.10.222 */
   if(FISH136.state!=='idle'){
     if(FISH136.state==='wait'
       ||FISH136.state==='bite')fish136Press();
@@ -63153,6 +66739,9 @@ function frame(now){
   ferry211Update(dt); /* v0.10.211 */
   picnic215Update(dt); /* v0.10.215 */
   dock217Update(dt); /* v0.10.217 */
+  fris223Update(dt); /* v0.10.223 */
+  cross224Update(dt); /* v0.10.224 */
+  bowl225Update(dt); /* v0.10.225 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
   fish136Update(dt); /* v0.10.136 */
@@ -63220,6 +66809,8 @@ function frame(now){
   umb218Update(dt); /* v0.10.218 */
   hide219Update(dt); /* v0.10.219 */
   spool220Update(dt); /* v0.10.220 */
+  bug221Update(dt); /* v0.10.221 */
+  bal222Update(dt); /* v0.10.222 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -63324,7 +66915,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.220',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.225',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
