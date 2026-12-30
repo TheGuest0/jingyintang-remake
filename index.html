@@ -2505,6 +2505,15 @@ scene.add(seaMesh);
     [-23,21],[-20,-23],[-12,-20],[-4,-24],[4,-20],
     [11,-24],[15,-21.5],[14.8,-5],[15.5,-12.5]];
   function clearOf(x,z){
+    var adx220=x-9.5,adz220=z+15.3;
+    if(adx220*adx220+adz220*adz220<10.3)
+      return false; /* v0.10.220 kite-spool bench */
+    var adx219=x+17.2,adz219=z+6;
+    if(adx219*adx219+adz219*adz219<16)
+      return false; /* v0.10.219 hide-and-seek */
+    var adx218=x-2,adz218=z-44;
+    if(adx218*adx218+adz218*adz218<11.6)
+      return false; /* v0.10.218 umbrella rental */
     var adx214=x+16,adz214=z-29.7;
     if(adx214*adx214+adz214*adz214<21.2)
       return false; /* v0.10.214 sand-ball arena */
@@ -17513,6 +17522,10 @@ var MAP149_MARKERS=[
    [-14.80,-24.50,'☀️ 貓咪日晷','#d9a441',-14,-14],
    [8.00,34.50,'🫧 貓咪泡泡機','#7fd4e8',12,10],
    [-16.00,29.70,'🐚 貓咪滾沙球','#f6b8cc',10,-12],
+   [16.20,21.50,'⚖️ 貨運天平車','#b85c1e',-16,14],
+   [2.00,44.00,'⛱️ 遮陽傘租賃','#3e9db8',0,16],
+   [-17.20,-6.00,'🙀 躲貓貓','#e85d8a',-14,-12],
+   [9.50,-15.30,'🪁 風箏維修','#3e7ea6',12,-12],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
   [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
@@ -27914,6 +27927,7 @@ function city207Build(){
   bus208Build(grp); /* v0.10.208 */
   ferry211Build(grp); /* v0.10.211 */
   picnic215Build(grp); /* v0.10.215 */
+  dock217Build(grp); /* v0.10.217 */
   grp.visible=false;
   C.grp=grp;}
 function city207Swap(){
@@ -27922,6 +27936,7 @@ function city207Swap(){
   bus208Reset(); /* v0.10.208 */
   ferry211Reset(); /* v0.10.211 */
   picnic215Reset(); /* v0.10.215 */
+  dock217Reset(); /* v0.10.217 */
   C.crossings++;
   if(!C.active){
     /* mute -> city: unload mute island */
@@ -27969,6 +27984,10 @@ function city207Height(wx,wz){
   if(typeof BUS208!=='undefined'){
     var _bh=bus208Height(wx,wz);
     if(_bh!==null)return _bh;} /* v0.10.208 */
+  if(wx>=-28.5&&wx<=-13.5&&wz>=35.5&&wz<=44.5){
+    var _qd=Math.min(wx+28.5,-13.5-wx,wz-35.5,44.5-wz);
+    return 0.5*Math.min(1,Math.max(0,_qd/0.8));}
+    /* v0.10.217 harbour quay top */
   if(wx>=16.95&&wx<=20.25&&wz>=6.95&&wz<=29.05)return 0.62;
   if(wx>=15.10&&wx<16.95&&wz>=16.38&&wz<=19.62)
     return 0.02+0.60*(wx-15.10)/1.85;
@@ -28000,6 +28019,8 @@ function city207Near(){
   if(_fn)return _fn;
   var _pn=picnic215Near(); /* v0.10.215 */
   if(_pn)return _pn;
+  var _dn=dock217Near(); /* v0.10.217 */
+  if(_dn)return _dn;
   var best=null,bd=1e9;
   CITY207_SPOTS.forEach(function(s){
     var d=Math.hypot(X(player.px)-s.x,Z(player.py)-s.z);
@@ -28014,6 +28035,8 @@ function city207Press(kind){
     return ferry211Press(); /* v0.10.211 */
   if(kind==='citypicnic')
     return picnic215Press(); /* v0.10.215 */
+  if(kind==='citydock')
+    return dock217Press(); /* v0.10.217 */
   if(kind==='citystore'){
     var items=['🍙 鮭魚飯糰','🥛 貓貓牛奶','🍮 布丁',
       '🍞 菠蘿麵包','🧃 彈珠汽水','🍫 巧克力'];
@@ -56846,6 +56869,3517 @@ window.__picnic215state=function(){
     label:picnic215Label()};}
 
 
+
+/* ---- v0.10.216 east-platform cat freight
+   balance cart (interaction loop; stacked
+   after v0.10.215 city park cat picnic) ----
+   Site: the tasked deck-west-edge z~20.5 gap
+   does not exist -- the luggage cart parks at
+   (17.75,21.55) with its bags at x18.95, and
+   the deck west edge is full every ~3m
+   (ticket 8.5 / lost box 15.5 / stamp 19.6 /
+   cart 21.55 / bell 22.5 / scale 25.5 /
+   lockers 28.3). The balance cart therefore
+   stands on the paved apron west of the deck
+   at (16.20,21.50), south of the west ramp
+   (z16.4-19.6): 1.64m from the bell, 2.33m
+   from the stamp stand, 2.64m from the sea
+   mailbox, 2.75m from the luggage bags,
+   3.67m from the jump rope, 4.22m from the
+   luggage scale -- footprint clear of every
+   neighbour, east boarding lane untouched, no
+   collider added, prompt verified not to steal
+   the stamp/bell/mail/cart prompts (nearest
+   wins, freight bonus only inside its own
+   ring). Sign on the west side facing west
+   toward the road/shop approach, single-sided
+   canvas text, not mirrored; standing ring
+   west of the cart; painted loading spots
+   north and south; keeper cat on the bed's
+   east corner facing west across the pans.
+   New mechanism (not sweep-timing, not body-
+   catching, not push-collect, not ant-divert):
+   E starts a freight run -- eight parcels are
+   delivered one at a time to the cart stand
+   (weight + colour shown); the player walks
+   to the north or south pan and presses E to
+   load it there. The beam tilts with the
+   north/south weight difference and the pans
+   rise/sink; if the difference passes 6kg the
+   parcel slides off (miss +1, parcel returns
+   to the end of the queue), three misses end
+   the run. Load all eight to finish; six
+   freight bills into an atlas (unseen first),
+   final difference <=1kg counts as perfect
+   balance. Weights 1-4kg early, 3-6kg late,
+   so counterweighting really matters.
+   Walking beyond 11m pauses the run (no
+   progress while absent), returning resumes;
+   city-island update early-outs and E never
+   dispatches it there (mute-island prop, like
+   v0.10.214). Purely local visual/sound:
+   judgement/chart/multiplayer protocol/
+   existing collision+layout (no new collider),
+   cabinets/furniture, indoor ~4000K + lights,
+   NPC purple/white pool and tejun untouched,
+   message board/rocks/iron fence/awning stay
+   removed, no fur/tail. Optimisation: cart
+   bed+wheels+post+sign posts+rings+pallet
+   merged to one vertex-colour mesh, beam and
+   both pans are three small merged meshes,
+   parcels one InstancedMesh (9, instance
+   colour per parcel), sign canvas redrawn
+   only on state change, lazy-built and
+   scene-removed beyond 26m, prompt scan
+   band-gated to the east apron, sparkles only
+   on completion; 7 draws in scene, no new
+   light, no new assets. */
+var FREIGHT216={x:16.20,z:21.50,gy:0.02,
+  built:false,inScene:false,phase:'idle',t:0,
+  billIdx:0,queue:[],parcels:[],loaded:0,
+  northKg:0,southKg:0,misses:0,tilt:0,
+  anim:null,animT:0,catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  beam:null,panN:null,panS:null,parcelInst:null,
+  cat:null,spark:null,sparkPos:null,
+  cols:[0xe2543e,0x2e8b8b,0xf2a541,0x7fb8d8,
+    0xf6b8cc,0x8fe388,0xb79ced,0xf4c542,0xe85d8a],
+  bills:[
+   {k:'fish',name:'🐟 鮮魚',col:0x7fb8d8,
+    cat:'鮮魚還在跳,快送上車喵'},
+   {k:'cake',name:'🍰 蛋糕',col:0xf6b8cc,
+    cat:'蛋糕不能壓,天平剛剛好喵'},
+   {k:'books',name:'📚 書',col:0xb79ced,
+    cat:'書很重,配重配得漂亮喵'},
+   {k:'yarn',name:'🧶 毛線',col:0xe85d8a,
+    cat:'毛線輕飄飄,別被風吹走喵'},
+   {k:'tea',name:'🍵 茶葉',col:0x8fe388,
+    cat:'茶葉怕潮,蓋好蓋子喵'},
+   {k:'tackle',name:'🎣 漁具',col:0xf2a541,
+    cat:'漁具齊了,明天出海喵'}]};
+FREIGHT216.px=50+FREIGHT216.x/SX;
+FREIGHT216.py=50+FREIGHT216.z/SZ;
+try{var _f216=JSON.parse(
+    localStorage.getItem('freight216')||'{}');
+  FREIGHT216.seen=_f216.seen||{};
+  FREIGHT216.done=_f216.done||0;
+  FREIGHT216.perfects=_f216.perfects||0;
+  }catch(e){}
+window.__freight216=FREIGHT216;
+function freight216Save(){
+  try{localStorage.setItem('freight216',
+    JSON.stringify({seen:FREIGHT216.seen,
+      done:FREIGHT216.done,
+      perfects:FREIGHT216.perfects}));}catch(e){}}
+function freight216N(){
+  return Object.keys(FREIGHT216.seen).length;}
+function freight216Bill(){
+  return FREIGHT216.bills[FREIGHT216.billIdx];}
+function freight216Pick(){
+  for(var i=0;i<FREIGHT216.bills.length;i++)
+    if(!FREIGHT216.seen[FREIGHT216.bills[i].k])
+      return i;
+  return FREIGHT216.done%FREIGHT216.bills.length;}
+function freight216Paused(){
+  var F=FREIGHT216;
+  if(F.phase!=='play')return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function freight216Cur(){
+  var F=FREIGHT216;
+  for(var i=0;i<F.parcels.length;i++)
+    if(F.parcels[i].state==='current')
+      return F.parcels[i];
+  return null;}
+function freight216Label(){
+  var F=FREIGHT216;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(freight216Paused())
+    return '⚖️ 貨運暫停中・天平車等你回來喵';
+  if(F.phase==='play'){
+    var cur=freight216Cur();
+    return '📦 下一件 '+(cur?cur.kg+'kg':'…')
+      +'・走到北側或南側貨盤按(E)裝載'
+      +'・已裝 '+F.loaded+'/8'
+      +'・北 '+F.northKg+'kg 南 '+F.southKg+'kg'
+      +'・失誤 '+F.misses+'/3';}
+  if(F.phase==='done')return F.msg;
+  return '⚖️ 貓咪貨運天平車・按(E)接一班貨'
+    +'・貨運單圖鑑 '+freight216N()+'/6';}
+function freight216DrawSign(){
+  var F=FREIGHT216;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#b85c1e';
+  g.strokeRect(8,8,624,304);
+  /* balance beam + two pans */
+  g.strokeStyle='#6e4a2c';g.lineWidth=10;
+  g.beginPath();g.moveTo(320,86);g.lineTo(320,196);
+  g.stroke();
+  var tilt=F.phase==='idle'?0
+    :Math.max(-26,Math.min(26,
+      (F.southKg-F.northKg)*3.2));
+  g.beginPath();
+  g.moveTo(196,96+tilt);g.lineTo(444,96-tilt);
+  g.stroke();
+  g.lineWidth=6;
+  [[196,96+tilt],[444,96-tilt]].forEach(function(p){
+    g.beginPath();g.moveTo(p[0],p[1]);
+    g.lineTo(p[0]-34,p[1]+52);g.stroke();
+    g.beginPath();g.moveTo(p[0],p[1]);
+    g.lineTo(p[0]+34,p[1]+52);g.stroke();
+    g.fillStyle='#b85c1e';
+    g.beginPath();g.arc(p[0],p[1]+52,38,0,Math.PI);
+    g.fill();});
+  g.fillStyle='#5e3a14';g.textAlign='center';
+  g.font='bold 62px sans-serif';
+  g.fillText('⚖️ 貨運天平車',320,66);
+  g.font='bold 42px sans-serif';g.fillStyle='#b85c1e';
+  if(F.phase==='play'||F.phase==='done'){
+    g.fillText(freight216Bill().name+'・已裝 '
+      +F.loaded+' / 8',320,252);
+    g.font='bold 38px sans-serif';g.fillStyle='#5e3a14';
+    g.fillText('北 '+F.northKg+'kg・南 '
+      +F.southKg+'kg',320,300);
+  }else{
+    g.fillText('左右配重・別讓貨滑下來',320,252);
+    g.font='bold 38px sans-serif';g.fillStyle='#5e3a14';
+    g.fillText('貨運單圖鑑 '+freight216N()+' / 6',
+      320,300);}
+  if(F.sign)F.sign.material.map.needsUpdate=true;}
+function freight216Build(){
+  var F=FREIGHT216;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* wooden cart bed: planks along z + side rails */
+  for(var i=0;i<5;i++)
+    box(0.17,0.07,1.86,-0.36+i*0.18,0.42,0,
+      i%2?0xb08954:0xc49a63);
+  box(0.06,0.20,1.86,-0.47,0.55,0,0x8a6a3b);
+  box(0.06,0.20,1.86,0.47,0.55,0,0x8a6a3b);
+  box(0.98,0.20,0.06,0,0.55,-0.93,0x8a6a3b);
+  box(0.98,0.20,0.06,0,0.55,0.93,0x8a6a3b);
+  /* legs + two big spoked wheels + axle */
+  [[-0.38,-0.78],[0.38,-0.78],[-0.38,0.78],
+   [0.38,0.78]].forEach(function(p){
+    box(0.09,0.40,0.09,p[0],0.20,p[1],0x6e4a2c);});
+  [-0.56,0.56].forEach(function(wx){
+    var tyre=new THREE.TorusGeometry(0.34,0.045,8,22);
+    tyre.rotateY(Math.PI/2);
+    add(tyre,wx,0.36,0,0x4a3421);
+    for(var s=0;s<4;s++){
+      var spoke=new THREE.BoxGeometry(0.035,0.64,0.035);
+      spoke.rotateX(s*Math.PI/4);
+      add(spoke,wx,0.36,0,0x8a6a3b);}
+    cyl(0.07,0.07,0.10,12,wx,0.36,0,0xd9a441,0,
+      Math.PI/2);});
+  cyl(0.035,0.035,1.16,10,0,0.36,0,0x555555,0,
+    Math.PI/2);
+  /* pull handles west + support foot */
+  box(0.85,0.05,0.05,-0.85,0.48,-0.34,0x8a6a3b,
+    0,0,0.10);
+  box(0.85,0.05,0.05,-0.85,0.48,0.34,0x8a6a3b,
+    0,0,-0.10);
+  box(0.06,0.44,0.06,-1.22,0.22,0,0x6e4a2c);
+  /* central post + braces + pivot cap */
+  box(0.13,1.58,0.13,0.10,1.24,0,0x6e4a2c);
+  box(0.30,0.10,0.30,0.10,0.50,0,0x8a6a3b);
+  box(0.05,0.85,0.05,0.10,0.86,-0.30,0x8a6a3b,
+    0,0.62,0);
+  box(0.05,0.85,0.05,0.10,0.86,0.30,0x8a6a3b,
+    0,-0.62,0);
+  var cap=new THREE.SphereGeometry(0.085,12,10);
+  add(cap,0.10,2.08,0,0xd9a441);
+  /* parcel stand on the bed west of the post */
+  box(0.52,0.05,0.52,-0.24,0.60,0,0x17565a);
+  box(0.08,0.16,0.08,-0.24,0.52,0,0x17565a);
+  /* sign posts west + standing ring + loading
+     spot rings north/south */
+  box(0.08,1.46,0.08,-0.78,0.73,-0.55,0x6e4a2c);
+  box(0.08,1.46,0.08,-0.78,0.73,0.55,0x6e4a2c);
+  box(0.07,0.07,1.24,-0.78,1.50,0,0xb85c1e);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,-1.30,0.035,0,0xf4b942);
+  [-1.35,1.35].forEach(function(lz){
+    var lring=new THREE.TorusGeometry(0.40,0.032,8,28);
+    lring.rotateX(Math.PI/2);
+    add(lring,0,0.032,lz,lz<0?0x2e8b8b:0xe2543e);});
+  /* spare crate south-west, cat cushion on the
+     bed east corner; queue parcels stack on the
+     bed north-west */
+  box(0.40,0.32,0.40,-1.05,0.16,1.32,0x9a6a44);
+  box(0.44,0.05,0.44,-1.05,0.34,1.32,0x7c5330);
+  cyl(0.30,0.34,0.10,16,0.28,0.51,0.72,0x2e8b8b);
+  /* counterweight balls by the north rail */
+  [[0.34,-0.72,0.09],[0.16,-0.80,0.07],
+   [0.38,-0.50,0.06]].forEach(function(p){
+    var ball=new THREE.SphereGeometry(p[2],12,10);
+    add(ball,p[0],0.46+p[2],p[1],0x33303e);});
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing west (road/shop approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-0.83,1.05,0);
+  F.sign.rotation.y=-Math.PI/2;
+  F.grp.add(F.sign);
+  freight216DrawSign();
+  /* beam on the post-top pivot, along z */
+  var bparts=[];
+  function badd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    bparts.push(umb137Paint(g,col));}
+  var beamGeo=new THREE.BoxGeometry(0.07,0.09,1.86);
+  badd(beamGeo,0,0,0,0x6e4a2c);
+  [-0.90,0.90].forEach(function(ez){
+    var knob=new THREE.SphereGeometry(0.06,10,8);
+    badd(knob,0,0,ez,0xd9a441);});
+  var needle=new THREE.BoxGeometry(0.03,0.34,0.05);
+  badd(needle,0,-0.20,0,0xd23b2e);
+  F.beam=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,metalness:0.05}));
+  F.beam.castShadow=true;
+  F.beam.position.set(0.10,2.02,0);
+  F.grp.add(F.beam);
+  /* hanging pans: three chains + shallow disc,
+     kept level, positioned from the beam ends */
+  function makePan(col){
+    var pp=[];
+    function padd(g,dx,dy,dz,c){
+      g.translate(dx,dy,dz);
+      pp.push(umb137Paint(g,c));}
+    var disc=new THREE.CylinderGeometry(0.36,0.26,
+      0.09,20);
+    padd(disc,0,0,0,col);
+    var rim=new THREE.TorusGeometry(0.36,0.025,8,24);
+    rim.rotateX(Math.PI/2);
+    padd(rim,0,0.05,0,0xd9a441);
+    for(var ci=0;ci<3;ci++){
+      var ca=ci/3*Math.PI*2+0.5;
+      var chain=new THREE.CylinderGeometry(0.012,
+        0.012,0.62,6);
+      chain.translate(0,0.31,0);
+      chain.rotateZ(Math.cos(ca)*0.52);
+      chain.rotateX(-Math.sin(ca)*0.52);
+      padd(chain,Math.cos(ca)*0.17,0.03,
+        Math.sin(ca)*0.17,0x555555);}
+    var mesh=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(pp),
+      new THREE.MeshStandardMaterial(
+        {vertexColors:true,roughness:0.55,
+         metalness:0.25}));
+    mesh.castShadow=true;
+    return mesh;}
+  F.panN=makePan(0x2e8b8b);
+  F.panS=makePan(0xe2543e);
+  F.grp.add(F.panN);F.grp.add(F.panS);
+  /* parcels: one InstancedMesh, colour per parcel */
+  F.parcelInst=new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1,1,1),
+    new THREE.MeshStandardMaterial({roughness:0.7,
+      metalness:0.02}),9);
+  F.parcelInst.instanceMatrix.setUsage(
+    THREE.DynamicDrawUsage);
+  F.parcelInst.count=0;
+  F.parcelInst.frustumCulled=false;
+  F.parcelInst.castShadow=true;
+  var c0=new THREE.Color(0xffffff);
+  for(var fi=0;fi<9;fi++)F.parcelInst.setColorAt(fi,c0);
+  F.grp.add(F.parcelInst);
+  /* keeper cat on the cushion, facing west */
+  F.cat=see172CatMesh(0xfdf6e8,0xb85c1e);
+  F.cat.position.set(0.28,0.56,0.72);
+  F.cat.scale.set(1.4,1.4,1.4);
+  F.cat.rotation.y=Math.PI;
+  F.grp.add(F.cat);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*2.6;
+    F.sparkPos[k*3+1]=Math.random()*2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.6;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.1,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);}
+function freight216Reset(){
+  var F=FREIGHT216;
+  F.phase='idle';F.t=0;F.parcels=[];F.queue=[];
+  F.loaded=0;F.northKg=0;F.southKg=0;F.misses=0;
+  F.anim=null;F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  freight216DrawSign();}
+function freight216Finish(ok){
+  var F=FREIGHT216,bill=freight216Bill();
+  F.phase='done';F.t=0;F.anim=null;
+  var diff=Math.abs(F.northKg-F.southKg);
+  if(ok){
+    var got=!F.seen[bill.k];
+    F.seen[bill.k]=1;
+    F.done++;
+    if(diff<=1)F.perfects++;
+    F.msg='⚖️ '+bill.name+'八件裝滿'
+      +(diff<=1?'・完美平衡!':'・差 '+diff+'kg')
+      +(got?'・貨運單圖鑑 '+freight216N()+'/6':'')
+      +'・守車貓蓋章出發喵';
+    F.lastResult='done-'+bill.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    freight216Save();
+  }else{
+    F.msg='📦 滑掉三次了・守車貓接手'
+      +'・這班貨先擱著喵';
+    F.lastResult='fail-'+bill.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  freight216DrawSign();
+  updateRidePrompt();}
+function freight216Start(){
+  var F=FREIGHT216;
+  F.billIdx=freight216Pick();
+  F.phase='play';F.t=0;
+  F.loaded=0;F.northKg=0;F.southKg=0;F.misses=0;
+  F.anim=null;F.msgT=0;
+  F.parcels=[];
+  for(var i=0;i<8;i++){
+    var kg=i<5?1+Math.floor(Math.random()*4)
+      :3+Math.floor(Math.random()*4);
+    F.parcels.push({kg:kg,col:F.cols[i%F.cols.length],
+      state:i===0?'current':'queue',side:null,
+      slot:0,seed:Math.random()*6.28});}
+  F.lastResult='start-'+freight216Bill().k;
+  freight216DrawSign();
+  vend123Tone('triangle',659,659,0.16,0.028,0);
+  vend123Tone('triangle',880,880,0.2,0.028,0.16);
+  updateRidePrompt();}
+function freight216Press(){
+  var F=FREIGHT216;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.216: mute-island prop */
+  freight216Build();
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  if(F.phase==='play'){
+    if(d2>3.6*3.6||freight216Paused())return false;
+    if(F.anim)return true;
+    var side=pz<F.z-0.65?'north'
+      :(pz>F.z+0.65?'south':null);
+    if(!side){
+      F.msg='⚖️ 站到北側或南側貨盤旁'
+        +'・再按(E)裝這件喵';
+      F.msgT=2.2;F.lastResult='middle-hint';
+      updateRidePrompt();return true;}
+    var cur=freight216Cur();
+    if(!cur)return true;
+    F.anim={parcel:cur,side:side,kind:'load'};
+    F.animT=0;
+    F.lastResult='loading-'+side+'-'+cur.kg;
+    vend123Noise(0.22,'lowpass',500,220,0.8,0.05,0);
+    updateRidePrompt();
+    return true;}
+  if(d2>3.2*3.2)return false;
+  if(F.phase==='idle'){freight216Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function freight216Land(){
+  var F=FREIGHT216,a=F.anim;
+  if(!a)return;
+  var p=a.parcel;
+  if(a.kind==='load'){
+    p.state='loaded';p.side=a.side;
+    p.slot=F.parcels.filter(function(q){
+      return q.state==='loaded'
+        &&q.side===a.side;}).length-1;
+    if(a.side==='north')F.northKg+=p.kg;
+    else F.southKg+=p.kg;
+    F.loaded++;
+    F.catT=0.4;
+    vend123Noise(0.2,'lowpass',380,150,0.9,0.09,0);
+    vend123Tone('sine',240,110,0.35,0.035,0);
+    var diff=F.northKg-F.southKg;
+    if(Math.abs(diff)>6){
+      /* too lopsided: the parcel slides off */
+      F.anim={parcel:p,side:a.side,kind:'slip'};
+      F.animT=0;
+      F.lastResult='slipping-'+a.side;
+      vend123Tone('sine',880,392,0.5,0.03,0.15);
+      freight216DrawSign();
+      updateRidePrompt();
+      return;}
+    if(Math.abs(diff)>=4)
+      vend123Tone('sine',196,175,0.6,0.02,0.1);
+    F.anim=null;
+    F.lastResult='loaded-'+a.side+'-'+F.loaded;
+    var next=null;
+    for(var i=0;i<F.parcels.length;i++)
+      if(F.parcels[i].state==='queue'){
+        next=F.parcels[i];break;}
+    if(next)next.state='current';
+    freight216DrawSign();
+    updateRidePrompt();
+    if(F.loaded>=8)freight216Finish(true);
+  }else{ /* slip finished: parcel back to queue */
+    p.state='queue';p.side=null;
+    if(a.side==='north')F.northKg-=p.kg;
+    else F.southKg-=p.kg;
+    F.loaded--;
+    F.misses++;
+    F.anim=null;
+    F.lastResult='slipped-'+F.misses;
+    F.msg='📦 太偏了・包裹滑下來'
+      +'（失誤 '+F.misses+'/3）喵';
+    F.msgT=2.6;
+    vend123Noise(0.3,'lowpass',600,200,0.8,0.07,0);
+    /* slipped parcel goes to the queue end */
+    F.parcels.splice(F.parcels.indexOf(p),1);
+    F.parcels.push(p);
+    var cur2=freight216Cur();
+    if(!cur2){
+      for(var j=0;j<F.parcels.length;j++)
+        if(F.parcels[j].state==='queue'){
+          F.parcels[j].state='current';break;}}
+    freight216DrawSign();
+    updateRidePrompt();
+    if(F.misses>=3)freight216Finish(false);}}
+function freight216PanPos(side){
+  var F=FREIGHT216;
+  var s=side==='north'?-1:1;
+  var a=F.tilt;
+  return {x:0.10,
+    y:2.02+s*0.90*Math.sin(a)-0.62,
+    z:s*0.90*Math.cos(a)};}
+function freight216Update(dt){
+  var F=FREIGHT216;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.216: never in the city */
+  if(!F.inScene&&(X(player.px)<-2||X(player.px)>30
+      ||Z(player.py)<4||Z(player.py)>38))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    freight216Build();
+    if(!F.inScene){scene.add(F.grp);F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);F.inScene=false;}
+    /* a finished run still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2)freight216Reset();}
+    return;}
+  var now=performance.now();
+  var paused=freight216Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.anim){
+      F.animT+=dt;
+      if(F.animT>=0.5)freight216Land();}
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2){
+        freight216Reset();
+        updateRidePrompt();}}}
+  /* beam tilt springs toward the weight diff */
+  var target=F.phase==='idle'?0
+    :Math.max(-0.30,Math.min(0.30,
+      (F.southKg-F.northKg)*0.045));
+  F.tilt+=(target-F.tilt)*Math.min(1,dt*3.2)
+    +Math.sin(now*0.004)*0.00012;
+  if(F.beam)F.beam.rotation.x=F.tilt;
+  var pn=freight216PanPos('north');
+  var ps=freight216PanPos('south');
+  if(F.panN){F.panN.position.set(pn.x,pn.y,pn.z);
+    F.panN.rotation.z=Math.sin(now*0.0021)*0.03;}
+  if(F.panS){F.panS.position.set(ps.x,ps.y,ps.z);
+    F.panS.rotation.z=Math.sin(now*0.0024+2)*0.03;}
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.08:0;
+  if(F.cat)F.cat.position.y=0.56+hop
+    +Math.abs(Math.sin(now*0.0022))*0.012;
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;
+  /* parcel instances (local coords) */
+  if(!F.parcelInst)return;
+  var m4=freight216Update._m4
+    ||(freight216Update._m4=new THREE.Matrix4());
+  var q4=freight216Update._q
+    ||(freight216Update._q=new THREE.Quaternion());
+  var e4=freight216Update._e
+    ||(freight216Update._e=new THREE.Euler());
+  var v3=freight216Update._v
+    ||(freight216Update._v=new THREE.Vector3());
+  var s3=freight216Update._s
+    ||(freight216Update._s=new THREE.Vector3());
+  var cc=freight216Update._c
+    ||(freight216Update._c=new THREE.Color());
+  var n=0,qi=0;
+  F.parcels.forEach(function(p){
+    if(n>=9)return;
+    var sc=0.30+p.kg*0.045;
+    var x,y,z,ry=p.seed;
+    if(p.state==='current'){
+      x=-0.24;y=0.625+sc/2
+        +Math.abs(Math.sin(now*0.003+p.seed))*0.015;
+      z=0;
+      if(F.anim&&F.anim.parcel===p
+          &&F.anim.kind==='load'){
+        var u=Math.min(1,F.animT/0.5);
+        var e=u*u*(3-2*u);
+        var pan=F.anim.side==='north'?pn:ps;
+        x=-0.24+(pan.x+0.24)*e;
+        z=0+(pan.z)*e;
+        y=y+(pan.y+0.10+sc/2-y)*e
+          +Math.sin(u*Math.PI)*0.35;}
+    }else if(p.state==='loaded'){
+      var pan2=p.side==='north'?pn:ps;
+      var slotOff=[[-0.13,-0.10],[0.14,-0.08],
+        [-0.10,0.14],[0.13,0.13],[0,0],
+        [-0.13,-0.10],[0.14,-0.08],[-0.10,0.14],
+        [0.13,0.13]][p.slot%9];
+      x=pan2.x+slotOff[0];
+      z=pan2.z+slotOff[1];
+      y=pan2.y+0.06+sc/2
+        +Math.floor(p.slot/5)*0.30;
+      if(F.anim&&F.anim.parcel===p
+          &&F.anim.kind==='slip'){
+        var u2=Math.min(1,F.animT/0.5);
+        var dir=p.side==='north'?-1:1;
+        z+=dir*u2*0.85;
+        y-=u2*u2*1.05;
+        ry=p.seed+u2*2.2;}
+    }else{ /* queue stacked on the bed north-west */
+      x=-0.24+(qi%2)*0.30-0.15;
+      z=-0.68;
+      y=0.46+sc/2+Math.floor(qi/2)*0.32;
+      qi++;}
+    v3.set(x,y,z);
+    e4.set(0,ry,0);q4.setFromEuler(e4);
+    s3.set(sc,sc*0.82,sc*0.9);
+    m4.compose(v3,q4,s3);
+    F.parcelInst.setMatrixAt(n,m4);
+    cc.setHex(p.col);
+    F.parcelInst.setColorAt(n,cc);
+    n++;});
+  F.parcelInst.count=n;
+  F.parcelInst.instanceMatrix.needsUpdate=true;
+  if(F.parcelInst.instanceColor)
+    F.parcelInst.instanceColor.needsUpdate=true;}
+window.__freight216state=function(){
+  var F=FREIGHT216;
+  var cur=freight216Cur();
+  return {phase:F.phase,bill:freight216Bill().k,
+    loaded:F.loaded,northKg:F.northKg,
+    southKg:F.southKg,misses:F.misses,
+    curKg:cur?cur.kg:null,
+    queue:F.parcels.filter(function(p){
+      return p.state==='queue';})
+      .map(function(p){return p.kg;}),
+    tilt:+F.tilt.toFixed(3),
+    player:{x:X(player.px),z:Z(player.py)},
+    done:F.done,perfects:F.perfects,n:freight216N(),
+    paused:freight216Paused(),visible:F.visible,
+    built:F.built,inScene:F.inScene,
+    lastResult:F.lastResult,
+    label:freight216Label()};}
+
+
+
+/* ---- v0.10.217 city-island harbour cat net-haul
+   catch sorting (interaction loop; stacked after
+   v0.10.216 east-platform cat freight balance
+   cart) ----
+   East end of the SW harbour quay, sorting table
+   centre (-17.4,40.6) on the quay top (y0.5,
+   quay x[-28.5,-13.5] z[35.5,44.5]): ~10.3m from
+   the ferry timetable ring (-26.4,35.6), ~7m
+   south of the harbour buildings' south wall
+   (z33.6), moored boats at (-18,48)/(-12,46.5)
+   south in the water, park/picnic ~23m east --
+   the east quay was empty, avenues/platform far
+   away, nothing blocks circulation (open quay,
+   no collider added). Sign on the north side
+   facing north toward the building-gap approach,
+   single-sided canvas text, not mirrored;
+   standing ring north of the sign; keeper cat
+   on a crate north-west of the table facing
+   south-east across it. Three baskets: blue fish
+   west, pink shell/crab east, green recycling
+   south by the quay edge.
+   New mechanism (not the mute-island west-shore
+   fishing rod, not sweep-timing, not body-
+   catching, not push-collect, not ant-divert,
+   not balance counterweight): E starts a haul --
+   the gantry trolley runs south, the net rises
+   out of the harbour water with one catch and
+   carries it to the sorting table; the player
+   reads the catch (prompt + model) and walks to
+   the matching basket, E sorts it in (it flies
+   into the basket). Wrong basket only hints and
+   counts a mistake, E away from any basket only
+   hints; sort 8 catches to finish (six catch
+   seasons into an atlas, unseen first), zero
+   mistakes is a perfect sort; 3 mistakes end the
+   haul and the keeper cat sorts the rest.
+   Walking beyond 11m freezes the haul (no
+   progress while absent), returning resumes;
+   swapping islands resets it (city prop, built
+   into the city group like bus208/ferry211/
+   picnic215, never shown on the mute island).
+   The quay top also joins city207Height (0.5m
+   with feathered edges) so feet sit on the quay
+   instead of in it -- same for the ferry props.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+layout
+   (no new collider), cabinets/furniture, indoor
+   ~4000K + lights, NPC purple/white pool and
+   tejun untouched, message board/rocks/iron
+   fence/awning stay removed, no fur/tail.
+   Optimisation: table+baskets+gantry+crates+
+   sign posts+ring+spots merged to one vertex-
+   colour mesh, sorted catches one InstancedMesh
+   (8, instance colour per category), current
+   catch three variant meshes with only one
+   visible, sign canvas redrawn only on state
+   change, whole group visible=false beyond 26m,
+   prompt scan band-gated to the east quay,
+   sparkles only on completion; 9 draws in scene,
+   no new light, no new assets. */
+var DOCK217={x:-17.4,z:40.6,gy:0.5,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  sorted:0,mistakes:0,queue:[],current:null,
+  flyCat:null,catT:0,shakeT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  trolley:null,net:null,rope:null,
+  itemFish:null,itemShell:null,itemCan:null,
+  sortedInst:null,keeper:null,spark:null,
+  sparkPos:null,sparkT:0,
+  baskets:[
+   {cat:'fish',name:'🐟 藍籃・魚類',dx:-2.9,dz:0,
+    col:0x2e7fc2},
+   {cat:'shell',name:'🐚 粉籃・貝蟹類',dx:2.9,dz:0,
+    col:0xe87aa0},
+   {cat:'recycle',name:'♻️ 綠籃・回收物',dx:0,dz:2.9,
+    col:0x4a9a5a}],
+  pool:{
+   fish:['🐟 鯖魚','🐟 秋刀魚','🐡 河豚'],
+   shell:['🦪 牡蠣','🦀 螃蟹','🐚 海螺'],
+   recycle:['🍾 漂流瓶','🥫 空罐頭','👢 舊雨靴']},
+  kinds:[
+   {k:'mackerel',name:'🐟 鯖魚季',col:0x2e7fc2,
+    cat:'鯖魚肥肥的喵'},
+   {k:'crab',name:'🦀 螃蟹季',col:0xe2543e,
+    cat:'螃蟹橫著走喵'},
+   {k:'oyster',name:'🦪 牡蠣季',col:0xe87aa0,
+    cat:'牡蠣殼亮亮的喵'},
+   {k:'squid',name:'🦑 魷魚季',col:0x7a5fd0,
+    cat:'魷魚鬚鬚捲捲喵'},
+   {k:'shell',name:'🐚 海螺季',col:0xf2a83c,
+    cat:'海螺裡有海的聲音喵'},
+   {k:'drift',name:'🍾 漂流瓶季',col:0x2e9db8,
+    cat:'漂流瓶裡有信喵'}]};
+try{var _d217=JSON.parse(
+    localStorage.getItem('dock217')||'{}');
+  DOCK217.seen=_d217.seen||{};
+  DOCK217.done=_d217.done||0;
+  DOCK217.perfects=_d217.perfects||0;
+  }catch(e){}
+window.__dock217=DOCK217;
+function dock217Save(){
+  try{localStorage.setItem('dock217',
+    JSON.stringify({seen:DOCK217.seen,
+      done:DOCK217.done,
+      perfects:DOCK217.perfects}));}catch(e){}}
+function dock217N(){
+  return Object.keys(DOCK217.seen).length;}
+function dock217Kind(){
+  return DOCK217.kinds[DOCK217.kindIdx];}
+function dock217Pick(){
+  for(var i=0;i<DOCK217.kinds.length;i++)
+    if(!DOCK217.seen[DOCK217.kinds[i].k])return i;
+  return DOCK217.done%DOCK217.kinds.length;}
+function dock217Playing(){
+  var p=DOCK217.phase;
+  return p==='haul'||p==='sort'||p==='fly';}
+function dock217Paused(){
+  var F=DOCK217;
+  if(!dock217Playing())return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function dock217NearBasket(){
+  var F=DOCK217,px=X(player.px),pz=Z(player.py);
+  var best=null,bd=2.1*2.1;
+  F.baskets.forEach(function(b){
+    var dx=px-(F.x+b.dx),dz=pz-(F.z+b.dz);
+    var d=dx*dx+dz*dz;
+    if(d<bd){bd=d;best=b;}});
+  return best;}
+function dock217Label(){
+  var F=DOCK217;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(dock217Paused())
+    return '🎣 起網暫停中・漁獲等你回來喵';
+  if(F.phase==='haul')
+    return '🎣 起網中…漁網從港灣裡升起來了喵'
+      +'・已分揀 '+F.sorted+'/8';
+  if(F.phase==='fly')
+    return '🧺 分揀中…・已分揀 '+F.sorted+'/8';
+  if(F.phase==='sort'&&F.current){
+    var b=dock217NearBasket();
+    return '🧺 剛起網：'+F.current.name
+      +'・走到對的籃子按(E)分揀'
+      +(b?'（你站在'+b.name+'旁）':'')
+      +'・已分揀 '+F.sorted+'/8・失誤 '
+      +F.mistakes+'/3';}
+  if(F.phase==='done')return F.msg;
+  return '🎣 貓咪漁獲分揀・按(E)起網'
+    +'・漁獲圖鑑 '+dock217N()+'/6';}
+function dock217DrawSign(){
+  var F=DOCK217;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#eef7f4';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#1d5f6e';
+  g.strokeRect(8,8,624,304);
+  /* net + three baskets */
+  g.strokeStyle='#8a6a3b';g.lineWidth=6;
+  g.beginPath();g.moveTo(96,52);g.lineTo(96,120);
+  g.stroke();
+  g.beginPath();g.arc(96,168,52,0.15*Math.PI,
+    0.85*Math.PI);g.stroke();
+  g.beginPath();g.moveTo(48,150);g.lineTo(144,150);
+  g.moveTo(62,182);g.lineTo(130,182);g.stroke();
+  [['#2e7fc2',452],['#e87aa0',516],
+   ['#4a9a5a',580]].forEach(function(b){
+    g.fillStyle=b[0];
+    g.beginPath();g.moveTo(b[1]-26,196);
+    g.lineTo(b[1]+26,196);g.lineTo(b[1]+18,248);
+    g.lineTo(b[1]-18,248);g.closePath();g.fill();});
+  g.fillStyle='#173f4a';g.textAlign='center';
+  g.font='bold 62px sans-serif';
+  g.fillText('🎣 貓咪漁獲分揀',320,92);
+  g.font='bold 40px sans-serif';g.fillStyle='#1d5f6e';
+  if(dock217Playing()||F.phase==='done'){
+    g.fillText(dock217Kind().name,320,158);
+    g.font='bold 38px sans-serif';
+    g.fillStyle='#173f4a';
+    g.fillText(F.phase==='done'?'這一網分完了喵'
+      :'已分揀 '+F.sorted+' / 8',320,288);
+  }else{
+    g.fillText('藍籃魚・粉籃貝蟹・綠籃回收',320,158);
+    g.font='bold 38px sans-serif';
+    g.fillStyle='#173f4a';
+    g.fillText('漁獲圖鑑 '+dock217N()+' / 6',320,288);}
+  if(F.sign)F.sign.material.map.needsUpdate=true;}
+function dock217Build(parent){
+  var F=DOCK217;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz,open){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg,1,
+      !!open);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* sorting table centre */
+  box(1.8,0.09,1.15,0,0.95,0,0xa87c50);
+  box(1.9,0.05,1.25,0,0.89,0,0x8a6a48);
+  [[-0.8,-0.48],[0.8,-0.48],[-0.8,0.48],[0.8,0.48]]
+  .forEach(function(p){
+    box(0.09,0.9,0.09,p[0],0.45,p[1],0x5a3f2a);});
+  box(1.6,0.07,0.9,0,0.25,0,0x9a7a54);
+  /* wet sheen tray + gutting board on the table */
+  box(1.5,0.03,0.95,0,1.01,0,0x7fb8c9);
+  box(0.55,0.04,0.4,-0.5,1.04,0.25,0xd8cfbc);
+  /* gantry: 4 posts + 2 rails running south-north
+     over the table toward the quay edge */
+  [[-1.6,-1.4],[1.6,-1.4],[-1.6,2.9],[1.6,2.9]]
+  .forEach(function(p){
+    box(0.14,3.0,0.14,p[0],1.5,p[1],0x3c5a66);
+    box(0.4,0.1,0.4,p[0],0.05,p[1],0x2e444e);});
+  [-1.6,1.6].forEach(function(rx){
+    box(0.12,0.14,4.7,rx,3.02,0.75,0x2e9db8);});
+  box(3.35,0.12,0.12,0,3.02,-1.4,0x2e9db8);
+  box(3.35,0.12,0.12,0,3.02,2.9,0x2e9db8);
+  /* three baskets + coloured standing spots + flags */
+  F.baskets.forEach(function(b){
+    cyl(0.58,0.44,0.64,16,b.dx,0.32,b.dz,b.col,
+      0,0,true);
+    cyl(0.46,0.46,0.05,16,b.dx,0.03,b.dz,0x8a6a48);
+    var rim=new THREE.TorusGeometry(0.58,0.045,8,24);
+    rim.rotateX(Math.PI/2);
+    add(rim,b.dx,0.64,b.dz,0xf0ead8);
+    var spot=new THREE.TorusGeometry(0.85,0.04,8,32);
+    spot.rotateX(Math.PI/2);
+    add(spot,b.dx,0.03,b.dz,b.col);
+    box(0.05,1.15,0.05,b.dx+0.72,0.57,b.dz-0.4,
+      0x5a3f2a);
+    box(0.42,0.26,0.03,b.dx+0.95,1.02,b.dz-0.4,
+      b.col);});
+  /* crates, barrels, rope coils, buoys (clear of
+     the basket spots and the north approach) */
+  box(0.85,0.55,0.85,-2.0,0.28,-1.7,0xa87c50);
+  box(0.9,0.06,0.9,-2.0,0.58,-1.7,0x8a6a48);
+  box(0.7,0.44,0.7,2.05,0.22,-1.85,0x9a7a54);
+  box(0.55,0.36,0.55,2.05,0.62,-1.85,0xa87c50);
+  cyl(0.34,0.34,0.85,14,-3.9,0.43,1.9,0x2e7fc2);
+  cyl(0.34,0.34,0.85,14,-3.15,0.43,2.35,0xe2543e);
+  [[2.3,1.6],[-2.2,2.6]].forEach(function(p){
+    var coil=new THREE.TorusGeometry(0.34,0.09,8,22);
+    coil.rotateX(Math.PI/2);
+    add(coil,p[0],0.08,p[1],0xc9a86a);});
+  [[3.8,-0.6,0xe2543e],[-3.8,-0.9,0xf2a83c]]
+  .forEach(function(p){
+    var buoy=new THREE.SphereGeometry(0.26,14,10);
+    add(buoy,p[0],0.26,p[1],p[2]);
+    cyl(0.05,0.05,0.3,8,p[0],0.58,p[1],0x3c444a);});
+  /* sign posts north + standing ring */
+  box(0.09,1.15,0.09,-0.72,0.57,-2.3,0x5a3f2a);
+  box(0.09,1.15,0.09,0.72,0.57,-2.3,0x5a3f2a);
+  box(1.62,0.08,0.08,0,1.18,-2.3,0x1d5f6e);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,0,0.035,-3.2,0xf4b942);
+  var merged=THREE.BufferGeometryUtils
+    .mergeGeometries(parts);
+  F.body=new THREE.Mesh(merged,
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.82,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing north (building-gap approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5,0.75),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.05}));
+  F.sign.position.set(0,0.72,-2.36);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  dock217DrawSign();
+  /* trolley on the gantry rails */
+  var tparts=[];
+  function tadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    tparts.push(umb137Paint(g,col));}
+  var tb=new THREE.BoxGeometry(3.35,0.14,0.3);
+  tadd(tb,0,0,0,0xe2543e);
+  [-1.6,1.6].forEach(function(wx){
+    var wheel=new THREE.CylinderGeometry(0.14,0.14,
+      0.1,14);
+    wheel.rotateZ(Math.PI/2);
+    tadd(wheel,wx,0.1,0,0x3c444a);});
+  var drum=new THREE.CylinderGeometry(0.16,0.16,0.5,14);
+  drum.rotateZ(Math.PI/2);
+  tadd(drum,0,-0.22,0,0x8a6a48);
+  F.trolley=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(tparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.7,metalness:0.05}));
+  F.trolley.castShadow=true;
+  F.trolley.position.set(0,3.12,2.9);
+  F.grp.add(F.trolley);
+  /* rope from trolley drum down to the net */
+  F.rope=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025,0.025,1,8),
+    new THREE.MeshStandardMaterial({color:0xc9a86a,
+      roughness:0.95}));
+  F.grp.add(F.rope);
+  /* net: rim + hanging cone of rings */
+  var nparts=[];
+  function nadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    nparts.push(umb137Paint(g,col));}
+  var nrim=new THREE.TorusGeometry(0.62,0.04,8,28);
+  nrim.rotateX(Math.PI/2);
+  nadd(nrim,0,0,0,0x8a6a3b);
+  [[0.52,-0.28],[0.38,-0.52],[0.2,-0.72]]
+  .forEach(function(r){
+    var ring=new THREE.TorusGeometry(r[0],0.022,6,22);
+    ring.rotateX(Math.PI/2);
+    nadd(ring,0,r[1],0,0x6b8a7a);});
+  for(var ni=0;ni<8;ni++){
+    var na=ni/8*Math.PI*2;
+    var strand=new THREE.CylinderGeometry(0.016,0.016,
+      0.85,6);
+    strand.rotateZ(Math.cos(na)*0.5);
+    strand.rotateX(-Math.sin(na)*0.5);
+    nadd(strand,Math.cos(na)*0.4,-0.38,
+      Math.sin(na)*0.4,0x6b8a7a);}
+  F.net=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(nparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.9,metalness:0}));
+  F.net.castShadow=true;
+  F.net.position.set(0,-0.6,5.3);
+  F.grp.add(F.net);
+  /* current catch: three variants, one visible */
+  function itemMesh(build){
+    var ip=[];
+    build(function(g,dx,dy,dz,col,sx,sy,sz,rz){
+      if(sx)g.scale(sx,sy,sz);
+      if(rz)g.rotateZ(rz);
+      g.translate(dx,dy,dz);
+      ip.push(umb137Paint(g,col));});
+    var m=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(ip),
+      new THREE.MeshStandardMaterial({vertexColors:true,
+        roughness:0.55,metalness:0.05}));
+    m.castShadow=true;m.visible=false;
+    F.grp.add(m);return m;}
+  F.itemFish=itemMesh(function(add2){
+    add2(new THREE.SphereGeometry(0.34,16,12),
+      0,0,0,0x7fb8d8,1.5,0.62,0.42);
+    add2(new THREE.ConeGeometry(0.2,0.34,10),
+      -0.62,0,0,0x2e7fc2,1,1,0.35,Math.PI/2);
+    add2(new THREE.SphereGeometry(0.045,8,8),
+      0.36,0.07,0.13,0x22262b);
+    add2(new THREE.ConeGeometry(0.12,0.22,8),
+      -0.05,0.24,0,0x2e7fc2,1,1,0.3,0);});
+  F.itemShell=itemMesh(function(add2){
+    add2(new THREE.SphereGeometry(0.3,16,12),
+      0,0,0,0xf2c4ce,1.15,0.55,1);
+    add2(new THREE.SphereGeometry(0.22,14,10),
+      0.05,0.1,0,0xe87aa0,1.1,0.5,0.95);
+    add2(new THREE.SphereGeometry(0.13,12,10),
+      -0.28,0.02,0.22,0xf6e3c8,1,0.7,1);
+    add2(new THREE.SphereGeometry(0.11,12,10),
+      0.3,0.02,-0.24,0xf6e3c8,1,0.7,1);});
+  F.itemCan=itemMesh(function(add2){
+    add2(new THREE.CylinderGeometry(0.16,0.16,0.44,14),
+      0,0,0,0x9aa0a3,1,1,1,Math.PI/2.4);
+    add2(new THREE.CylinderGeometry(0.165,0.165,0.16,14),
+      0,0,0,0x4a9a5a,1,1,1,Math.PI/2.4);
+    add2(new THREE.SphereGeometry(0.09,10,8),
+      0.3,-0.12,0.18,0x7a5a3c,1.3,0.6,0.8);});
+  /* sorted catches piling in the baskets */
+  F.sortedInst=new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.17,12,9),
+    new THREE.MeshStandardMaterial({roughness:0.6,
+      metalness:0.02}),8);
+  F.sortedInst.instanceMatrix.setUsage(
+    THREE.DynamicDrawUsage);
+  F.sortedInst.frustumCulled=false;
+  F.sortedInst.castShadow=true;
+  F.sortedInst.count=0;
+  var c0=new THREE.Color(0xffffff);
+  for(var si=0;si<8;si++)F.sortedInst.setColorAt(si,c0);
+  F.grp.add(F.sortedInst);
+  /* keeper cat on the NW crate, facing south-east */
+  F.keeper=see172CatMesh(0xd88a4a,0x8a5a3b);
+  F.keeper.position.set(-2.0,0.61,-1.7);
+  F.keeper.scale.set(1.35,1.35,1.35);
+  F.keeper.rotation.y=-Math.PI/4;
+  F.grp.add(F.keeper);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*4.4;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*4;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0x7fd4e8,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.4,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  parent.add(F.grp);}
+function dock217Reset(){
+  var F=DOCK217;
+  F.phase='idle';F.t=0;F.queue=[];F.current=null;
+  F.sorted=0;F.mistakes=0;F.flyCat=null;F.pile=[];
+  F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  dock217DrawSign();}
+function dock217Finish(ok){
+  var F=DOCK217,kd=dock217Kind();
+  F.phase='done';F.t=0;F.current=null;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    if(F.mistakes===0)F.perfects++;
+    F.msg='🎣 '+kd.name+'八件全部分好了'
+      +(F.mistakes===0?'・一件都沒分錯!':'')
+      +(got?'・漁獲圖鑑 '+dock217N()+'/6':'')
+      +'・守碼頭貓分你一條魚喵';
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    dock217Save();
+  }else{
+    F.msg='🧺 分錯三次了・守碼頭貓把剩下的'
+      +'自己分完喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  dock217DrawSign();
+  updateRidePrompt();}
+function dock217NextHaul(){
+  var F=DOCK217;
+  F.current=F.queue.shift()||null;
+  if(!F.current){dock217Finish(true);return;}
+  F.phase='haul';F.t=0;
+  F.lastResult='haul-'+F.current.cat;
+  vend123Noise(0.5,'bandpass',900,1600,2,0.016,0);
+  updateRidePrompt();}
+function dock217Start(){
+  var F=DOCK217;
+  F.kindIdx=dock217Pick();
+  F.sorted=0;F.mistakes=0;F.msgT=0;F.pile=[];
+  var cats=['fish','shell','recycle','fish',
+    'shell','recycle','fish','shell'];
+  for(var i=cats.length-1;i>0;i--){
+    var j=Math.floor(Math.random()*(i+1));
+    var tmp=cats[i];cats[i]=cats[j];cats[j]=tmp;}
+  var used={};
+  F.queue=cats.map(function(cat){
+    var n=used[cat]||0;used[cat]=n+1;
+    var names=F.pool[cat];
+    return {cat:cat,
+      name:names[(n+F.done)%names.length]};});
+  F.lastResult='start-'+dock217Kind().k;
+  dock217DrawSign();
+  vend123Tone('triangle',659,659,0.16,0.028,0);
+  vend123Tone('triangle',880,880,0.2,0.028,0.16);
+  dock217NextHaul();}
+function dock217Press(){
+  var F=DOCK217;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.217: city prop only */
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  if(dock217Playing()){
+    if(dx*dx+dz*dz>8*8||dock217Paused())
+      return false;
+    if(F.phase!=='sort'){
+      F.msg='🎣 等漁網把漁獲送到分揀桌喵';
+      F.msgT=1.8;F.lastResult='wait-haul';
+      updateRidePrompt();return true;}
+    var b=dock217NearBasket();
+    if(!b){
+      F.msg='🧺 站到籃子旁再按(E)分揀喵'
+        +'（藍魚・粉貝蟹・綠回收）';
+      F.msgT=2.2;F.lastResult='hint-no-basket';
+      updateRidePrompt();return true;}
+    if(b.cat!==F.current.cat){
+      F.mistakes++;
+      F.shakeT=0.6;
+      F.lastResult='wrong-'+F.mistakes;
+      F.msg='🧺 '+F.current.name+'不放'+b.name
+        +'・分錯 '+F.mistakes+'/3 喵';
+      F.msgT=2.4;
+      vend123Tone('sine',440,349,0.28,0.026,0);
+      dock217DrawSign();
+      updateRidePrompt();
+      if(F.mistakes>=3)dock217Finish(false);
+      return true;}
+    F.phase='fly';F.t=0;F.flyCat=b.cat;
+    F.lastResult='sorted-'+(F.sorted+1);
+    vend123Tone('triangle',988,1319,0.2,0.026,0);
+    vend123Noise(0.2,'highpass',2000,3200,1,0.014,0.08);
+    updateRidePrompt();
+    return true;}
+  var sdx=px-F.x,sdz=pz-(F.z-3.2);
+  if(sdx*sdx+sdz*sdz>3.4*3.4)return false;
+  if(F.phase==='idle'){dock217Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function dock217Near(){
+  var F=DOCK217;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<-26||px>-9||pz<32||pz>48)return null;
+  var d;
+  if(dock217Playing()){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    d=Math.hypot(px-F.x,pz-(F.z-3.2));
+    if(d>=3.2)return null;}
+  return {kind:'citydock',obj:null,dist:d,
+    label:dock217Label()};}
+function dock217Update(dt){
+  var F=DOCK217;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished haul still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2){
+        F.phase='idle';F.t=0;F.queue=[];
+        F.current=null;F.sorted=0;F.mistakes=0;F.pile=[];
+        dock217DrawSign();}}
+    return;}
+  var now=performance.now();
+  if(F.catT>0)F.catT-=dt;
+  if(F.shakeT>0)F.shakeT-=dt;
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.09:0;
+  var shake=F.shakeT>0
+    ?Math.sin(now*0.05)*0.05:0;
+  if(F.keeper){
+    F.keeper.position.y=0.61+hop
+      +Math.abs(Math.sin(now*0.0022))*0.015;
+    F.keeper.rotation.y=-Math.PI/4+shake;}
+  if(F.sparkT>0){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;
+  var paused=dock217Paused();
+  /* net/trolley/item pose from phase + t */
+  var netY=-0.6,netZ=5.3,itemY=-0.75,itemX=0,
+      itemZ=5.3,itemOn=false;
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.phase==='haul'){
+      F.t+=dt;
+      if(F.t>=1.15){
+        F.phase='sort';F.t=0;
+        F.lastResult='sort-'+F.current.cat;
+        vend123Tone('sine',587,880,0.18,0.02,0);
+        updateRidePrompt();}}
+    else if(F.phase==='fly'){
+      F.t+=dt;
+      if(F.t>=0.45){
+        F.sorted++;
+        (F.pile=F.pile||[]).push(F.flyCat);
+        F.current=null;F.flyCat=null;
+        dock217DrawSign();
+        if(F.sorted>=8)dock217Finish(true);
+        else dock217NextHaul();}}
+    else if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2){
+        F.phase='idle';F.t=0;F.queue=[];
+        F.sorted=0;F.mistakes=0;F.pile=[];
+        dock217DrawSign();
+        updateRidePrompt();}}}
+  if(F.phase==='haul'){
+    var ht=Math.min(1,F.t/1.15);
+    if(ht<0.4){ /* rise out of the harbour water */
+      var u=ht/0.4;
+      netY=-0.6+u*u*2.5;netZ=5.3;
+    }else{ /* trolley carries it north to the table */
+      var v=(ht-0.4)/0.6;
+      var e=v*v*(3-2*v);
+      netY=1.9-Math.sin(v*Math.PI)*0.25-v*0.35;
+      netZ=5.3-e*5.3;}
+    itemOn=true;itemX=0;itemZ=netZ;itemY=netY-0.35;
+  }else if(F.phase==='sort'){
+    netY=2.3;netZ=-1.05;
+    itemOn=true;itemX=0;itemZ=0;itemY=1.22;
+  }else if(F.phase==='fly'){
+    netY=2.3;netZ=-1.05;
+    var fb=null;
+    F.baskets.forEach(function(b){
+      if(b.cat===F.flyCat)fb=b;});
+    var ft=Math.min(1,F.t/0.45);
+    var fe=ft*ft*(3-2*ft);
+    itemOn=true;
+    itemX=fb?fb.dx*fe:0;
+    itemZ=fb?fb.dz*fe:0;
+    itemY=1.22+Math.sin(ft*Math.PI)*0.85-ft*0.45;
+  }else if(F.phase==='done'){
+    netY=1.4;netZ=3.4;
+  }
+  if(F.net){
+    F.net.position.set(0,netY,netZ);
+    F.net.rotation.z=Math.sin(now*0.0016)*0.04;
+    F.net.rotation.x=Math.cos(now*0.0013)*0.03;}
+  if(F.trolley)
+    F.trolley.position.z=Math.max(-1.05,
+      Math.min(2.9,netZ));
+  if(F.rope&&F.trolley){
+    var topY=2.95,botY=netY+0.05;
+    var len=Math.max(0.1,topY-botY);
+    F.rope.scale.set(1,len,1);
+    F.rope.position.set(0,(topY+botY)/2,
+      F.trolley.position.z);}
+  var items={fish:F.itemFish,shell:F.itemShell,
+    recycle:F.itemCan};
+  for(var cat in items){
+    var m=items[cat];
+    if(!m)continue;
+    var on=itemOn&&F.current&&F.current.cat===cat;
+    m.visible=!!on;
+    if(on){
+      m.position.set(itemX,itemY,itemZ);
+      m.rotation.y=F.phase==='sort'
+        ?Math.sin(now*0.0018)*0.25:now*0.0012;
+      var bob=F.phase==='sort'
+        ?Math.sin(now*0.004)*0.03:0;
+      m.position.y+=bob;}}
+  /* sorted pile in the baskets (local coords) */
+  if(F.sortedInst){
+    var m4=dock217Update._m4
+      ||(dock217Update._m4=new THREE.Matrix4());
+    var q4=dock217Update._q
+      ||(dock217Update._q=new THREE.Quaternion());
+    var e4=dock217Update._e
+      ||(dock217Update._e=new THREE.Euler());
+    var v3=dock217Update._v
+      ||(dock217Update._v=new THREE.Vector3());
+    var s3=dock217Update._s
+      ||(dock217Update._s=new THREE.Vector3());
+    var cc=dock217Update._c
+      ||(dock217Update._c=new THREE.Color());
+    /* rebuild pile from sorted count per category:
+       counts are tracked on the fly in flyCat order
+       via F.pile (reset with the haul) */
+    var pile=F.pile||[];
+    F.sortedInst.count=Math.min(8,pile.length);
+    pile.forEach(function(cat2,pi){
+      var b=null,idx=0;
+      F.baskets.forEach(function(bb){
+        if(bb.cat===cat2)b=bb;});
+      pile.forEach(function(c3,pj){
+        if(pj<pi&&c3===cat2)idx++;});
+      var ang=idx*2.4,rad=idx===0?0:0.24;
+      v3.set(b.dx+Math.cos(ang)*rad,
+        0.62+Math.floor(idx/3)*0.2,
+        b.dz+Math.sin(ang)*rad);
+      e4.set(0,pi*1.3,0);q4.setFromEuler(e4);
+      s3.set(1,0.75,1);
+      m4.compose(v3,q4,s3);
+      F.sortedInst.setMatrixAt(pi,m4);
+      cc.setHex(b.col);
+      F.sortedInst.setColorAt(pi,cc);});
+    F.sortedInst.instanceMatrix.needsUpdate=true;
+    if(F.sortedInst.instanceColor)
+      F.sortedInst.instanceColor.needsUpdate=true;}}
+window.__dock217state=function(){
+  var F=DOCK217;
+  return {phase:F.phase,kind:dock217Kind().k,
+    sorted:F.sorted,mistakes:F.mistakes,
+    current:F.current?{cat:F.current.cat,
+      name:F.current.name}:null,
+    queue:F.queue.length,
+    player:{x:X(player.px),z:Z(player.py)},
+    done:F.done,perfects:F.perfects,n:dock217N(),
+    paused:dock217Paused(),visible:F.visible,
+    built:F.built,
+    lastResult:F.lastResult,
+    label:dock217Label()};}
+
+
+
+/* ---- v0.10.218 south-shore cat beach-umbrella
+   rental (interaction loop; stacked after
+   v0.10.217 city harbour catch sorting; takes
+   the previous round's candidate, new mechanism,
+   not sweep-timing, not body-catching, not
+   push-collect, not ant-divert, not balance
+   counterweight, not net-haul sorting) ----
+   Site: open south sand at (2,44), south of the
+   south promenade (z34.85-36.35): 5.5m from the
+   sandcastle (2,38.5), 6.1m from the volleyball
+   scoreboard (-4,43), 6.1m from the paper-boat
+   table (7,40.5), 8.5m from the bubble machine
+   (8,34.5), 9.2m from the ice-cream stall
+   (-4,37); promenade, shop door and platform
+   boarding lane far north/east, nothing blocks
+   circulation, no collider added, no expansion.
+   v204 shrub/stone scatter gains a 3.4m clearing
+   at the stall so no decoration clips the
+   blanket. Sign on the north edge facing north
+   toward the promenade approach (single-sided
+   canvas text, not mirrored), standing ring
+   north of the sign, rental rack + counter west,
+   keeper cat on a crate south-west facing east,
+   checkered blanket east with the guest cat
+   sunbathing on it, four painted tilt pads
+   (east/west/north/south) around the pole.
+   Play: E at the ring rents an umbrella (six
+   stripe patterns into an atlas, unseen first)
+   and it opens over the blanket; the sun drifts
+   and jumps twice (morning/noon/afternoon), so
+   the umbrella's shadow slides off the guest
+   cat -- the player walks to a tilt pad and
+   presses E to nudge the canopy tilt toward
+   that side, steering the shadow disc back
+   over the guest; shade fills only while the
+   shadow covers the guest. Sea gusts warn a
+   few seconds ahead (canopy wobbles, prompt
+   warns): stand by the pole and press E to
+   hold it down, or the umbrella flips (mistake
+   +1, tilt reset, shade slips back); three
+   flips end the rental and the keeper cat takes
+   over (no atlas entry, retry allowed). Rain
+   brings gusts sooner with a shorter warning.
+   Shade full -> walk the umbrella back to the
+   rack and press E to return it (rental
+   complete; zero flips is a perfect shade).
+   Atlas/completions/perfects persist in
+   localStorage; walking beyond 11m freezes the
+   rental paused (no shade, no gusts while
+   absent), returning resumes; finish/fail folds
+   the umbrella back onto the rack and resets.
+   City-island update early-outs and E never
+   dispatches it there (mute-island prop, like
+   v0.10.214/v0.10.216 city guard), fullscreen
+   map gains an umbrella-rental marker.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+layout
+   (no new collider), cabinets/furniture, indoor
+   ~4000K + lights, NPC purple/white pool and
+   tejun untouched, loading lines, opening
+   movie/portal/tunnel untouched, message
+   board/rocks/iron fence/awning stay removed,
+   no fur/tail.
+   Optimisation: counter+rack+folded umbrellas+
+   blanket+pads+sign posts+ring+crate merged to
+   one vertex-colour mesh, canopy one canvas-
+   stripe cone (redrawn only when the pattern
+   changes), pole+ribs+finial one merged mesh,
+   shadow one transparent disc, sign canvas
+   redrawn only when displayed values change,
+   8 draws in scene with both cats, lazy-built
+   and scene-removed beyond 26m (a finished
+   rental still resets while far), prompt scan
+   south-sand band-gated, sparkles only on
+   completion, no new light, no new assets. */
+var UMB218={x:2,z:44,gy:0.02,px:0,py:0,spx:0,spy:0,
+  built:false,inScene:false,phase:'idle',t:0,
+  patIdx:0,shade:0,stage:0,flips:0,
+  tiltX:0,tiltZ:0,sunAz:-0.65,sunAzT:-0.65,
+  openT:0,flipT:0,foldT:0,gustT:7,gustWarn:false,
+  warnT:0,cover:0,catT:0,shakeT:0,sparkT:0,
+  signShade:-1,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  canopy:null,canopyCv:null,poleGrp:null,pole:null,
+  shadow:null,keeper:null,guest:null,
+  spark:null,sparkPos:null,
+  poleL:{x:0.35,z:0.55},guestL:{x:1.20,z:0.55},
+  rackL:{x:-1.85,z:-0.55},
+  pads:[
+   {k:'east',name:'東',x:2.15,z:0.55,dx:1,dz:0,
+    col:0xe2543e},
+   {k:'west',name:'西',x:-1.15,z:0.55,dx:-1,dz:0,
+    col:0x2e8b8b},
+   {k:'north',name:'北',x:0.35,z:-0.90,dx:0,dz:-1,
+    col:0x3e7ea6},
+   {k:'south',name:'南',x:0.35,z:2.00,dx:0,dz:1,
+    col:0xf2a541}],
+  suns:[{az:-0.65,len:0.62,name:'上午的太陽'},
+        {az:0.15,len:0.38,name:'正午的太陽'},
+        {az:0.95,len:0.78,name:'下午的太陽'}],
+  patterns:[
+   {k:'sakura',name:'🌸 櫻花粉條紋',col:'#f28bb4',
+    cat:'櫻花傘下涼涼的喵'},
+   {k:'sea',name:'🌊 海鹽藍條紋',col:'#3e9db8',
+    cat:'海鹽藍配海風剛好喵'},
+   {k:'lemon',name:'🍋 檸檬黃條紋',col:'#f4c542',
+    cat:'檸檬黃比太陽還亮喵'},
+   {k:'matcha',name:'🍵 抹茶綠條紋',col:'#6aab5e',
+    cat:'抹茶綠的影子好舒服喵'},
+   {k:'grape',name:'🍇 葡萄紫條紋',col:'#8a6fd0',
+    cat:'葡萄紫傘下睡午覺喵'},
+   {k:'peach',name:'🍑 蜜桃橘條紋',col:'#f28a5e',
+    cat:'蜜桃橘甜甜的影子喵'}]};
+UMB218.px=50+UMB218.x/SX;
+UMB218.py=50+UMB218.z/SZ;
+UMB218.spx=50+UMB218.x/SX;
+UMB218.spy=50+(UMB218.z-2.55)/SZ;
+try{var _u218=JSON.parse(
+    localStorage.getItem('umb218')||'{}');
+  UMB218.seen=_u218.seen||{};
+  UMB218.done=_u218.done||0;
+  UMB218.perfects=_u218.perfects||0;
+  }catch(e){}
+window.__umb218=UMB218;
+function umb218Save(){
+  try{localStorage.setItem('umb218',
+    JSON.stringify({seen:UMB218.seen,
+      done:UMB218.done,
+      perfects:UMB218.perfects}));}catch(e){}}
+function umb218N(){
+  return Object.keys(UMB218.seen).length;}
+function umb218Pat(){
+  return UMB218.patterns[UMB218.patIdx];}
+function umb218Pick(){
+  for(var i=0;i<UMB218.patterns.length;i++)
+    if(!UMB218.seen[UMB218.patterns[i].k])return i;
+  return UMB218.done%UMB218.patterns.length;}
+function umb218Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function umb218Paused(){
+  var F=UMB218;
+  if(F.phase!=='play'&&F.phase!=='return')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function umb218SunOff(){
+  var F=UMB218,sun=F.suns[F.stage];
+  return {x:Math.sin(F.sunAz)*sun.len,
+    z:Math.cos(F.sunAz)*sun.len};}
+function umb218ShadowL(){
+  var F=UMB218,off=umb218SunOff();
+  return {x:F.poleL.x+F.tiltX+off.x,
+    z:F.poleL.z+F.tiltZ+off.z};}
+function umb218CoverNow(){
+  var F=UMB218,sh=umb218ShadowL();
+  var dx=sh.x-F.guestL.x,dz=sh.z-F.guestL.z;
+  var d=Math.sqrt(dx*dx+dz*dz);
+  return Math.max(0,Math.min(1,1.05-d/1.35));}
+function umb218Label(){
+  var F=UMB218;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(umb218Paused())
+    return '⛱️ 遮陽傘等你回來・客人貓曬著太陽喵';
+  if(F.phase==='play'){
+    if(F.gustWarn)
+      return '⚠️ 海風要來了・站到傘柄旁按(E)扶住傘喵';
+    if(F.flipT>0)
+      return '⛱️ 傘被風吹翻了・等它重新打開喵';
+    return '⛱️ '+umb218Pat().name
+      +'・走到東/西/北/南墊子按(E)調傘面角度'
+      +'・讓影子罩住客人貓・遮蔭 '
+      +Math.floor(F.shade)+'%・翻傘 '+F.flips+'/3';}
+  if(F.phase==='return')
+    return '⛱️ 遮蔭滿了・把傘拿回西側傘架旁按(E)歸還喵';
+  if(F.phase==='done')return F.msg;
+  return '⛱️ 貓咪沙灘遮陽傘租賃・按(E)租一把傘'
+    +'・傘面圖鑑 '+umb218N()+'/6';}
+function umb218DrawCanopy(){
+  var F=UMB218;
+  if(!F.canopyCv)return;
+  var g=F.canopyCv.getContext('2d');
+  g.clearRect(0,0,512,128);
+  for(var i=0;i<12;i++){
+    g.fillStyle=i%2?'#fdf6e8':umb218Pat().col;
+    g.fillRect(i*512/12,0,512/12+1,128);}
+  g.fillStyle='rgba(0,0,0,0.10)';
+  g.fillRect(0,104,512,24);
+  if(F.canopy)F.canopy.material.map.needsUpdate=true;}
+function umb218DrawSign(){
+  var F=UMB218;
+  if(!F.signCv)return;
+  F.signShade=Math.floor(F.shade);
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#3e9db8';
+  g.strokeRect(8,8,624,304);
+  /* little umbrella glyph */
+  g.fillStyle=umb218Pat().col;
+  g.beginPath();g.arc(320,158,62,Math.PI,0);
+  g.closePath();g.fill();
+  g.fillStyle='#fdf6e8';
+  [-38,0,38].forEach(function(dx){
+    g.beginPath();
+    g.moveTo(320+dx,100);
+    g.lineTo(320+dx-15,158);
+    g.lineTo(320+dx+15,158);
+    g.closePath();g.fill();});
+  g.strokeStyle='#6e4a2c';g.lineWidth=9;
+  g.beginPath();g.moveTo(320,92);g.lineTo(320,192);
+  g.stroke();
+  g.beginPath();g.arc(332,192,12,0,Math.PI);
+  g.stroke();
+  g.fillStyle='#14424e';g.textAlign='center';
+  g.font='bold 58px sans-serif';
+  g.fillText('⛱️ 遮陽傘租賃',320,62);
+  g.font='bold 40px sans-serif';g.fillStyle='#2e7d96';
+  if(F.phase==='play'||F.phase==='return'
+      ||F.phase==='done'){
+    g.fillText(umb218Pat().name+'・遮蔭 '
+      +Math.floor(F.shade)+'%',320,248);
+    g.fillStyle='#e8dcc4';
+    g.fillRect(120,266,400,26);
+    g.fillStyle='#3e9db8';
+    g.fillRect(120,266,400*Math.min(1,F.shade/100),26);
+  }else{
+    g.fillText('調角度・讓影子罩住客人貓',320,248);
+    g.font='bold 38px sans-serif';g.fillStyle='#14424e';
+    g.fillText('傘面圖鑑 '+umb218N()+' / 6',320,300);}}
+function umb218Build(){
+  var F=UMB218;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* rental counter west + awning-less rack frame */
+  box(1.15,0.72,0.62,-1.85,0.36,-0.55,0x2e8b8b);
+  box(1.29,0.07,0.76,-1.85,0.76,-0.55,0xfdf6e8);
+  box(1.15,0.16,0.06,-1.85,0.55,-0.22,0xf4c542);
+  [[-2.36,-0.82],[-1.34,-0.82],[-2.36,-0.28],
+   [-1.34,-0.28]].forEach(function(p){
+    box(0.07,0.10,0.07,p[0],0.05,p[1],0x6e4a2c);});
+  /* coin jar + rental ledger on the counter */
+  cyl(0.09,0.10,0.20,12,-2.18,0.90,-0.62,0xf4b942);
+  box(0.34,0.04,0.26,-1.62,0.82,-0.48,0xfdf6e8,
+    0,0,0.3);
+  box(0.30,0.015,0.22,-1.62,0.845,-0.48,0x3e7ea6,
+    0,0,0.3);
+  /* A-frame rack behind the counter with three
+     folded umbrellas leaning on it */
+  box(0.06,1.30,0.06,-2.42,0.65,-1.18,0x6e4a2c,
+    0.28,0,0);
+  box(0.06,1.30,0.06,-1.28,0.65,-1.18,0x6e4a2c,
+    -0.28,0,0);
+  box(1.30,0.06,0.06,-1.85,1.06,-1.18,0x8a6a3b);
+  box(1.30,0.06,0.06,-1.85,0.30,-1.18,0x8a6a3b);
+  [[-2.20,0xf28bb4],[-1.85,0x3e9db8],
+   [-1.50,0xf4c542]].forEach(function(p){
+    var cone=new THREE.ConeGeometry(0.11,1.05,10);
+    cone.rotateX(Math.PI);
+    cone.rotateZ(0.16);
+    add(cone,p[0],0.62,-1.10,p[1]);
+    cyl(0.018,0.018,0.42,6,p[0]+0.09,1.28,-1.10,
+      0x8a6a3b,0,0.16);});
+  /* keeper crate south-west + cushion */
+  box(0.52,0.40,0.52,-2.05,0.20,1.15,0x9a6a44);
+  box(0.58,0.06,0.58,-2.05,0.43,1.15,0x7c5330);
+  cyl(0.30,0.34,0.09,16,-2.05,0.50,1.15,0xf28bb4);
+  /* checkered blanket east (merged thin tiles) */
+  for(var bx=0;bx<6;bx++)for(var bz=0;bz<5;bz++)
+    box(0.38,0.035,0.36,-0.20+bx*0.385,0.018,
+      -0.18+bz*0.365,(bx+bz)%2?0xfdf6e8:0xe2543e);
+  /* guest cushion + drink + book on the blanket */
+  cyl(0.34,0.38,0.10,16,1.20,0.07,0.55,0x7fd4e8);
+  cyl(0.055,0.045,0.16,10,1.72,0.10,0.12,0xf28a5e);
+  cyl(0.012,0.012,0.18,6,1.74,0.24,0.12,0xe2543e,
+    0,0.3);
+  box(0.30,0.035,0.22,1.66,0.05,1.02,0x3e7ea6,
+    0,0,-0.4);
+  /* pole socket in the sand west of the blanket */
+  cyl(0.16,0.20,0.14,14,0.35,0.07,0.55,0x8a6a3b);
+  cyl(0.07,0.07,0.16,10,0.35,0.16,0.55,0x555555);
+  /* four painted tilt pads around the pole */
+  F.pads.forEach(function(p){
+    var ring=new THREE.TorusGeometry(0.40,0.035,8,28);
+    ring.rotateX(Math.PI/2);
+    add(ring,p.x,0.035,p.z,p.col);
+    var dot=new THREE.CylinderGeometry(0.13,0.13,
+      0.03,14);
+    add(dot,p.x,0.02,p.z,p.col);});
+  /* sign posts north + standing ring */
+  box(0.08,1.46,0.08,-0.55,0.73,-1.85,0x6e4a2c);
+  box(0.08,1.46,0.08,0.55,0.73,-1.85,0x6e4a2c);
+  box(1.24,0.07,0.07,0,1.50,-1.85,0x3e9db8);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,0,0.035,-2.55,0xf4b942);
+  /* spare towels + beach ball by the counter */
+  box(0.46,0.10,0.34,-1.30,0.05,0.28,0x7fd4e8);
+  box(0.42,0.09,0.30,-1.30,0.145,0.28,0xf6b8cc);
+  var ball=new THREE.SphereGeometry(0.21,16,12);
+  add(ball,-0.95,0.21,-1.25,0xf4c542);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing north (promenade approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(0,1.05,-1.90);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  umb218DrawSign();
+  /* umbrella: pole+ribs+finial merged, canopy a
+     canvas-stripe cone; group pivots at the socket
+     so tilt leans the whole umbrella */
+  F.poleGrp=new THREE.Group();
+  F.poleGrp.position.set(F.poleL.x,0.10,F.poleL.z);
+  var pparts=[];
+  function padd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    pparts.push(umb137Paint(g,col));}
+  var shaft=new THREE.CylinderGeometry(0.028,0.034,
+    2.05,10);
+  padd(shaft,0,1.02,0,0x8a6a3b);
+  var grip=new THREE.CylinderGeometry(0.04,0.04,
+    0.30,10);
+  padd(grip,0,0.32,0,0x5e3a14);
+  var finial=new THREE.SphereGeometry(0.055,10,8);
+  padd(finial,0,2.22,0,0xd9a441);
+  for(var ri=0;ri<8;ri++){
+    var ra=ri/8*Math.PI*2;
+    var rib=new THREE.CylinderGeometry(0.010,0.010,
+      1.30,5);
+    rib.translate(0,0.65,0);
+    var rdir=new THREE.Vector3(
+      Math.cos(ra)*0.955,-0.29,-Math.sin(ra)*0.955)
+      .normalize();
+    rib.applyQuaternion(new THREE.Quaternion()
+      .setFromUnitVectors(
+        new THREE.Vector3(0,1,0),rdir));
+    padd(rib,0,2.02,0,0x6e4a2c);
+    var tip=new THREE.SphereGeometry(0.028,8,6);
+    padd(tip,Math.cos(ra)*1.24,1.62,
+      -Math.sin(ra)*1.24,0xfdf6e8);}
+  F.pole=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(pparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,metalness:0.08}));
+  F.pole.castShadow=true;
+  F.poleGrp.add(F.pole);
+  F.canopyCv=document.createElement('canvas');
+  F.canopyCv.width=512;F.canopyCv.height=128;
+  var ctex=new THREE.CanvasTexture(F.canopyCv);
+  ctex.colorSpace=THREE.SRGBColorSpace;
+  F.canopy=new THREE.Mesh(
+    new THREE.ConeGeometry(1.30,0.46,24,1,true),
+    new THREE.MeshStandardMaterial({map:ctex,
+      roughness:0.75,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.canopy.position.set(0,1.86,0);
+  F.poleGrp.add(F.canopy);
+  umb218DrawCanopy();
+  F.poleGrp.visible=false;
+  F.grp.add(F.poleGrp);
+  /* gameplay shadow disc (the canopy itself casts
+     no real shadow, so there is exactly one) */
+  F.shadow=new THREE.Mesh(
+    new THREE.CircleGeometry(1.08,28),
+    new THREE.MeshBasicMaterial({color:0x1a2e3a,
+      transparent:true,opacity:0.30,
+      depthWrite:false}));
+  F.shadow.rotation.x=-Math.PI/2;
+  F.shadow.position.set(F.poleL.x,0.045,F.poleL.z);
+  F.shadow.scale.set(1,0.82,1);
+  F.shadow.visible=false;
+  F.grp.add(F.shadow);
+  /* keeper cat on the crate, facing east (blanket);
+     guest cat on the blanket cushion, facing west */
+  F.keeper=see172CatMesh(0xfdf6e8,0x3e9db8);
+  F.keeper.position.set(-2.05,0.55,1.15);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=0;
+  F.grp.add(F.keeper);
+  F.guest=see172CatMesh(0xf6e3c8,0xe2543e);
+  F.guest.position.set(1.20,0.12,0.55);
+  F.guest.scale.set(1.4,1.4,1.4);
+  F.guest.rotation.y=Math.PI;
+  F.grp.add(F.guest);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.0;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*3.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0.4,1.0,0.3);
+  F.spark.visible=false;
+  F.grp.add(F.spark);}
+function umb218Reset(){
+  var F=UMB218;
+  F.phase='idle';F.t=0;F.shade=0;F.stage=0;
+  F.flips=0;F.tiltX=0;F.tiltZ=0;
+  F.sunAz=F.suns[0].az;F.sunAzT=F.suns[0].az;
+  F.openT=0;F.flipT=0;F.foldT=0;F.gustWarn=false;
+  F.msgT=0;F.sparkT=0;F.cover=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.poleGrp)F.poleGrp.visible=false;
+  if(F.shadow)F.shadow.visible=false;
+  umb218DrawSign();}
+function umb218Finish(ok){
+  var F=UMB218,pat=umb218Pat();
+  F.phase='done';F.t=0;F.foldT=0.0001;
+  F.gustWarn=false;
+  if(ok){
+    var got=!F.seen[pat.k];
+    F.seen[pat.k]=1;
+    F.done++;
+    if(F.flips===0)F.perfects++;
+    F.msg='⛱️ '+pat.name+'歸還完成'
+      +(F.flips===0?'・完美遮蔭!':'・翻傘 '+F.flips+' 次')
+      +(got?'・傘面圖鑑 '+umb218N()+'/6':'')
+      +'・'+pat.cat;
+    F.lastResult='returned-'+pat.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    umb218Save();
+  }else{
+    F.msg='⛱️ 翻傘三次了・守攤貓接手'
+      +'・這把傘先收起來喵';
+    F.lastResult='fail-'+pat.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  umb218DrawSign();
+  updateRidePrompt();}
+function umb218Start(){
+  var F=UMB218;
+  F.patIdx=umb218Pick();
+  F.phase='play';F.t=0;
+  F.shade=0;F.stage=0;F.flips=0;
+  F.tiltX=0;F.tiltZ=0;
+  F.sunAz=F.suns[0].az;F.sunAzT=F.suns[0].az;
+  F.openT=0.0001;F.flipT=0;F.foldT=0;
+  F.gustT=6;F.gustWarn=false;F.msgT=0;
+  if(F.poleGrp){
+    F.poleGrp.visible=true;
+    F.poleGrp.position.set(F.poleL.x,0.10,F.poleL.z);
+    F.poleGrp.rotation.set(0,0,0);}
+  if(F.shadow)F.shadow.visible=true;
+  umb218DrawCanopy();
+  F.lastResult='rent-'+umb218Pat().k;
+  F.msg='⛱️ 租了'+umb218Pat().name
+    +'・走到墊子按(E)調角度・讓影子罩住客人貓喵';
+  F.msgT=3.4;
+  vend123Tone('triangle',1568,1568,0.12,0.026,0);
+  vend123Tone('triangle',2093,2093,0.18,0.026,0.13);
+  vend123Noise(0.45,'bandpass',900,2400,0.8,0.05,0.2);
+  umb218DrawSign();
+  updateRidePrompt();}
+function umb218Press(){
+  var F=UMB218;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.218: mute-island prop */
+  umb218Build();
+  var px=X(player.px)-F.x,pz=Z(player.py)-F.z;
+  var d2=px*px+pz*pz;
+  if(F.phase==='play'){
+    if(d2>4.8*4.8||umb218Paused())return false;
+    if(F.flipT>0){
+      F.msg='⛱️ 傘翻了・等它重新打開喵';
+      F.msgT=1.6;F.lastResult='hint-flipped';
+      updateRidePrompt();return true;}
+    var pdPole=Math.hypot(px-F.poleL.x,pz-F.poleL.z);
+    if(F.gustWarn&&pdPole<1.05){
+      F.gustWarn=false;
+      F.gustT=(8+Math.random()*3)
+        *(umb218Rain()?0.7:1);
+      F.lastResult='gust-held';
+      F.msg='💨 扶住了・海風過去了喵';
+      F.msgT=2.0;F.catT=0.5;
+      vend123Noise(0.3,'lowpass',500,180,0.9,0.07,0);
+      vend123Tone('sine',330,440,0.25,0.028,0.1);
+      updateRidePrompt();return true;}
+    var best=null,bd=0.95;
+    F.pads.forEach(function(p){
+      var d=Math.hypot(px-p.x,pz-p.z);
+      if(d<bd){bd=d;best=p;}});
+    if(!best){
+      if(pdPole<0.85){
+        if(F.tiltX===0&&F.tiltZ===0){
+          F.msg='⛱️ 傘面已經正了・走到墊子調角度喵';
+          F.lastResult='hint-upright';
+        }else{
+          F.tiltX=0;F.tiltZ=0;
+          F.msg='⛱️ 傘面扶正了喵';
+          F.lastResult='upright';
+          vend123Noise(0.2,'bandpass',700,1400,0.8,
+            0.04,0);}
+        F.msgT=1.8;updateRidePrompt();return true;}
+      F.msg='⛱️ 站到東/西/北/南墊子上'
+        +'・按(E)把傘面往那邊調喵';
+      F.msgT=2.2;F.lastResult='hint-pad';
+      updateRidePrompt();return true;}
+    var nx=F.tiltX+best.dx*0.38;
+    var nz=F.tiltZ+best.dz*0.38;
+    var mag=Math.hypot(nx,nz);
+    if(mag>1.15){nx*=1.15/mag;nz*=1.15/mag;}
+    if(Math.abs(nx-F.tiltX)<0.02
+        &&Math.abs(nz-F.tiltZ)<0.02){
+      F.msg='⛱️ 往'+best.name+'已經調到最底了喵';
+      F.msgT=1.8;F.lastResult='hint-max-'+best.k;
+      updateRidePrompt();return true;}
+    F.tiltX=nx;F.tiltZ=nz;
+    F.lastResult='nudge-'+best.k;
+    vend123Noise(0.18,'bandpass',600,1500,0.8,0.045,0);
+    vend123Tone('triangle',880,880,0.10,0.02,0.05);
+    updateRidePrompt();
+    return true;}
+  if(F.phase==='return'){
+    if(d2>4.8*4.8||umb218Paused())return false;
+    var pdRack=Math.hypot(px-F.rackL.x,pz-F.rackL.z);
+    if(pdRack<1.45){umb218Finish(true);return true;}
+    F.msg='⛱️ 把傘拿回西側傘架旁・再按(E)歸還喵';
+    F.msgT=2.2;F.lastResult='hint-rack';
+    updateRidePrompt();return true;}
+  var rd=Math.hypot(px,pz+2.55);
+  if(rd>2.9)return false;
+  if(F.phase==='idle'){umb218Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function umb218Update(dt){
+  var F=UMB218;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.218: never in the city */
+  if(!F.inScene&&(X(player.px)<-24||X(player.px)>28
+      ||Z(player.py)<18||Z(player.py)>70))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    umb218Build();
+    if(!F.inScene){scene.add(F.grp);F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);F.inScene=false;}
+    /* a finished rental still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2)umb218Reset();}
+    return;}
+  var now=performance.now();
+  var paused=umb218Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.shakeT>0)F.shakeT-=dt;
+    if(F.openT>0){
+      F.openT+=dt;
+      if(F.openT>=0.9)F.openT=0;}
+    if(F.foldT>0){
+      F.foldT+=dt;
+      if(F.foldT>=0.9)F.foldT=0;}
+    if(F.flipT>0){
+      F.flipT-=dt;
+      if(F.flipT<=0){
+        F.flipT=0;
+        F.msg='⛱️ 傘重新打開了・再調角度喵';
+        F.msgT=2.0;updateRidePrompt();}}
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2){
+        umb218Reset();
+        updateRidePrompt();}}
+    if(F.phase==='play'&&F.openT===0&&F.flipT===0){
+      /* sun drifts, stages jump the shadow */
+      F.sunAz+=(F.sunAzT-F.sunAz)*Math.min(1,dt*0.8)
+        +dt*0.010;
+      F.cover=umb218CoverNow();
+      var rate=F.cover>0.75?10
+        :F.cover>0.55?7
+        :F.cover>0.35?3:-1.2;
+      F.shade=Math.max(0,Math.min(100,
+        F.shade+rate*dt));
+      var wantStage=F.shade>=68?2:F.shade>=34?1:0;
+      if(wantStage>F.stage){
+        F.stage=wantStage;
+        F.sunAzT=F.suns[F.stage].az;
+        F.msg='☀️ '+F.suns[F.stage].name
+          +'・影子移位了・再調一次角度喵';
+        F.msgT=2.8;F.catT=0.5;
+        F.lastResult='sun-stage-'+F.stage;
+        vend123Tone('triangle',1175,1175,0.2,0.026,0);
+        vend123Tone('triangle',1568,1568,0.3,0.026,0.18);
+        updateRidePrompt();}
+      if(Math.abs(Math.floor(F.shade)-F.signShade)>=3)
+        umb218DrawSign();
+      /* sea gusts */
+      if(F.gustWarn){
+        F.warnT-=dt;
+        if(F.warnT<=0){
+          F.gustWarn=false;
+          F.flips++;
+          F.flipT=1.7;
+          F.tiltX=0;F.tiltZ=0;
+          F.shade=Math.max(0,F.shade-12);
+          F.shakeT=0.7;
+          F.lastResult='flip-'+F.flips;
+          F.msg='💨 傘被海風吹翻了（翻傘 '
+            +F.flips+'/3）喵';
+          F.msgT=2.8;
+          vend123Noise(0.5,'bandpass',1600,500,0.8,
+            0.08,0);
+          vend123Tone('sine',880,392,0.55,0.03,0.1);
+          umb218DrawSign();
+          updateRidePrompt();
+          if(F.flips>=3)umb218Finish(false);
+          else F.gustT=(8+Math.random()*3)
+            *(umb218Rain()?0.7:1);}}
+      else{
+        F.gustT-=dt;
+        if(F.gustT<=0){
+          F.gustWarn=true;
+          F.warnT=umb218Rain()?2.6:3.2;
+          F.lastResult='gust-warn';
+          vend123Noise(0.7,'bandpass',500,1500,0.7,
+            0.05,0);
+          updateRidePrompt();}}
+      if(F.phase==='play'&&F.shade>=100){
+        F.phase='return';
+        F.gustWarn=false;
+        F.lastResult='shade-full';
+        F.msg='⛱️ 客人貓睡著了・把傘拿回傘架歸還喵';
+        F.msgT=3.4;F.catT=0.8;
+        [988,1175,1568].forEach(function(f,i){
+          vend123Tone('triangle',f,f,0.7,0.028,
+            i*0.16);});
+        umb218DrawSign();
+        updateRidePrompt();}}}
+  /* umbrella pose: tilt lean + open/fold scale +
+     gust wobble + flip inversion */
+  if(F.poleGrp&&F.poleGrp.visible){
+    var wob=F.gustWarn&&!paused
+      ?Math.sin(now*0.045)*0.055:0;
+    var flipA=0;
+    if(F.flipT>0){
+      var fu=1-F.flipT/1.7;
+      flipA=Math.sin(Math.min(1,fu)*Math.PI)*2.6;}
+    F.poleGrp.rotation.z=-F.tiltX*0.42+wob+flipA;
+    F.poleGrp.rotation.x=F.tiltZ*0.42
+      +Math.cos(now*0.04)*wob*0.6;
+    var openS=1;
+    if(F.openT>0){
+      var ou=Math.min(1,F.openT/0.9);
+      openS=0.15+0.85*(ou*ou*(3-2*ou));}
+    if(F.foldT>0||F.phase==='done'){
+      var fv=F.foldT>0?Math.min(1,F.foldT/0.9):1;
+      var fe=fv*fv*(3-2*fv);
+      openS=1-0.85*fe;
+      F.poleGrp.position.x=F.poleL.x
+        +(F.rackL.x+0.35-F.poleL.x)*fe;
+      F.poleGrp.position.z=F.poleL.z
+        +(F.rackL.z-0.55-F.poleL.z)*fe;
+      F.poleGrp.rotation.z+=fe*0.22;}
+    if(F.canopy)F.canopy.scale.set(openS,1,openS);}
+  /* shadow disc follows tilt + sun */
+  if(F.shadow){
+    var sh=umb218ShadowL();
+    F.shadow.position.x=sh.x;
+    F.shadow.position.z=sh.z;
+    F.shadow.material.opacity=F.phase==='play'
+      ?0.20+0.12*F.cover:0.26;}
+  /* cats: keeper hop/shake, guest settles in shade */
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.08:0;
+  if(F.keeper){
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;
+    F.keeper.rotation.y=F.shakeT>0
+      ?Math.sin(now*0.05)*0.35:0;}
+  if(F.guest){
+    var settle=F.phase==='play'||F.phase==='return'
+      ?F.cover:0;
+    F.guest.scale.y=1.4*(1-0.22*settle)
+      +Math.sin(now*0.003)*0.015;
+    F.guest.position.y=0.12
+      +Math.abs(Math.sin(now*0.0026+2))*0.010;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__umb218state=function(){
+  var F=UMB218,sh=umb218ShadowL();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    pattern:F.phase==='idle'?null:umb218Pat().k,
+    shade:Math.round(F.shade*10)/10,
+    stage:F.stage,flips:F.flips,
+    tilt:{x:Math.round(F.tiltX*100)/100,
+      z:Math.round(F.tiltZ*100)/100},
+    shadow:{x:Math.round((F.x+sh.x)*100)/100,
+      z:Math.round((F.z+sh.z)*100)/100},
+    guest:{x:F.x+F.guestL.x,z:F.z+F.guestL.z},
+    cover:Math.round(F.cover*100)/100,
+    gustWarn:F.gustWarn,
+    gustT:Math.round(F.gustT*10)/10,
+    paused:umb218Paused(),
+    done:F.done,n:umb218N(),
+    lastResult:F.lastResult,
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100}};};
+
+
+
+/* ---- v0.10.219 west-lawn cat hide-and-seek
+   (interaction loop; stacked after v0.10.218
+   south-shore umbrella rental; new mechanism,
+   not tilt-pad shadow steering, not net-haul
+   sorting, not balance counterweight, not
+   ant-divert, not push-collect, not
+   body-catching, not sweep-timing) ----
+   Site: open west lawn at (-17.2,-6), east of
+   the west gravel path (x[-21.35,-19.85]) and
+   west of the shop's west wall (x-13.8):
+   8.4m from the bead table (-25,-3), 9.7m from
+   the seesaw (-26,-10), 11.9m from the bento
+   stall (-25,3); path kept clear (sign on its
+   east edge, standing ring on the path like
+   other rings), shop door/platform far east,
+   no collider added, no expansion. v204
+   shrub/stone scatter gains a 4m clearing at
+   the yard so no decoration clips the mat.
+   Sign on the west edge facing west toward
+   the path approach (single-sided canvas
+   text, not mirrored), keeper cat on a crate
+   at the mat's west side facing east, six
+   hiding spots around a round play mat:
+   crate stack north, bush north-east, clay
+   pots south-east, cardboard box south,
+   barrel south-west, little tent north-west.
+   Play: E at the ring starts a game -- one
+   kitten (six into an atlas, unseen first)
+   hides in one of the six spots and meows
+   every couple of seconds; the prompt shows
+   how loud the meow is from where the player
+   stands (faint/small/loud/very loud), so
+   the player walks the yard listening and
+   presses E beside a spot to check it. The
+   kitten's ears also peek over its spot for
+   a moment every few seconds if you watch.
+   A wrong spot counts a mistake and gets a
+   paw-print marker (checking it again only
+   hints); three wrong checks end the game
+   and the keeper cat calls the kitten out
+   (no atlas entry, retry allowed). Found:
+   the kitten pops out hopping, then re-hides
+   in a different spot; find it three times
+   to complete (zero wrong checks is a
+   perfect seek). Rain muffles the meow
+   (longer gaps, quieter). Atlas/completions/
+   perfects persist in localStorage; walking
+   beyond 11m freezes the game paused (no
+   meows while absent), returning resumes;
+   finish/fail resets the yard. City-island
+   update early-outs and E never dispatches
+   it there (mute-island prop, v0.10.214 city
+   guard), fullscreen map gains a
+   hide-and-seek marker.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: mat+spots+sign posts+ring+
+   crate merged to one vertex-colour mesh,
+   checked-spot paw markers one InstancedMesh
+   (6, count = checked only), ears one small
+   merged mesh tinted per kitten, sign canvas
+   redrawn only when displayed values change,
+   7 draws in scene with both cats, lazy-built
+   and scene-removed beyond 26m (a finished
+   game still resets while far), prompt scan
+   west-lawn band-gated, sparkles only on
+   completion, no new light, no new assets. */
+var HIDE219={x:-17.2,z:-6,gy:0.02,px:0,py:0,
+  spx:0,spy:0,built:false,inScene:false,
+  phase:'idle',t:0,kitIdx:0,hideIdx:-1,
+  found:0,wrong:0,checked:{},popT:0,
+  meowT:1.2,meows:0,peekT:4.5,peek:0,
+  catT:0,shakeT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  keeper:null,kitten:null,ears:null,paws:null,
+  spark:null,sparkPos:null,
+  spots:[
+   {k:'crate',name:'木箱堆',x:0,z:-2.95,top:1.02},
+   {k:'bush',name:'草叢',x:2.45,z:-1.50,top:0.78},
+   {k:'pots',name:'陶甕',x:2.45,z:1.50,top:0.86},
+   {k:'cardboard',name:'紙箱',x:0,z:2.95,top:0.82},
+   {k:'barrel',name:'木桶',x:-2.45,z:1.50,top:0.92},
+   {k:'tent',name:'小帳篷',x:-2.45,z:-1.50,top:1.05}],
+  kittens:[
+   {k:'orange',name:'🍊 橘子小貓',body:0xf2a541,
+    patch:0xe2543e,pitch:880,
+    cat:'橘子被找到啦喵'},
+   {k:'milk',name:'🥛 牛奶小貓',body:0xfdf6e8,
+    patch:0xf6b8cc,pitch:990,
+    cat:'牛奶躲得好累喵'},
+   {k:'calico',name:'🌸 三花小貓',body:0xf6e3c8,
+    patch:0xe2543e,pitch:840,
+    cat:'三花耳朵露出來了喵'},
+   {k:'black',name:'🍫 黑糖小貓',body:0x4a3a34,
+    patch:0xd9a441,pitch:760,
+    cat:'黑糖在影子裡被抓到喵'},
+   {k:'grey',name:'☁️ 灰灰小貓',body:0xb8c4cc,
+    patch:0x3e7ea6,pitch:920,
+    cat:'灰灰喵太大聲了喵'},
+   {k:'tabby',name:'🐯 虎斑小貓',body:0xc98d4b,
+    patch:0x6e4a2c,pitch:800,
+    cat:'虎斑下次躲更裡面喵'}]};
+HIDE219.px=50+HIDE219.x/SX;
+HIDE219.py=50+HIDE219.z/SZ;
+HIDE219.spx=50+(HIDE219.x-3.55)/SX;
+HIDE219.spy=50+HIDE219.z/SZ;
+try{var _h219=JSON.parse(
+    localStorage.getItem('hide219')||'{}');
+  HIDE219.seen=_h219.seen||{};
+  HIDE219.done=_h219.done||0;
+  HIDE219.perfects=_h219.perfects||0;
+  }catch(e){}
+window.__hide219=HIDE219;
+function hide219Save(){
+  try{localStorage.setItem('hide219',
+    JSON.stringify({seen:HIDE219.seen,
+      done:HIDE219.done,
+      perfects:HIDE219.perfects}));}catch(e){}}
+function hide219N(){
+  return Object.keys(HIDE219.seen).length;}
+function hide219Kit(){
+  return HIDE219.kittens[HIDE219.kitIdx];}
+function hide219Pick(){
+  for(var i=0;i<HIDE219.kittens.length;i++)
+    if(!HIDE219.seen[HIDE219.kittens[i].k])return i;
+  return HIDE219.done%HIDE219.kittens.length;}
+function hide219Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function hide219Paused(){
+  var F=HIDE219;
+  if(F.phase!=='play')return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function hide219Tier(){
+  var F=HIDE219;
+  if(F.hideIdx<0)return 0;
+  var sp=F.spots[F.hideIdx];
+  var dx=X(player.px)-(F.x+sp.x);
+  var dz=Z(player.py)-(F.z+sp.z);
+  var d=Math.hypot(dx,dz);
+  var tier=d<1.9?3:d<3.4?2:d<5.0?1:0;
+  if(hide219Rain())tier=Math.max(0,tier-1);
+  return tier;}
+function hide219Label(){
+  var F=HIDE219;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(hide219Paused())
+    return '🙀 躲貓貓等你回來・小貓還躲著喵';
+  if(F.phase==='play'){
+    var tiers=['🔈 很小聲','🔉 小小聲',
+      '🔊 蠻大聲','🔊🔊 超大聲'];
+    return '🙀 躲貓貓・聽喵聲找'+hide219Kit().name
+      +'・喵聲 '+tiers[hide219Tier()]
+      +'・找到 '+F.found+'/3・猜錯 '+F.wrong+'/3';}
+  if(F.phase==='done')return F.msg;
+  return '🙀 貓咪躲貓貓・按(E)開始找小貓'
+    +'・小貓圖鑑 '+hide219N()+'/6';}
+function hide219DrawSign(){
+  var F=HIDE219;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#e85d8a';
+  g.strokeRect(8,8,624,304);
+  /* kitten face peeking over the bottom edge */
+  var kit=hide219Kit();
+  var col='#'+kit.body.toString(16).padStart(6,'0');
+  g.fillStyle=col;
+  g.beginPath();g.moveTo(272,196);g.lineTo(286,140);
+  g.lineTo(312,182);g.closePath();g.fill();
+  g.beginPath();g.moveTo(368,196);g.lineTo(354,140);
+  g.lineTo(328,182);g.closePath();g.fill();
+  g.beginPath();g.arc(320,238,58,Math.PI,0);
+  g.closePath();g.fill();
+  g.fillStyle='#3a2c22';
+  g.beginPath();g.arc(298,222,6,0,7);g.fill();
+  g.beginPath();g.arc(342,222,6,0,7);g.fill();
+  g.fillStyle='#e85d8a';
+  g.beginPath();g.arc(320,236,5,0,7);g.fill();
+  g.fillStyle='#4e2438';g.textAlign='center';
+  g.font='bold 58px sans-serif';
+  g.fillText('🙀 躲貓貓',320,64);
+  g.font='bold 38px sans-serif';g.fillStyle='#c2437a';
+  if(F.phase==='play'||F.phase==='done'){
+    g.fillText(kit.name+'・找到 '+F.found
+      +' / 3・猜錯 '+F.wrong+' / 3',320,112);
+  }else{
+    g.fillText('聽喵聲大小・找出躲起來的小貓',320,112);
+    g.font='bold 36px sans-serif';g.fillStyle='#4e2438';
+    g.fillText('小貓圖鑑 '+hide219N()+' / 6',320,302);}}
+function hide219Build(){
+  var F=HIDE219;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,14,10);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* round play mat + cream border + paw prints */
+  cyl(3.35,3.35,0.045,36,0,0.023,0,0x9fc98e);
+  var border=new THREE.TorusGeometry(3.35,0.045,8,44);
+  border.rotateX(Math.PI/2);
+  add(border,0,0.045,0,0xfdf6e8);
+  [[-1.2,-1.6],[0.9,-2.0],[1.7,0.2],[-0.6,1.9],
+   [0.4,0.9],[-1.8,0.7]].forEach(function(p){
+    cyl(0.11,0.11,0.02,12,p[0],0.055,p[1],0xfdf6e8);
+    cyl(0.045,0.045,0.02,8,p[0]-0.10,0.055,p[1]-0.13,
+      0xfdf6e8);
+    cyl(0.045,0.045,0.02,8,p[0],0.055,p[1]-0.16,
+      0xfdf6e8);
+    cyl(0.045,0.045,0.02,8,p[0]+0.10,0.055,p[1]-0.13,
+      0xfdf6e8);});
+  /* spot 0: crate stack north */
+  box(0.92,0.62,0.80,0,0.31,-2.95,0x9a6a44);
+  box(0.98,0.07,0.86,0,0.66,-2.95,0x7c5330);
+  box(0.66,0.34,0.58,-0.08,0.86,-2.95,0xb07a4e,
+    0,0,0.18);
+  box(0.92,0.10,0.06,0,0.31,-2.53,0x7c5330);
+  /* spot 1: bush north-east */
+  sph(0.52,2.45,0.42,-1.50,0x4e8b4a,1.15,0.85,1.0);
+  sph(0.38,2.10,0.34,-1.78,0x5da355,1.1,0.8,1.0);
+  sph(0.36,2.82,0.36,-1.24,0x437a40,1.0,0.85,1.05);
+  [[2.25,0.72,-1.35],[2.62,0.80,-1.62],
+   [2.45,0.62,-1.15]].forEach(function(p){
+    sph(0.055,p[0],p[1],p[2],0xf6b8cc);});
+  cyl(0.07,0.09,0.30,8,2.45,0.15,-1.50,0x6e4a2c);
+  /* spot 2: clay pots south-east */
+  cyl(0.34,0.24,0.72,16,2.32,0.36,1.42,0xc46a45);
+  var rim1=new THREE.TorusGeometry(0.34,0.045,8,20);
+  rim1.rotateX(Math.PI/2);
+  add(rim1,2.32,0.73,1.42,0xa85538);
+  cyl(0.26,0.18,0.54,14,2.82,0.27,1.78,0xd98a5e);
+  var rim2=new THREE.TorusGeometry(0.26,0.04,8,18);
+  rim2.rotateX(Math.PI/2);
+  add(rim2,2.82,0.55,1.78,0xb56a42);
+  sph(0.20,2.32,0.82,1.42,0x5da355,1.2,0.6,1.2);
+  /* spot 3: cardboard box south, flaps open */
+  box(0.88,0.66,0.78,0,0.33,2.95,0xc9a06a);
+  box(0.88,0.05,0.40,0,0.78,2.62,0xd9b47e,
+    0,0.85,0);
+  box(0.88,0.05,0.40,0,0.78,3.28,0xd9b47e,
+    0,-0.85,0);
+  box(0.90,0.12,0.80,0,0.50,2.95,0xb8895a);
+  box(0.30,0.20,0.02,0,0.34,2.55,0xfdf6e8);
+  /* spot 4: barrel south-west, lid leaning */
+  cyl(0.42,0.38,0.92,18,-2.45,0.46,1.50,0x8a6a3b);
+  [0.18,0.50,0.82].forEach(function(y){
+    var band=new THREE.TorusGeometry(0.425,0.028,
+      8,22);
+    band.rotateX(Math.PI/2);
+    add(band,-2.45,y,1.50,0x555555);});
+  cyl(0.40,0.40,0.05,18,-1.92,0.38,1.86,0x9a7a4b,
+    0.5,0.9);
+  /* spot 5: little tent north-west */
+  var tent=new THREE.ConeGeometry(0.78,1.05,4);
+  tent.rotateY(Math.PI/4);
+  add(tent,-2.45,0.53,-1.50,0xe8a13c);
+  box(0.44,0.56,0.05,-2.45,0.28,-0.98,0x6e4a2c);
+  cyl(0.02,0.02,0.42,6,-2.45,1.22,-1.50,0x8a6a3b);
+  box(0.30,0.16,0.02,-2.29,1.34,-1.50,0xe85d8a);
+  /* keeper crate north-east + cushion */
+  box(0.52,0.40,0.52,-1.55,0.20,-1.15,0x9a6a44);
+  box(0.58,0.06,0.58,-1.55,0.43,-1.15,0x7c5330);
+  cyl(0.30,0.34,0.09,16,-1.55,0.50,-1.15,0xf6b8cc);
+  /* sign posts west + standing ring on the path */
+  box(0.08,1.46,0.08,-2.75,0.73,-0.55,0x6e4a2c);
+  box(0.08,1.46,0.08,-2.75,0.73,0.55,0x6e4a2c);
+  box(0.07,0.07,1.24,-2.75,1.50,0,0xe85d8a);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,-3.55,0.035,0,0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing west (path approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-2.80,1.05,0);
+  F.sign.rotation.y=-Math.PI/2;
+  F.grp.add(F.sign);
+  hide219DrawSign();
+  /* keeper cat on the crate, facing east (yard) */
+  F.keeper=see172CatMesh(0xfdf6e8,0xe85d8a);
+  F.keeper.position.set(-1.55,0.55,-1.15);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=0;
+  F.grp.add(F.keeper);
+  /* kitten (rebuilt per game in its colours),
+     hidden until found */
+  F.kitten=see172CatMesh(hide219Kit().body,
+    hide219Kit().patch);
+  F.kitten.scale.set(0.95,0.95,0.95);
+  F.kitten.visible=false;
+  F.grp.add(F.kitten);
+  /* peeking ears, white geometry tinted per kitten */
+  var eparts=[];
+  function eadd(g,dx,dy,dz){
+    g.translate(dx,dy,dz);
+    eparts.push(umb137Paint(g,0xffffff));}
+  var earL=new THREE.ConeGeometry(0.085,0.20,8);
+  earL.rotateZ(0.22);eadd(earL,-0.11,0.10,0);
+  var earR=new THREE.ConeGeometry(0.085,0.20,8);
+  earR.rotateZ(-0.22);eadd(earR,0.11,0.10,0);
+  var brow=new THREE.SphereGeometry(0.17,14,10);
+  brow.scale(1.05,0.55,0.95);eadd(brow,0,-0.02,0);
+  F.ears=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(eparts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.0}));
+  F.ears.visible=false;
+  F.grp.add(F.ears);
+  /* paw-print markers for checked spots */
+  F.paws=new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.16,0.16,0.025,14),
+    new THREE.MeshStandardMaterial({color:0xe85d8a,
+      roughness:0.7,metalness:0.0}),6);
+  F.paws.count=0;
+  F.grp.add(F.paws);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*4.0;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*4.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.0,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);}
+function hide219SyncPaws(){
+  var F=HIDE219;
+  if(!F.paws)return;
+  var m=new THREE.Matrix4(),n=0;
+  F.spots.forEach(function(sp,i){
+    if(!F.checked[i])return;
+    var d=Math.hypot(sp.x,sp.z)||1;
+    m.makeTranslation(sp.x-sp.x/d*0.85,0.07,
+      sp.z-sp.z/d*0.85);
+    F.paws.setMatrixAt(n++,m);});
+  F.paws.count=n;
+  F.paws.instanceMatrix.needsUpdate=true;}
+function hide219Hide(nextIdx){
+  var F=HIDE219;
+  if(nextIdx==null){
+    do{nextIdx=Math.floor(Math.random()*6);}
+    while(nextIdx===F.hideIdx);}
+  F.hideIdx=nextIdx;
+  F.checked={};
+  F.popT=0;
+  F.meowT=0.9;
+  F.peekT=4.5;F.peek=0;
+  if(F.kitten)F.kitten.visible=false;
+  hide219SyncPaws();}
+function hide219Reset(){
+  var F=HIDE219;
+  F.phase='idle';F.t=0;F.found=0;F.wrong=0;
+  F.hideIdx=-1;F.checked={};F.popT=0;
+  F.msgT=0;F.sparkT=0;F.peek=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.kitten)F.kitten.visible=false;
+  if(F.ears)F.ears.visible=false;
+  hide219SyncPaws();
+  hide219DrawSign();}
+function hide219Finish(ok){
+  var F=HIDE219,kit=hide219Kit();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kit.k];
+    F.seen[kit.k]=1;
+    F.done++;
+    if(F.wrong===0)F.perfects++;
+    F.msg='🙀 '+kit.name+'找到三次'
+      +(F.wrong===0?'・完美尋貓!':'・猜錯 '+F.wrong+' 次')
+      +(got?'・小貓圖鑑 '+hide219N()+'/6':'')
+      +'・'+kit.cat;
+    F.lastResult='found-all-'+kit.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    hide219Save();
+  }else{
+    F.msg='🙀 猜錯三次了・守場貓把'+kit.name
+      +'叫出來・下次聽仔細喵';
+    F.lastResult='fail-'+kit.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  hide219DrawSign();
+  updateRidePrompt();}
+function hide219Start(){
+  var F=HIDE219;
+  F.kitIdx=hide219Pick();
+  F.phase='play';F.t=0;
+  F.found=0;F.wrong=0;F.msgT=0;
+  F.hideIdx=-1;
+  /* rebuild the kitten in this game's colours */
+  if(F.grp&&F.kitten){
+    F.grp.remove(F.kitten);
+    F.kitten.geometry.dispose();
+    F.kitten.material.dispose();
+    F.kitten=see172CatMesh(hide219Kit().body,
+      hide219Kit().patch);
+    F.kitten.scale.set(0.95,0.95,0.95);
+    F.kitten.visible=false;
+    F.grp.add(F.kitten);}
+  if(F.ears)F.ears.material.color.setHex(
+    hide219Kit().body);
+  hide219Hide();
+  F.lastResult='start-'+hide219Kit().k;
+  F.msg='🙀 '+hide219Kit().name
+    +'躲起來了・聽喵聲大小找找看喵';
+  F.msgT=3.4;
+  vend123Tone('triangle',hide219Kit().pitch,
+    hide219Kit().pitch*0.78,0.30,0.026,0.15);
+  hide219DrawSign();
+  updateRidePrompt();}
+function hide219Press(){
+  var F=HIDE219;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.219: mute-island prop */
+  hide219Build();
+  var px=X(player.px)-F.x,pz=Z(player.py)-F.z;
+  var dc=Math.hypot(px,pz);
+  if(F.phase==='play'){
+    if(dc>5.6||hide219Paused())return false;
+    if(F.popT>0){
+      F.msg='🙀 找到了・等小貓再躲好喵';
+      F.msgT=1.6;F.lastResult='hint-pop';
+      updateRidePrompt();return true;}
+    var best=-1,bd=1.45;
+    F.spots.forEach(function(sp,i){
+      var d=Math.hypot(px-sp.x,pz-sp.z);
+      if(d<bd){bd=d;best=i;}});
+    if(best<0){
+      F.msg='🙀 走到藏身處旁・按(E)查看喵';
+      F.msgT=2.2;F.lastResult='hint-spot';
+      updateRidePrompt();return true;}
+    var sp=F.spots[best];
+    if(F.checked[best]){
+      F.msg='🙀 '+sp.name+'已經看過了・沒有小貓喵';
+      F.msgT=1.8;F.lastResult='hint-checked';
+      updateRidePrompt();return true;}
+    if(best===F.hideIdx){
+      F.found++;
+      F.popT=1.4;
+      F.lastResult='found-'+F.found;
+      if(F.kitten){
+        F.kitten.position.set(sp.x,sp.top,sp.z);
+        F.kitten.rotation.y=Math.atan2(
+          -(px-sp.x),-(pz-sp.z))+Math.PI/2;
+        F.kitten.visible=true;}
+      if(F.ears)F.ears.visible=false;
+      F.msg='🙀 找到'+hide219Kit().name+'了（'
+        +F.found+'/3）喵';
+      F.msgT=2.6;F.catT=0.6;
+      vend123Tone('triangle',hide219Kit().pitch*1.25,
+        hide219Kit().pitch,0.28,0.032,0);
+      [988,1319].forEach(function(f,i){
+        vend123Tone('triangle',f,f,0.5,0.026,
+          0.18+i*0.16);});
+      hide219DrawSign();
+      updateRidePrompt();
+      return true;}
+    F.checked[best]=1;
+    F.wrong++;
+    F.shakeT=0.7;
+    F.lastResult='wrong-'+F.wrong;
+    F.msg='🙀 '+sp.name+'沒有小貓（猜錯 '
+      +F.wrong+'/3）・再聽聽喵聲喵';
+    F.msgT=2.6;
+    vend123Noise(0.18,'lowpass',420,160,0.9,0.06,0);
+    vend123Tone('sine',330,247,0.35,0.026,0.05);
+    hide219SyncPaws();
+    hide219DrawSign();
+    updateRidePrompt();
+    if(F.wrong>=3){
+      var hs=F.spots[F.hideIdx];
+      if(F.kitten){
+        F.kitten.position.set(hs.x,hs.top,hs.z);
+        F.kitten.visible=true;}
+      if(F.ears)F.ears.visible=false;
+      hide219Finish(false);}
+    return true;}
+  if(F.phase==='done')return dc<5.6;
+  var rd=Math.hypot(px+3.55,pz);
+  if(rd>2.9)return false;
+  if(F.phase==='idle'){hide219Start();return true;}
+  return false;}
+function hide219Update(dt){
+  var F=HIDE219;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.219: never in the city */
+  if(!F.inScene&&(X(player.px)<-43||X(player.px)>9
+      ||Z(player.py)<-32||Z(player.py)>20))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    hide219Build();
+    if(!F.inScene){scene.add(F.grp);F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);F.inScene=false;}
+    /* a finished game still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2)hide219Reset();}
+    return;}
+  var now=performance.now();
+  var paused=hide219Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.shakeT>0)F.shakeT-=dt;
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.2){
+        hide219Reset();
+        updateRidePrompt();}}
+    if(F.phase==='play'){
+      if(F.popT>0){
+        F.popT-=dt;
+        if(F.popT<=0){
+          F.popT=0;
+          if(F.found>=3)hide219Finish(true);
+          else{
+            hide219Hide();
+            F.msg='🙀 小貓又躲起來了・再聽喵聲喵';
+            F.msgT=2.4;
+            updateRidePrompt();}}}
+      else{
+        /* periodic meow, volume by loudness tier */
+        F.meowT-=dt;
+        if(F.meowT<=0){
+          F.meows++;
+          var tier=hide219Tier();
+          var vol=[0.007,0.013,0.024,0.036][tier]
+            *(hide219Rain()?0.6:1);
+          vend123Tone('triangle',hide219Kit().pitch,
+            hide219Kit().pitch*0.78,0.30,vol,0);
+          if(tier>=3)vend123Tone('triangle',
+            hide219Kit().pitch*1.08,
+            hide219Kit().pitch*0.85,0.24,vol*0.8,0.38);
+          F.meowT=hide219Rain()?3.1:2.3;}
+        /* ears peek over the hiding spot */
+        if(F.peek>0){
+          F.peek-=dt;
+          if(F.peek<=0)F.peekT=6.5;}
+        else{
+          F.peekT-=dt;
+          if(F.peekT<=0)F.peek=0.9;}}}}
+  /* ears pose at the hiding spot */
+  if(F.ears){
+    var show=F.phase==='play'&&F.popT===0
+      &&F.peek>0&&!paused;
+    F.ears.visible=show;
+    if(show&&F.hideIdx>=0){
+      var sp=F.spots[F.hideIdx];
+      var pu=1-F.peek/0.9;
+      var lift=Math.sin(Math.min(1,pu)*Math.PI);
+      F.ears.position.set(sp.x,
+        sp.top-0.10+lift*0.16,sp.z);
+      F.ears.rotation.y=Math.atan2(
+        px-(F.x+sp.x),pz-(F.z+sp.z));}}
+  /* kitten hop while popped out / done */
+  if(F.kitten&&F.kitten.visible){
+    var hs=F.hideIdx>=0?F.spots[F.hideIdx]:null;
+    if(hs)F.kitten.position.y=hs.top
+      +Math.abs(Math.sin(now*0.012))*0.14;}
+  /* keeper hop/shake */
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.08:0;
+  if(F.keeper){
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;
+    F.keeper.rotation.y=F.shakeT>0
+      ?Math.sin(now*0.05)*0.35:0;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__hide219state=function(){
+  var F=HIDE219;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    kitten:F.phase==='idle'?null:hide219Kit().k,
+    hideIdx:F.hideIdx,found:F.found,
+    wrong:F.wrong,
+    checked:Object.keys(F.checked).map(Number),
+    tier:hide219Tier(),meows:F.meows,
+    popT:Math.round(F.popT*100)/100,
+    paused:hide219Paused(),
+    done:F.done,n:hide219N(),
+    lastResult:F.lastResult,
+    spots:F.spots.map(function(sp){
+      return {k:sp.k,x:F.x+sp.x,z:F.z+sp.z};}),
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100}};};
+
+
+
+/* ---- v0.10.220 north-east lawn cat kite-spool
+   repair (interaction loop; stacked after
+   v0.10.219 west-lawn hide-and-seek; takes the
+   previous round's candidate, new mechanism --
+   watch-and-repeat memory sequence plus a
+   winding finale, not meow-loudness search,
+   not tilt-pad shadow steering, not net-haul
+   sorting, not balance counterweight, not
+   ant-divert, not push-collect, not
+   body-catching, not sweep-timing; the city
+   harbour lighthouse was passed over: the
+   quay west edge is the ferry berth and the
+   east half holds the v0.10.217 sorting
+   table, no 4.5m-clear spot) ----
+   Site: north-east lawn strip between the
+   shop north wall (z-14.29) and the north
+   gravel path (z-18.6), bench centre
+   (9.5,-15.3): 6.6m from the yarn ball
+   (15.5,-12.5), 7.2m from the laundry line
+   (4,-20), 8.8m from the star deck (11,-24),
+   11.6m from the radio (14.8,-5); sign and
+   standing ring on the lawn north of the
+   bench, path kept clear, shop door/platform
+   far south/east, no collider added, no
+   expansion. v204 shrub/stone scatter gains
+   a 3.2m clearing at the bench.
+   Sign facing north toward the path approach
+   (single-sided canvas text, not mirrored),
+   keeper cat on a crate north-east of the bench
+   facing north, three coloured thread
+   bobbins on the bench (red/blue/yellow),
+   kite resting on the bench west end, spool
+   stand east of the bench.
+   Play: E at the ring starts a repair -- the
+   keeper cat demonstrates a four-step bobbin
+   order (each bobbin flashes and chimes its
+   own pitch); the player then walks to the
+   bobbins and presses E in the same order.
+   A wrong bobbin counts a mistake and the
+   keeper demonstrates again; three mistakes
+   end the repair and the keeper fixes it
+   alone (no atlas entry, retry allowed).
+   Sequence done, the line is untangled:
+   stand at the east spool stand and press E
+   to wind, the kite climbs on its line with
+   every wind; wind it fully up to complete.
+   Six kite patterns (carp/butterfly/sakura/
+   star/watermelon/octopus, unseen first) into
+   an atlas, zero mistakes is a perfect
+   repair; rain-wet line needs two extra
+   winds. Atlas/completions/perfects persist
+   in localStorage; walking beyond 11m freezes
+   the repair paused (no demonstration while
+   absent), returning resumes; finish/fail
+   resets the bench. City-island update
+   early-outs and E never dispatches it there
+   (mute-island prop), fullscreen map gains a
+   kite-spool marker.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: bench+sign posts+ring+crate+
+   spool stand+tools merged to one vertex-
+   colour mesh, three bobbins one small merged
+   mesh each (emissive flash), spool one
+   merged mesh, kite diamond+tail two draws,
+   line one scaled cylinder, sign canvas
+   redrawn only when displayed values change,
+   11 draws in scene, lazy-built and
+   scene-removed beyond 26m (a finished repair
+   still resets while far), prompt scan
+   north-east band-gated, sparkles only on
+   completion, no new light, no new assets. */
+var SPOOL220={x:9.5,z:-15.3,gy:0.02,px:0,py:0,
+  spx:0,spy:0,built:false,inScene:false,
+  phase:'idle',t:0,kindIdx:0,seq:[],seqIdx:0,
+  watchIdx:0,watchT:0,flash:-1,flashT:0,
+  wrong:0,wind:0,windNeed:5,spinV:0,
+  kiteH:0,catT:0,shakeT:0,sparkT:0,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,bobbins:[],spool:null,
+  kite:null,kiteCv:null,kiteTex:null,line:null,
+  spark:null,sparkPos:null,
+  bob:[
+   {k:'red',name:'🔴 紅線軸',x:-1.0,col:0xe2543e,
+    pitch:660},
+   {k:'blue',name:'🔵 藍線軸',x:0,col:0x3e7ea6,
+    pitch:880},
+   {k:'yellow',name:'🟡 黃線軸',x:1.0,col:0xf2b83c,
+    pitch:990}],
+  kinds:[
+   {k:'carp',name:'🐟 鯉魚風箏',bg:'#e2543e',
+    motif:'🐟',cat:'鯉魚游上天了喵'},
+   {k:'butterfly',name:'🦋 蝴蝶風箏',bg:'#7a5fb8',
+    motif:'🦋',cat:'蝴蝶翅膀修好了喵'},
+   {k:'sakura',name:'🌸 櫻花風箏',bg:'#f6b8cc',
+    motif:'🌸',cat:'櫻花在天上開了喵'},
+   {k:'star',name:'⭐ 星星風箏',bg:'#2c4a7a',
+    motif:'⭐',cat:'星星白天也亮喵'},
+   {k:'melon',name:'🍉 西瓜風箏',bg:'#4e9b5a',
+    motif:'🍉',cat:'西瓜飛起來了喵'},
+   {k:'octopus',name:'🐙 章魚風箏',bg:'#e88a3c',
+    motif:'🐙',cat:'章魚八隻腳都順了喵'}]};
+SPOOL220.px=50+SPOOL220.x/SX;
+SPOOL220.py=50+SPOOL220.z/SZ;
+SPOOL220.spx=50+SPOOL220.x/SX;
+SPOOL220.spy=50+(SPOOL220.z-1.45)/SZ;
+try{var _s220=JSON.parse(
+    localStorage.getItem('spool220')||'{}');
+  SPOOL220.seen=_s220.seen||{};
+  SPOOL220.done=_s220.done||0;
+  SPOOL220.perfects=_s220.perfects||0;
+  }catch(e){}
+window.__spool220=SPOOL220;
+function spool220Save(){
+  try{localStorage.setItem('spool220',
+    JSON.stringify({seen:SPOOL220.seen,
+      done:SPOOL220.done,
+      perfects:SPOOL220.perfects}));}catch(e){}}
+function spool220N(){
+  return Object.keys(SPOOL220.seen).length;}
+function spool220Kind(){
+  return SPOOL220.kinds[SPOOL220.kindIdx];}
+function spool220Pick(){
+  for(var i=0;i<SPOOL220.kinds.length;i++)
+    if(!SPOOL220.seen[SPOOL220.kinds[i].k])return i;
+  return SPOOL220.done%SPOOL220.kinds.length;}
+function spool220Rain(){
+  return typeof WX!=='undefined'&&WX.rain>0.35;}
+function spool220Paused(){
+  var F=SPOOL220;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function spool220Dots(){
+  var F=SPOOL220,s='';
+  for(var i=0;i<F.seq.length;i++)
+    s+=i<F.seqIdx?'●':'○';
+  return s;}
+function spool220Label(){
+  var F=SPOOL220;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(spool220Paused())
+    return '🪁 風箏維修等你回來・線還纏著喵';
+  if(F.phase==='watch')
+    return '🪁 看守店貓示範線軸順序・記好喔喵';
+  if(F.phase==='repeat')
+    return '🪁 照順序按線軸 '+spool220Dots()
+      +'・按錯 '+F.wrong+'/3';
+  if(F.phase==='wind')
+    return '🪁 線順開了・到東邊線軸架按(E)收線 '
+      +F.wind+'/'+F.windNeed;
+  if(F.phase==='done')return F.msg;
+  return '🪁 貓咪風箏線軸維修・按(E)開始'
+    +'・風箏圖鑑 '+spool220N()+'/6';}
+function spool220DrawKite(){
+  var F=SPOOL220;
+  if(!F.kiteCv)return;
+  var g=F.kiteCv.getContext('2d'),kd=spool220Kind();
+  g.clearRect(0,0,256,384);
+  g.fillStyle=kd.bg;g.fillRect(0,0,256,384);
+  g.strokeStyle='#fdf6e8';g.lineWidth=14;
+  g.strokeRect(10,10,236,364);
+  g.strokeStyle='rgba(253,246,232,.55)';
+  g.lineWidth=5;
+  g.beginPath();g.moveTo(128,0);g.lineTo(128,384);
+  g.moveTo(0,150);g.lineTo(256,150);g.stroke();
+  g.textAlign='center';
+  g.font='120px sans-serif';
+  g.fillText(kd.motif,128,215);
+  if(F.kiteTex)F.kiteTex.needsUpdate=true;}
+function spool220DrawSign(){
+  var F=SPOOL220;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#3e7ea6';
+  g.strokeRect(8,8,624,304);
+  /* little diamond kite with a bow tail */
+  g.fillStyle=spool220Kind().bg;
+  g.beginPath();g.moveTo(320,168);g.lineTo(372,222);
+  g.lineTo(320,292);g.lineTo(268,222);
+  g.closePath();g.fill();
+  g.strokeStyle='#8a6a3b';g.lineWidth=4;
+  g.beginPath();g.moveTo(320,168);g.lineTo(320,292);
+  g.moveTo(268,222);g.lineTo(372,222);g.stroke();
+  g.fillStyle='#4e2438';g.textAlign='center';
+  g.font='bold 54px sans-serif';
+  g.fillText('🪁 風箏線軸維修',320,62);
+  g.font='bold 36px sans-serif';g.fillStyle='#2c5a7a';
+  if(F.phase==='watch'){
+    g.fillText('看示範・記住線軸順序',320,112);
+  }else if(F.phase==='repeat'){
+    g.fillText('照順序按 '+spool220Dots()
+      +'・按錯 '+F.wrong+' / 3',320,112);
+  }else if(F.phase==='wind'){
+    g.fillText('收線 '+F.wind+' / '+F.windNeed
+      +'・風箏要飛了',320,112);
+  }else if(F.phase==='done'){
+    g.fillText(spool220Kind().name+'・風箏圖鑑 '
+      +spool220N()+' / 6',320,112);
+  }else{
+    g.fillText('記住順序・把纏住的線解開',320,112);
+    g.font='bold 34px sans-serif';g.fillStyle='#4e2438';
+    g.fillText('風箏圖鑑 '+spool220N()+' / 6',320,306);}}
+function spool220SyncSign(){
+  var F=SPOOL220;
+  var key=F.phase+'|'+F.seqIdx+'|'+F.wind+'|'
+    +F.wrong+'|'+spool220N()+'|'+F.kindIdx;
+  if(key!==F.signKey){F.signKey=key;
+    spool220DrawSign();}}
+function spool220Build(){
+  var F=SPOOL220;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,14,10);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* work bench: top, legs, lower shelf */
+  box(2.7,0.09,0.85,0,0.76,0,0x9a6a44);
+  box(2.78,0.05,0.92,0,0.83,0,0x7c5330);
+  [[-1.22,-0.32],[1.22,-0.32],[-1.22,0.32],
+   [1.22,0.32]].forEach(function(p){
+    box(0.09,0.72,0.09,p[0],0.36,p[1],0x6e4a2c);});
+  box(2.5,0.05,0.7,0,0.22,0,0x8a6a3b);
+  /* spare line balls + glue pot + scissors */
+  sph(0.11,-0.55,0.34,-0.15,0xe2543e);
+  sph(0.10,-0.30,0.33,0.12,0x3e7ea6);
+  sph(0.09,0.62,0.32,-0.10,0xf2b83c);
+  cyl(0.09,0.11,0.16,12,0.42,0.93,0.24,0xfdf6e8);
+  cyl(0.095,0.095,0.03,12,0.42,1.02,0.24,0xe85d8a);
+  box(0.30,0.02,0.045,-0.42,0.87,0.26,0xb8c4cc,
+    0,0,0.5);
+  box(0.30,0.02,0.045,-0.42,0.87,0.26,0xb8c4cc,
+    0,0,-0.35);
+  /* tangled line loops on the bench */
+  [[-0.15,0.10,0.16],[0.18,-0.08,0.13],
+   [0.02,0.22,0.10]].forEach(function(p){
+    var loop=new THREE.TorusGeometry(p[2],0.016,
+      6,20);
+    loop.rotateX(Math.PI/2);
+    add(loop,p[0],0.87,p[1],0xfdf6e8);});
+  /* bobbin stands (bobbins themselves separate) */
+  F.bob.forEach(function(b){
+    cyl(0.16,0.19,0.05,14,b.x,0.88,0.05,0x6e4a2c);
+    cyl(0.025,0.025,0.30,8,b.x,1.02,0.05,0x555555);});
+  /* keeper crate north-east + cushion */
+  box(0.52,0.40,0.52,2.35,0.20,-0.95,0x9a6a44);
+  box(0.58,0.06,0.58,2.35,0.43,-0.95,0x7c5330);
+  cyl(0.30,0.34,0.09,16,2.35,0.50,-0.95,0xbfe6f2);
+  /* spool stand east: base, post, fork */
+  cyl(0.30,0.36,0.08,16,1.85,0.04,0.05,0x6e4a2c);
+  box(0.09,1.0,0.09,1.85,0.54,0.05,0x8a6a3b);
+  box(0.07,0.22,0.07,1.85,1.12,-0.10,0x6e4a2c);
+  box(0.07,0.22,0.07,1.85,1.12,0.20,0x6e4a2c);
+  /* sign posts north-west (clear of the bench
+     sightline so bobbin flashes stay visible
+     from the ring) + standing ring */
+  box(0.08,1.46,0.08,-3.10,0.73,-0.95,0x6e4a2c);
+  box(0.08,1.46,0.08,-1.60,0.73,-0.95,0x6e4a2c);
+  box(1.66,0.07,0.07,-2.35,1.50,-0.95,0x3e7ea6);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,0,0.035,-1.45,0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing north (path approach) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-2.35,1.05,-1.01);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  spool220DrawSign();
+  /* keeper cat on the crate, facing north */
+  F.keeper=see172CatMesh(0xf6e3c8,0x3e7ea6);
+  F.keeper.position.set(2.35,0.55,-0.95);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI/2;
+  F.grp.add(F.keeper);
+  /* three bobbins, emissive flash per bobbin */
+  F.bobbins=F.bob.map(function(b){
+    var bp=[];
+    function badd(g,dy,col){
+      g.translate(0,dy,0);
+      bp.push(umb137Paint(g,col));}
+    badd(new THREE.CylinderGeometry(0.15,0.15,
+      0.05,16),-0.14,0x9a6a44);
+    badd(new THREE.CylinderGeometry(0.15,0.15,
+      0.05,16),0.14,0x9a6a44);
+    badd(new THREE.CylinderGeometry(0.105,0.105,
+      0.24,16),0,b.col);
+    [-0.07,0,0.07].forEach(function(dy){
+      var ring=new THREE.TorusGeometry(0.108,0.014,
+        6,18);
+      ring.rotateX(Math.PI/2);
+      badd(ring,dy,0xfdf6e8);});
+    var m=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(bp),
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.7,
+        metalness:0.02,emissive:b.col,
+        emissiveIntensity:0}));
+    m.position.set(b.x,1.06,0.05);
+    m.castShadow=true;
+    F.grp.add(m);
+    return m;});
+  /* spool on its stand, spins while winding */
+  var spp=[];
+  function sadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    spp.push(umb137Paint(g,col));}
+  var core=new THREE.CylinderGeometry(0.11,0.11,
+    0.26,14);
+  core.rotateX(Math.PI/2);
+  sadd(core,0,0,0,0xfdf6e8);
+  [-0.15,0.15].forEach(function(dz){
+    var fl=new THREE.CylinderGeometry(0.19,0.19,
+      0.04,18);
+    fl.rotateX(Math.PI/2);
+    sadd(fl,0,0,dz,0x9a6a44);});
+  var crank=new THREE.BoxGeometry(0.05,0.30,0.05);
+  sadd(crank,0,0.13,0.24,0x555555);
+  var grip=new THREE.CylinderGeometry(0.035,0.035,
+    0.16,10);
+  grip.rotateX(Math.PI/2);
+  sadd(grip,0,0.28,0.30,0xe2543e);
+  F.spool=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(spp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.75,metalness:0.03}));
+  F.spool.position.set(1.85,1.18,0.05);
+  F.spool.castShadow=true;
+  F.grp.add(F.spool);
+  /* kite: canvas diamond + sticks/bow tail */
+  F.kiteCv=document.createElement('canvas');
+  F.kiteCv.width=256;F.kiteCv.height=384;
+  F.kiteTex=new THREE.CanvasTexture(F.kiteCv);
+  F.kiteTex.colorSpace=THREE.SRGBColorSpace;
+  F.kiteTex.repeat.set(1/0.9,1/1.4);
+  F.kiteTex.offset.set(0.5,0.75/1.4);
+  spool220DrawKite();
+  var shape=new THREE.Shape();
+  shape.moveTo(0,0.65);shape.lineTo(0.45,0);
+  shape.lineTo(0,-0.75);shape.lineTo(-0.45,0);
+  shape.closePath();
+  var diamond=new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshStandardMaterial({map:F.kiteTex,
+      roughness:0.65,metalness:0.0,
+      side:THREE.DoubleSide,emissive:0xffffff,
+      emissiveMap:F.kiteTex,emissiveIntensity:0.06}));
+  diamond.castShadow=true;
+  var tp=[];
+  function tadd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    tp.push(umb137Paint(g,col));}
+  tadd(new THREE.BoxGeometry(0.035,1.42,0.02),
+    0,-0.05,-0.02,0x8a6a3b);
+  tadd(new THREE.BoxGeometry(0.92,0.035,0.02),
+    0,0,-0.02,0x8a6a3b);
+  for(var i=0;i<5;i++){
+    var bow=new THREE.ConeGeometry(0.075,0.16,4);
+    bow.rotateZ(i%2?0.7:-0.7);
+    tadd(bow,(i%2?0.07:-0.07),-0.92-i*0.22,-0.02,
+      [0xe2543e,0xf2b83c,0x3e7ea6,0xf6b8cc,
+       0x4e9b5a][i]);}
+  var tail=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(tp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.8,metalness:0.0,
+      side:THREE.DoubleSide}));
+  F.kite=new THREE.Group();
+  F.kite.add(diamond);F.kite.add(tail);
+  F.grp.add(F.kite);
+  /* line from spool to kite, scaled cylinder */
+  F.line=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.008,0.008,1,5),
+    new THREE.MeshBasicMaterial({color:0xfdf6e8}));
+  F.line.visible=false;
+  F.grp.add(F.line);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.0-0.8;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.4,-0.6);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  spool220PoseKite(0);}
+function spool220PoseKite(now){
+  var F=SPOOL220;
+  if(!F.kite)return;
+  var flying=F.phase==='wind'
+    ||(F.phase==='done'&&F.kiteH>0.5);
+  if(flying){
+    var sway=Math.sin(now*0.0016)*0.35;
+    var kx=-0.5+sway;
+    var ky=1.35+F.kiteH
+      +Math.sin(now*0.0023)*0.12;
+    var kz=-1.7-Math.cos(now*0.0013)*0.25;
+    if(F.phase==='done'){
+      kx+=Math.sin(now*0.004)*0.8;
+      ky+=Math.cos(now*0.004)*0.35;}
+    F.kite.position.set(kx,ky,kz);
+    F.kite.rotation.set(-0.28,
+      Math.sin(now*0.0016)*0.3,
+      Math.sin(now*0.0021)*0.18);
+  }else{
+    /* resting tilted on the bench west end */
+    F.kite.position.set(-1.62,1.28,0.18);
+    F.kite.rotation.set(-0.42,0.35,0.12);}
+  if(F.line){
+    F.line.visible=flying;
+    if(flying){
+      var a=new THREE.Vector3(1.85,1.24,0.05);
+      var b=F.kite.position.clone();
+      var dir=b.clone().sub(a);
+      var len=dir.length();
+      F.line.position.copy(a).add(b)
+        .multiplyScalar(0.5);
+      F.line.scale.set(1,len,1);
+      F.line.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0,1,0),
+        dir.normalize());}}}
+function spool220Reset(){
+  var F=SPOOL220;
+  F.phase='idle';F.t=0;F.seq=[];F.seqIdx=0;
+  F.watchIdx=0;F.flash=-1;F.wrong=0;
+  F.wind=0;F.kiteH=0;F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  spool220PoseKite(0);
+  spool220SyncSign();}
+function spool220Finish(ok){
+  var F=SPOOL220,kd=spool220Kind();
+  F.phase='done';F.t=0;F.flash=-1;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    if(F.wrong===0)F.perfects++;
+    F.msg='🪁 '+kd.name+'飛起來了'
+      +(F.wrong===0?'・完美維修!':'・按錯 '+F.wrong+' 次')
+      +(got?'・風箏圖鑑 '+spool220N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    spool220Save();
+  }else{
+    F.msg='🪁 按錯三次了・守店貓自己把線解開'
+      +'・下次記仔細喵';
+    F.lastResult='fail-'+kd.k;
+    F.kiteH=0;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  spool220SyncSign();
+  updateRidePrompt();}
+function spool220Watch(){
+  var F=SPOOL220;
+  F.phase='watch';
+  F.watchIdx=0;F.watchT=0.55;F.flash=-1;
+  F.seqIdx=0;
+  spool220SyncSign();
+  updateRidePrompt();}
+function spool220Start(){
+  var F=SPOOL220;
+  F.kindIdx=spool220Pick();
+  F.wrong=0;F.wind=0;F.kiteH=0;F.msgT=0;
+  F.windNeed=spool220Rain()?7:5;
+  F.seq=[];
+  for(var i=0;i<4;i++){
+    var v;
+    do{v=Math.floor(Math.random()*3);}
+    while(i>=2&&v===F.seq[i-1]&&v===F.seq[i-2]);
+    F.seq.push(v);}
+  if(new Set(F.seq).size<2)F.seq[3]=(F.seq[0]+1)%3;
+  spool220DrawKite();
+  F.lastResult='start-'+spool220Kind().k;
+  F.msg='🪁 '+spool220Kind().name
+    +'的線纏住了・看守店貓示範順序喵';
+  F.msgT=3.2;
+  spool220Watch();}
+function spool220Flash(i){
+  var F=SPOOL220;
+  F.flash=i;F.flashT=0.5;
+  vend123Tone('triangle',F.bob[i].pitch,
+    F.bob[i].pitch,0.35,0.03,0);}
+function spool220Press(){
+  var F=SPOOL220;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.220: mute-island prop */
+  spool220Build();
+  var px=X(player.px)-F.x,pz=Z(player.py)-F.z;
+  var dc=Math.hypot(px,pz);
+  if(F.phase==='watch'||F.phase==='repeat'
+      ||F.phase==='wind'){
+    if(dc>5.6||spool220Paused())return false;
+    if(F.phase==='watch'){
+      F.msg='🪁 先看完示範・記住順序喵';
+      F.msgT=1.8;F.lastResult='hint-watch';
+      updateRidePrompt();return true;}
+    if(F.phase==='wind'){
+      var ds=Math.hypot(px-1.85,pz-0.05);
+      if(ds>1.4){
+        F.msg='🪁 到東邊線軸架旁・按(E)收線喵';
+        F.msgT=2.0;F.lastResult='hint-spool';
+        updateRidePrompt();return true;}
+      F.wind++;
+      F.spinV=9;
+      F.kiteH=4.4*F.wind/F.windNeed;
+      F.lastResult='wind-'+F.wind;
+      F.catT=0.4;
+      vend123Noise(0.16,'bandpass',900,1400,1.2,
+        0.05,0);
+      vend123Tone('triangle',520+F.wind*70,
+        620+F.wind*70,0.22,0.026,0);
+      spool220SyncSign();
+      updateRidePrompt();
+      if(F.wind>=F.windNeed)spool220Finish(true);
+      return true;}
+    /* repeat: nearest bobbin */
+    var best=-1,bd=1.15;
+    F.bob.forEach(function(b,i){
+      var d=Math.hypot(px-b.x,pz-0.05);
+      if(d<bd){bd=d;best=i;}});
+    if(best<0){
+      F.msg='🪁 走到線軸旁・照順序按(E)喵';
+      F.msgT=2.0;F.lastResult='hint-bobbin';
+      updateRidePrompt();return true;}
+    if(best===F.seq[F.seqIdx]){
+      spool220Flash(best);
+      F.seqIdx++;
+      F.lastResult='step-'+F.seqIdx;
+      F.catT=0.35;
+      if(F.seqIdx>=F.seq.length){
+        F.phase='wind';F.wind=0;F.kiteH=0.35;
+        F.msg='🪁 順序對了・線解開了・去收線喵';
+        F.msgT=2.8;
+        F.lastResult='untangled';
+        [988,1319].forEach(function(f,i){
+          vend123Tone('triangle',f,f,0.5,0.026,
+            i*0.16);});}
+      spool220SyncSign();
+      updateRidePrompt();
+      return true;}
+    F.wrong++;
+    F.shakeT=0.7;
+    F.flash=best;F.flashT=0.5;
+    F.lastResult='wrong-'+F.wrong;
+    vend123Tone('sine',330,247,0.35,0.026,0);
+    if(F.wrong>=3){
+      spool220SyncSign();
+      spool220Finish(false);
+      return true;}
+    F.msg='🪁 按錯了（'+F.wrong+'/3）・守店貓再示範一次喵';
+    F.msgT=2.6;
+    spool220Watch();
+    return true;}
+  if(F.phase==='done')return dc<5.6;
+  var rd=Math.hypot(px,pz+1.45);
+  if(rd>2.9)return false;
+  if(F.phase==='idle'){spool220Start();return true;}
+  return false;}
+function spool220Update(dt){
+  var F=SPOOL220;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.220: never in the city */
+  if(!F.inScene&&(X(player.px)<-16.5
+      ||X(player.px)>35.5||Z(player.py)<-41.3
+      ||Z(player.py)>10.7))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    spool220Build();
+    if(!F.inScene){scene.add(F.grp);F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);F.inScene=false;}
+    /* a finished repair still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)spool220Reset();}
+    return;}
+  var now=performance.now();
+  var paused=spool220Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.shakeT>0)F.shakeT-=dt;
+    if(F.flashT>0){
+      F.flashT-=dt;
+      if(F.flashT<=0)F.flash=-1;}
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        spool220Reset();
+        updateRidePrompt();}}
+    if(F.phase==='watch'){
+      F.watchT-=dt;
+      if(F.watchT<=0){
+        if(F.watchIdx<F.seq.length){
+          spool220Flash(F.seq[F.watchIdx]);
+          F.watchIdx++;
+          F.watchT=0.78;
+        }else{
+          F.phase='repeat';F.seqIdx=0;
+          F.msg='🪁 換你了・照剛才的順序按線軸喵';
+          F.msgT=2.6;
+          F.lastResult='repeat';
+          spool220SyncSign();
+          updateRidePrompt();}}}}
+  /* bobbin flash pose */
+  F.bobbins.forEach(function(m,i){
+    var on=F.flash===i&&!paused;
+    var s=on?1.22:1;
+    m.scale.set(s,s,s);
+    m.material.emissiveIntensity=on?0.85:0;
+    m.rotation.y+=dt*(on?7:0.25);});
+  /* spool spin while winding */
+  if(F.spool&&F.spinV>0&&!paused){
+    F.spool.rotation.z-=F.spinV*dt;
+    F.spinV=Math.max(0,F.spinV-dt*7);}
+  spool220PoseKite(now);
+  /* keeper hop/shake */
+  var hop=F.catT>0
+    ?Math.abs(Math.sin(now*0.014))*0.08:0;
+  if(F.keeper){
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;
+    F.keeper.rotation.y=Math.PI/2+(F.shakeT>0
+      ?Math.sin(now*0.05)*0.35:0);}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__spool220state=function(){
+  var F=SPOOL220;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    kind:F.phase==='idle'?null:spool220Kind().k,
+    seq:F.seq.slice(),seqIdx:F.seqIdx,
+    watchIdx:F.watchIdx,flash:F.flash,
+    wrong:F.wrong,wind:F.wind,
+    windNeed:F.windNeed,
+    kiteH:Math.round(F.kiteH*100)/100,
+    paused:spool220Paused(),
+    done:F.done,n:spool220N(),
+    lastResult:F.lastResult,
+    bobs:F.bob.map(function(b){
+      return {k:b.k,x:F.x+b.x,z:F.z+0.05};}),
+    spool:{x:F.x+1.85,z:F.z+0.05},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100}};};
+
+
 function nearInteract(){
   if(typeof CITY207!=='undefined'&&CITY207.active)
     return city207Near(); /* v0.10.207 */
@@ -57285,6 +60819,41 @@ function nearInteract(){
       :distM(player.px,player.py,ROLL214.spx,ROLL214.spy);
     if(dr2<(ROLL214.phase==='play'?6.5:3.4))
       consider('roll214',0,dr2-0.35,roll214Label());}
+  if(X(player.px)>12&&X(player.px)<19.5
+      &&Z(player.py)>17&&Z(player.py)<25.5){
+    var dfr=distM(player.px,player.py,
+      FREIGHT216.px,FREIGHT216.py);
+    if(dfr<(FREIGHT216.phase==='play'?3.4:3.2))
+      consider('freight216',0,dfr-0.9,
+        freight216Label());} /* v0.10.216 */
+  if(X(player.px)>-3&&X(player.px)<8
+      &&Z(player.py)>38&&Z(player.py)<50.5){
+    var dub=UMB218.phase==='play'
+      ||UMB218.phase==='return'
+      ?distM(player.px,player.py,UMB218.px,UMB218.py)
+      :distM(player.px,player.py,UMB218.spx,UMB218.spy);
+    if(dub<(UMB218.phase==='play'
+        ||UMB218.phase==='return'?4.8:2.6))
+      consider('umb218',0,dub-0.9,
+        umb218Label());} /* v0.10.218 */
+  if(X(player.px)>-22.5&&X(player.px)<-11.5
+      &&Z(player.py)>-12&&Z(player.py)<0){
+    var dh9=HIDE219.phase==='play'
+      ?distM(player.px,player.py,HIDE219.px,HIDE219.py)
+      :distM(player.px,player.py,HIDE219.spx,HIDE219.spy);
+    if(dh9<(HIDE219.phase==='play'?5.2:2.6))
+      consider('hide219',0,dh9-0.9,
+        hide219Label());} /* v0.10.219 */
+  if(X(player.px)>5.5&&X(player.px)<13.5
+      &&Z(player.py)>-19&&Z(player.py)<-12){
+    var dsp2=(SPOOL220.phase==='idle'
+        ||SPOOL220.phase==='done')
+      ?distM(player.px,player.py,SPOOL220.spx,SPOOL220.spy)
+      :distM(player.px,player.py,SPOOL220.px,SPOOL220.py);
+    if(dsp2<((SPOOL220.phase==='idle'
+        ||SPOOL220.phase==='done')?2.6:5.4))
+      consider('spool220',0,dsp2-0.9,
+        spool220Label());} /* v0.10.220 */
   if(X(player.px)<-16&&X(player.px)>-24&&Z(player.py)>29&&Z(player.py)<38){ /* v0.10.203 sand art */
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -57535,6 +61104,10 @@ function doInteract(it){
   if(it.kind==='sundial212')return sundial212Press();
   if(it.kind==='bubble213')return bubble213Press();
   if(it.kind==='roll214')return roll214Press();
+  if(it.kind==='freight216')return freight216Press(); /* v0.10.216 */
+  if(it.kind==='umb218')return umb218Press(); /* v0.10.218 */
+  if(it.kind==='hide219')return hide219Press(); /* v0.10.219 */
+  if(it.kind==='spool220')return spool220Press(); /* v0.10.220 */
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -58139,6 +61712,18 @@ function interactE(){
   if(typeof ROLL214!=='undefined'
       &&ROLL214.phase==='play'){
     if(roll214Press())return;}
+  if(typeof UMB218!=='undefined'
+      &&(UMB218.phase==='play'
+        ||UMB218.phase==='return')){
+    if(umb218Press())return;} /* v0.10.218 */
+  if(typeof HIDE219!=='undefined'
+      &&HIDE219.phase==='play'){
+    if(hide219Press())return;} /* v0.10.219 */
+  if(typeof SPOOL220!=='undefined'
+      &&(SPOOL220.phase==='watch'
+        ||SPOOL220.phase==='repeat'
+        ||SPOOL220.phase==='wind')){
+    if(spool220Press())return;} /* v0.10.220 */
   if(FISH136.state!=='idle'){
     if(FISH136.state==='wait'
       ||FISH136.state==='bite')fish136Press();
@@ -59567,6 +63152,7 @@ function frame(now){
   bus208Update(dt); /* v0.10.208 */
   ferry211Update(dt); /* v0.10.211 */
   picnic215Update(dt); /* v0.10.215 */
+  dock217Update(dt); /* v0.10.217 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
   fish136Update(dt); /* v0.10.136 */
@@ -59630,6 +63216,10 @@ function frame(now){
   sundial212Update(dt); /* v0.10.212 */
   bubble213Update(dt); /* v0.10.213 */
   roll214Update(dt); /* v0.10.214 */
+  freight216Update(dt); /* v0.10.216 */
+  umb218Update(dt); /* v0.10.218 */
+  hide219Update(dt); /* v0.10.219 */
+  spool220Update(dt); /* v0.10.220 */
   unstickPlayer();
   if(riding){
     updateDriving(dt,f,r);
@@ -59734,7 +63324,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.215',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.220',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
