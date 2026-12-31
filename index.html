@@ -27666,7 +27666,8 @@ var CITY207={active:false,built:false,grp:null,
   swapped:false,crossings:0,disposed:0,swept:0,
   cats:[],storeIdx:0,claps:0,msgEl:null,msgUntil:0,
   sweptObjs:[],sweptHeld:[],
-  sweepT:0,arrivals:0};
+  sweepT:0,arrivals:0,
+  b239:'idle',b239grp:null,fb239:null,b239tris:0};
 window.__city207=CITY207;
 function city207Msg(t){
   var C=CITY207;
@@ -27789,6 +27790,16 @@ function city207Build(){
   box(-9.7,0.85,14.9,0.07,1.5,0.07,0x3c444a);
   box(-9.7,1.62,14.9,0.22,0.22,0.22,0x22262b);
   box(-11.4,0.24,15.1,0.5,0.12,0.5,0xe2543e);
+  /* v0.10.239: buildings are the Blender city239.glb
+     (blender/city239.py, same plots/heights/palette/
+     sign bands/colliders).  The old procedural boxes
+     below are built into separate fallback arrays and
+     shown only until the GLB arrives -- or for good
+     if it fails, so the city never has missing towers.
+     Island base/avenues/platform/store/tower/harbour/
+     lamps/cats and every city interaction unchanged. */
+  var mainPos=pos,mainNor=nor,mainCol=col;
+  pos=[];nor=[];col=[];
   /* buildings: blocks avoiding avenues/park/harbour */
   var palette=[0xc9b8a3,0xa8b6c2,0xd6c4b2,0x9fb4a8,
     0xc4a9a0,0xb9c6d4,0xd9d0ba,0xa9a3c4];
@@ -27829,6 +27840,8 @@ function city207Build(){
       if(seed%3===0)
         box(bx,1.5,bz+sz/2+0.16,sx*0.8,0.9,0.3,
           [0xe2543e,0x2e9db8,0xf2a83c,0x7a5fd0][seed%4]);}}
+  var fbPos=pos,fbNor=nor,fbCol=col;
+  pos=mainPos;nor=mainNor;col=mainCol;
   /* convenience store west of platform, north of the
      park (r4 shot: at z34 it covered the tower spot) */
   box(12,2.1,26.5,7,4.2,6,0xf0ead8);
@@ -27884,7 +27897,24 @@ function city207Build(){
   var wins=new THREE.Mesh(wgeo,
     new THREE.MeshBasicMaterial({vertexColors:true,
       side:THREE.DoubleSide}));
-  grp.add(wins);
+  /* v0.10.239 fallback box buildings (hidden once the
+     Blender GLB is in; see city239Load) */
+  var fbGeo=new THREE.BufferGeometry();
+  fbGeo.setAttribute('position',
+    new THREE.Float32BufferAttribute(fbPos,3));
+  fbGeo.setAttribute('normal',
+    new THREE.Float32BufferAttribute(fbNor,3));
+  fbGeo.setAttribute('color',
+    new THREE.Float32BufferAttribute(fbCol,3));
+  var fbMesh=new THREE.Mesh(fbGeo,
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02}));
+  fbMesh.castShadow=true;fbMesh.receiveShadow=true;
+  var fbGrp=new THREE.Group();
+  fbGrp.add(fbMesh);fbGrp.add(wins);
+  fbGrp.visible=(C.b239!=='ready');
+  grp.add(fbGrp);C.fb239=fbGrp;
+  if(C.b239grp)grp.add(C.b239grp);
   /* station + store signs (canvas text) */
   function sign(text,x,y,z,w,bg,fg,ry){
     var c=document.createElement('canvas');
@@ -27947,8 +27977,51 @@ function city207Build(){
   elev231Build(grp); /* v0.10.231 */
   water233Build(grp); /* v0.10.233 */
   hanoi235Build(grp); /* v0.10.235 */
+  coin237Build(grp); /* v0.10.237 */
   grp.visible=false;
   C.grp=grp;}
+/* v0.10.239 Blender city buildings preload.  Own fetch
+   (not fetchGlb) so it never joins the loading gate and
+   cannot delay entering the mute island: it starts once
+   the gate is entered (idle) or the tunnel is running,
+   whichever first, retries 3x like fetchGlb, and swaps the
+   fallback boxes out whenever it lands -- mid-tunnel in
+   the normal case, in-city if the network is slow, never
+   if it fails (boxes stay, city intact). */
+function city239Load(){
+  var C=CITY207;
+  if(C.b239!=='idle')return;
+  C.b239='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'city239.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;});
+      C.b239tris=tris;C.b239grp=g;C.b239='ready';
+      if(C.grp&&g.parent!==C.grp)C.grp.add(g);
+      if(C.fb239)C.fb239.visible=false;
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{C.b239='failed';
+        console.warn('city239 failed, box fallback kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+window.__city239Load=city239Load;
 function city207Swap(){
   var C=CITY207;
   city207Build();
@@ -27967,6 +28040,7 @@ function city207Swap(){
   elev231Reset(); /* v0.10.231 */
   water233Reset(); /* v0.10.233 */
   hanoi235Reset(); /* v0.10.235 */
+  coin237Reset(); /* v0.10.237 */
   C.crossings++;
   if(!C.active){
     /* mute -> city: unload mute island */
@@ -28059,6 +28133,8 @@ function city207Near(){
   if(_wt)return _wt;
   var _hn=hanoi235Near(); /* v0.10.235 */
   if(_hn)return _hn;
+  var _cn2=coin237Near(); /* v0.10.237 */
+  if(_cn2)return _cn2;
   var _rt=route228Near(); /* v0.10.228 */
   if(_rt)return _rt;
   var _mt=match227Near(); /* v0.10.227 */
@@ -28097,6 +28173,8 @@ function city207Press(kind){
     return water233Press(); /* v0.10.233 */
   if(kind==='cityhanoi')
     return hanoi235Press(); /* v0.10.235 */
+  if(kind==='citycoin')
+    return coin237Press(); /* v0.10.237 */
   if(kind==='cityroute')
     return route228Press(); /* v0.10.228 */
   if(kind==='citymatch')
@@ -28135,6 +28213,9 @@ function city207Press(kind){
   return false;}
 function city207Update(dt){
   var C=CITY207,U=TUNNEL206;
+  if(C.b239==='idle'&&(U.active||
+     (typeof loadGateEntered==='function'&&loadGateEntered())))
+    city239Load(); /* v0.10.239 preload, off the gate */
   if(C.msgEl&&performance.now()>C.msgUntil)
     C.msgEl.style.opacity='0';
   /* swap islands mid-tunnel, curtain opaque */
@@ -28165,7 +28246,7 @@ function city207Sweep(){
     C.swept++;});}
 window.__city207state=function(){
   var C=CITY207;
-  return {active:C.active,built:C.built,
+  return {active:C.active,built:C.built,b239:C.b239,b239tris:C.b239tris,fbVisible:!!(C.fb239&&C.fb239.visible),
     crossings:C.crossings,arrivals:C.arrivals,
     disposed:C.disposed,swept:C.swept,
     sceneChildren:scene.children.length,
@@ -70542,6 +70623,1969 @@ window.__hanoi235state=function(){
     label:hanoi235Label()};};
 
 
+
+/* ---- v0.10.236 mute-island west lawn
+   cat code-breaking (Mastermind) stand
+   (interaction loop; stacked after v0.10.235
+   city hanoi disc stand; back on the mute
+   island. New mechanism is Mastermind
+   deduction: four colour slots, E on a slot
+   pad cycles its colour through six, E at
+   the gold ring submits the guess and the
+   sign answers black pegs (right colour,
+   right slot) and white pegs (right colour,
+   wrong slot) with the guess history; not
+   hanoi, not Lights Out, not water
+   measuring, not rule-switch sorting, not
+   elevator load, not tilt maze, not pigment
+   ratio, not route planning, not memory
+   pairing, not pipe rotation, not morse --
+   grep found no existing mastermind/code
+   stand in the project) ----
+   Site: west lawn (-17.2,12.8), checked
+   first with baseline screenshots (south
+   forecourt (3.5,25) is the parking lot
+   centre and was rejected; north strip
+   (-3,-16) is the building back wall).
+   Open grass west of the store, mat
+   x[-19.5,-14.9] z[10.0,15.6] clear of the
+   west gravel path x[-21.35,-19.85], the
+   building west wall/bushes and the palm
+   to the south-east, nearest interactives
+   feeder (-11.5,12.55) centres 5.7m apart,
+   surf rental (-26,15.5) 9.2m, PA speaker
+   (-23,21) 10.0m, sorting station
+   (-17.8,23.4) 10.6m, away from the crowded
+   south promenade, east platform deck and
+   west entrance hall (kept empty). Group
+   rotated so the table runs north-south
+   and the sign faces west toward the gravel
+   path approach (single-sided canvas text,
+   not mirrored; slot 1 is the northmost,
+   on the player's left facing east, and
+   the sign history reads slot 1..4 left to
+   right matching the scene), keeper cat on
+   a crate south-west corner facing
+   north-east, no collider added, no
+   expansion, existing layout untouched.
+   E (prompt/touch button same path) at the
+   west gold ring starts a round: six codes
+   (sakura/wave/lemon/matcha/grape/sunset,
+   unseen first), each a fixed 4-slot code
+   over six colours with repeats allowed,
+   8 guesses per round, solving in 4 or
+   fewer is perfect (optimal play averages
+   about 4.3 guesses, worst case 5), using
+   all 8 without solving ends the round
+   with no atlas entry and the sign reveals
+   the code. Atlas/completions/perfects
+   persist in localStorage; walking beyond
+   11m freezes the round paused, returning
+   resumes; in the city the stand is never
+   built, shown or dispatched (mute-island
+   prop, update/press guard on
+   CITY207.active). No map marker, following
+   the recent mute-island rounds. Purely
+   local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/
+   tunnel untouched, message board/rocks/
+   iron fence/awning stay removed, no
+   fur/tail, no new-year fireworks
+   (proposal unanswered).
+   Optimisation: mat+table+lock panel+
+   pedestals+pads+sign posts+ring+crate+
+   cones merged to one vertex-colour mesh,
+   four colour orbs one InstancedMesh
+   recoloured per cycle, sign canvas
+   redrawn only when displayed values
+   change, lazy build, whole group detached
+   beyond 26m (a finished round still
+   resets while far), prompt scan west-lawn
+   band-gated, sparkles only on completion,
+   no new light, no new assets. */
+var CODE236={x:-17.2,z:12.8,gy:0.02,
+  built:false,inScene:false,phase:'idle',t:0,
+  kindIdx:0,guess:[0,1,2,3],history:[],
+  attempts:0,budget:8,par:4,catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},msg:'',msgT:0,
+  lastResult:'',visible:false,grp:null,
+  body:null,orbs:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,spark:null,
+  sparkPos:null,ring:[0,2.05],
+  keeperAt:[2.25,1.75],signAt:[-2.0,1.9],
+  cols:[-1.65,-0.55,0.55,1.65],slotZ:-0.95,
+  padZ:0.05,
+  colors:[
+   {n:'紅',c:0xe23b3b,css:'#e23b3b'},
+   {n:'橙',c:0xf28c28,css:'#f28c28'},
+   {n:'黃',c:0xf4c542,css:'#f4c542'},
+   {n:'綠',c:0x3fae5a,css:'#3fae5a'},
+   {n:'藍',c:0x3b7de2,css:'#3b7de2'},
+   {n:'紫',c:0x8b5cf6,css:'#8b5cf6'}],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花密碼',
+    cat:'櫻花密碼開了喵',secret:[0,3,0,4]},
+   {k:'wave',name:'🌊 海浪密碼',
+    cat:'海浪密碼開了喵',secret:[4,1,5,4]},
+   {k:'lemon',name:'🍋 檸檬密碼',
+    cat:'檸檬密碼開了喵',secret:[2,0,3,1]},
+   {k:'matcha',name:'🍵 抹茶密碼',
+    cat:'抹茶密碼開了喵',secret:[3,5,3,2]},
+   {k:'grape',name:'🍇 葡萄密碼',
+    cat:'葡萄密碼開了喵',secret:[5,2,4,0]},
+   {k:'sunset',name:'🌇 夕陽密碼',
+    cat:'夕陽密碼開了喵',secret:[1,4,2,5]}]};
+CODE236.px=50+CODE236.x/SX;
+CODE236.py=50+CODE236.z/SZ;
+/* group rotated -90deg: local (lx,lz) maps to
+   world (x-lz, z+lx); ring is west of centre */
+CODE236.spx=50+(CODE236.x-CODE236.ring[1])/SX;
+CODE236.spy=50+(CODE236.z+CODE236.ring[0])/SZ;
+try{var _c236=JSON.parse(
+    localStorage.getItem('code236')||'{}');
+  CODE236.seen=_c236.seen||{};
+  CODE236.done=_c236.done||0;
+  CODE236.perfects=_c236.perfects||0;
+  }catch(e){}
+window.__code236=CODE236;
+function code236Save(){
+  try{localStorage.setItem('code236',
+    JSON.stringify({seen:CODE236.seen,
+      done:CODE236.done,
+      perfects:CODE236.perfects}));}catch(e){}}
+function code236N(){
+  return Object.keys(CODE236.seen).length;}
+function code236Kind(){
+  return CODE236.kinds[CODE236.kindIdx];}
+function code236Pick(){
+  for(var i=0;i<CODE236.kinds.length;i++)
+    if(!CODE236.seen[CODE236.kinds[i].k])return i;
+  return CODE236.done%CODE236.kinds.length;}
+function code236Judge(guess,secret){
+  var black=0,gc=[0,0,0,0,0,0],sc=[0,0,0,0,0,0];
+  for(var i=0;i<4;i++){
+    if(guess[i]===secret[i])black++;
+    gc[guess[i]]++;sc[secret[i]]++;}
+  var hit=0;
+  for(var c=0;c<6;c++)hit+=Math.min(gc[c],sc[c]);
+  return {black:black,white:hit-black};}
+window.__code236judge=code236Judge;
+function code236Names(arr){
+  return arr.map(function(c){
+    return CODE236.colors[c].n;}).join('・');}
+function code236Paused(){
+  var F=CODE236;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function code236Score(){
+  var F=CODE236;
+  var s='猜測 '+F.attempts+'/'+F.budget
+    +'（'+F.par+' 次內完美）';
+  if(F.history.length){
+    var h=F.history[F.history.length-1];
+    s+='・上次 ⚫'+h.black+' ⚪'+h.white;}
+  return s;}
+function code236Label(){
+  var F=CODE236;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(code236Paused())
+    return '🔐 密碼鎖等你回來・守場貓看著喵';
+  if(F.phase==='play')
+    return '🔐 '+code236Kind().name
+      +'・槽位墊按(E)換色、金圈按(E)提交'
+      +'・'+code236Score();
+  if(F.phase==='done')return F.msg;
+  return '🔐 貓咪密碼鎖・按(E)開始破譯'
+    +'・密碼圖鑑 '+code236N()+'/6';}
+function code236SyncOrbs(){
+  var F=CODE236;
+  if(!F.orbs)return;
+  for(var i=0;i<4;i++)
+    F.orbs.setColorAt(i,
+      new THREE.Color(F.colors[F.guess[i]].c));
+  if(F.orbs.instanceColor)
+    F.orbs.instanceColor.needsUpdate=true;}
+function code236DrawSign(){
+  var F=CODE236;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,420);
+  g.fillStyle='#eef4fb';g.fillRect(0,0,640,420);
+  g.lineWidth=16;g.strokeStyle='#2c4a73';
+  g.strokeRect(8,8,624,404);
+  g.textAlign='center';
+  g.font='bold 42px sans-serif';g.fillStyle='#2c4a73';
+  g.fillText('🔐 貓咪密碼鎖',320,52);
+  function dot(cx,cy,r,ci){
+    g.fillStyle=F.colors[ci].css;
+    g.beginPath();g.arc(cx,cy,r,0,7);g.fill();
+    g.lineWidth=4;g.strokeStyle='#2c4a73';
+    g.beginPath();g.arc(cx,cy,r,0,7);g.stroke();}
+  if(F.phase==='idle'){
+    g.font='bold 30px sans-serif';
+    g.fillText('四個槽位・六種顏色・可以重複',320,110);
+    for(var i=0;i<6;i++){
+      dot(120+i*80,165,26,i);
+      g.fillStyle='#2c4a73';
+      g.font='bold 26px sans-serif';
+      g.fillText(F.colors[i].n,120+i*80,220);}
+    g.font='bold 29px sans-serif';g.fillStyle='#2c4a73';
+    g.fillText('⚫ 顏色位置都對・⚪ 顏色對位置錯',320,282);
+    g.fillText('8 次內猜中・4 次內完美',320,330);
+    g.font='bold 26px sans-serif';
+    g.fillText('密碼圖鑑 '+code236N()+' / 6',320,384);
+    return;}
+  /* current guess, slot 1 left = northmost */
+  g.font='bold 26px sans-serif';g.fillStyle='#2c4a73';
+  g.fillText('目前',86,112);
+  for(var s=0;s<4;s++){
+    dot(190+s*92,100,30,F.guess[s]);
+    g.fillStyle='#2c4a73';
+    g.font='bold 24px sans-serif';
+    g.fillText(F.colors[F.guess[s]].n,190+s*92,152);}
+  g.font='bold 26px sans-serif';g.fillStyle='#2c4a73';
+  g.fillText(code236Kind().name+'・猜測 '
+    +F.attempts+'/'+F.budget,470,112);
+  /* history rows */
+  for(var r=0;r<F.history.length;r++){
+    var h=F.history[r],cy=188+r*27;
+    g.font='bold 22px sans-serif';g.fillStyle='#2c4a73';
+    g.fillText((r+1)+'.',86,cy+7);
+    for(var q=0;q<4;q++)dot(150+q*56,cy,15,h.guess[q]);
+    g.font='bold 26px sans-serif';g.fillStyle='#2c4a73';
+    g.fillText('⚫ '+h.black+'　⚪ '+h.white,470,cy+8);}
+  if(F.phase==='done'
+      &&F.lastResult.indexOf('fail')===0){
+    g.font='bold 27px sans-serif';g.fillStyle='#b03a2e';
+    g.fillText('密碼是 '+code236Names(
+      code236Kind().secret),320,398);
+    return;}
+  g.font='bold 25px sans-serif';g.fillStyle='#2c4a73';
+  g.fillText('密碼圖鑑 '+code236N()+' / 6',320,398);}
+function code236SyncSign(){
+  var F=CODE236;
+  var key=F.phase+'|'+F.kindIdx+'|'
+    +F.guess.join(',')+'|'+F.attempts+'|'
+    +F.history.map(function(h){
+      return h.black+','+h.white;}).join(';')
+    +'|'+code236N()+'|'+F.lastResult;
+  if(key!==F.signKey){F.signKey=key;
+    code236DrawSign();}}
+function code236Build(){
+  var F=CODE236;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* west-lawn mat + border */
+  box(5.6,0.07,4.6,0,0.035,0,0x5e6e8a);
+  box(5.35,0.03,4.35,0,0.085,0,0xeef4fb);
+  box(5.35,0.035,0.14,0,0.09,-2.22,0x2c4a73);
+  box(5.35,0.035,0.14,0,0.09,2.22,0x2c4a73);
+  /* lock table + back panel with cat ears */
+  box(4.6,0.12,0.95,0,0.78,F.slotZ,0x8a6a44);
+  box(4.6,0.08,0.95,0,0.70,F.slotZ,0x6e5330);
+  [[-2.15,-0.35],[2.15,-0.35],[-2.15,0.35],
+   [2.15,0.35]].forEach(function(o){
+    box(0.12,0.70,0.12,o[0],0.35,F.slotZ+o[1],
+      0x6e5330);});
+  box(4.4,0.62,0.12,0,1.18,F.slotZ-0.42,0x2c4a73);
+  box(4.4,0.08,0.14,0,1.52,F.slotZ-0.42,0xf4b942);
+  [[-1.9],[1.9]].forEach(function(o){
+    var ear=new THREE.ConeGeometry(0.20,0.34,4);
+    ear.rotateY(Math.PI/4);
+    add(ear,o[0],1.72,F.slotZ-0.42,0x2c4a73);});
+  /* four slot pedestals + pads south of table */
+  for(var i=0;i<4;i++){
+    var lx=F.cols[i];
+    cyl(0.20,0.26,0.10,16,lx,0.89,F.slotZ,0xf4b942);
+    cyl(0.07,0.09,0.16,10,lx,0.98,F.slotZ,0x39424e);
+    cyl(0.34,0.38,0.06,20,lx,0.12,F.padZ,0x2c4a73);
+    cyl(0.27,0.27,0.03,20,lx,0.155,F.padZ,0xfdf6e8);
+    cyl(0.10,0.10,0.035,14,lx,0.175,F.padZ,
+      F.colors[i].c);}
+  /* gold submit/start ring south of the pads */
+  var sring=new THREE.TorusGeometry(0.5,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.13,F.ring[1],0xf4b942);
+  /* keeper crate south-east local + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xdbe8f6);
+  /* corner cones north corners */
+  [[-2.55,-2.0],[2.55,-2.0]].forEach(
+  function(cn){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,cn[0],0.21,cn[1],0xf2783c);
+    box(0.34,0.04,0.34,cn[0],0.02,cn[1],0xd85f2c);});
+  /* sign posts south-west local (sign faces
+     south local = west in world) */
+  box(0.08,1.62,0.08,F.signAt[0]-0.55,0.81,
+    F.signAt[1]-0.08,0x2c4a73);
+  box(0.08,1.62,0.08,F.signAt[0]+0.55,0.81,
+    F.signAt[1]-0.08,0x2c4a73);
+  box(1.4,0.07,0.07,F.signAt[0],1.68,
+    F.signAt[1]-0.08,0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.rotation.y=-Math.PI/2;
+  F.grp.add(F.body);
+  /* four colour orbs, one InstancedMesh */
+  F.orbs=new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.21,16,12),
+    new THREE.MeshStandardMaterial({color:0xffffff,
+      roughness:0.35,metalness:0.05}),
+    4);
+  var m4=new THREE.Matrix4();
+  for(var gi=0;gi<4;gi++){
+    m4.makeTranslation(F.cols[gi],1.24,F.slotZ);
+    F.orbs.setMatrixAt(gi,m4);}
+  F.orbs.instanceMatrix.needsUpdate=true;
+  F.orbs.castShadow=true;
+  F.grp.add(F.orbs);
+  code236SyncOrbs();
+  /* sign facing south local toward approach */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=420;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4,0.92),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(F.signAt[0],1.12,F.signAt[1]);
+  F.grp.add(F.sign);
+  /* keeper cat on the crate (world south-west
+     corner, facing north-east) */
+  F.keeper=see172CatMesh(0xdfe9f5,0x2c4a73);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI/4;
+  F.grp.add(F.keeper);
+  /* highlight ring over the nearest pad/ring */
+  var hgeo=new THREE.TorusGeometry(0.46,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.16;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*3.6;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.0,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  code236DrawSign();}
+function code236Finish(ok){
+  var F=CODE236,kd=code236Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.attempts<=F.par;
+    if(perfect)F.perfects++;
+    F.msg='🔐 '+kd.name+'破譯成功!'
+      +(perfect?'・'+F.attempts+' 次完美破譯!'
+        :'・用了 '+F.attempts+' 次')
+      +(got?'・密碼圖鑑 '+code236N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    code236Save();
+  }else{
+    F.msg='🔐 8 次用完了・密碼是 '
+      +code236Names(kd.secret)+'・想好再猜喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  code236SyncOrbs();
+  code236SyncSign();
+  updateRidePrompt();}
+function code236Reset(){
+  var F=CODE236;
+  F.phase='idle';F.t=0;F.attempts=0;
+  F.guess=[0,1,2,3];F.history=[];
+  F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  code236SyncOrbs();
+  code236SyncSign();}
+function code236Start(){
+  var F=CODE236;
+  F.kindIdx=code236Pick();
+  F.guess=[0,1,2,3];
+  F.history=[];F.attempts=0;
+  F.msg='🔐 '+code236Kind().name
+    +'・槽位墊換色、金圈提交・8 次內猜中喵';
+  F.msgT=3.0;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+code236Kind().k;
+  code236SyncOrbs();
+  code236SyncSign();
+  updateRidePrompt();}
+function code236Local(lx,lz){
+  return {x:CODE236.x-lz,z:CODE236.z+lx};}
+function code236PadAt(px,pz){
+  var F=CODE236,best=-1,bestD=1e9;
+  for(var i=0;i<4;i++){
+    var w=code236Local(F.cols[i],F.padZ);
+    var d=Math.hypot(px-w.x,pz-w.z);
+    if(d<bestD){bestD=d;best=i;}}
+  return {idx:best,dist:bestD};}
+function code236Press(){
+  var F=CODE236;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.236: mute prop only */
+  code236Build();
+  var px=X(player.px),pz=Z(player.py);
+  var rw=code236Local(F.ring[0],F.ring[1]);
+  var rd=Math.hypot(px-rw.x,pz-rw.z);
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(code236Paused()||dc>8)return false;
+    var pd=code236PadAt(px,pz);
+    if(pd.dist<=0.95){
+      F.guess[pd.idx]=(F.guess[pd.idx]+1)%6;
+      F.catT=0.35;
+      F.lastResult='cycle-'+pd.idx+'-'
+        +F.guess[pd.idx];
+      var f=440+F.guess[pd.idx]*70;
+      vend123Tone('sine',f,f*1.25,0.2,0.03,0);
+      F.msg='🔐 第 '+(pd.idx+1)+' 槽換成'
+        +F.colors[F.guess[pd.idx]].n+'色・目前 '
+        +code236Names(F.guess)+'喵';
+      F.msgT=1.8;
+      code236SyncOrbs();
+      code236SyncSign();
+      updateRidePrompt();return true;}
+    if(rd<=1.25){
+      var j=code236Judge(F.guess,
+        code236Kind().secret);
+      F.history.push({guess:F.guess.slice(),
+        black:j.black,white:j.white});
+      F.attempts++;
+      F.catT=0.5;
+      F.lastResult='guess-'+F.attempts+'-'
+        +j.black+'-'+j.white;
+      if(j.black===4){code236Finish(true);
+        return true;}
+      if(F.attempts>=F.budget){
+        code236Finish(false);return true;}
+      vend123Tone('triangle',660,880,0.22,0.03,0);
+      vend123Tone('triangle',880,660,0.22,0.03,0.16);
+      F.msg='🔐 第 '+F.attempts+' 次:⚫ 黑釘 '
+        +j.black+'・⚪ 白釘 '+j.white
+        +'・還剩 '+(F.budget-F.attempts)+' 次喵';
+      F.msgT=2.6;
+      code236SyncSign();
+      updateRidePrompt();return true;}
+    F.msg='🔐 槽位墊按(E)換色、金圈按(E)提交喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){code236Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function code236Update(dt){
+  var F=CODE236;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.236: never in the city */
+  if(!F.inScene&&(X(player.px)<F.x-26
+      ||X(player.px)>F.x+26||Z(player.py)<F.z-26
+      ||Z(player.py)>F.z+26))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    code236Build();
+    if(!F.inScene){scene.add(F.grp);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);
+      F.inScene=false;}
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)code236Reset();}
+    return;}
+  var now=performance.now();
+  var paused=code236Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        code236Reset();
+        updateRidePrompt();}}}
+  /* highlight ring over nearest pad/ring */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var pd=code236PadAt(px,pz);
+      var rw=code236Local(F.ring[0],F.ring[1]);
+      var rd=Math.hypot(px-rw.x,pz-rw.z);
+      if(pd.dist<=1.4){
+        F.hi.visible=true;
+        F.hi.position.set(F.cols[pd.idx],
+          0.16+Math.sin(now*0.006)*0.02,F.padZ);
+      }else if(rd<=1.6){
+        F.hi.visible=true;
+        F.hi.position.set(F.ring[0],
+          0.16+Math.sin(now*0.006)*0.02,F.ring[1]);
+      }else F.hi.visible=false;
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__code236state=function(){
+  var F=CODE236;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    kind:F.phase==='idle'?null:code236Kind().k,
+    guess:F.guess.slice(),
+    secret:code236Kind().secret.slice(),
+    history:F.history.map(function(h){
+      return {guess:h.guess.slice(),
+        black:h.black,white:h.white};}),
+    attempts:F.attempts,budget:F.budget,
+    par:F.par,paused:code236Paused(),
+    done:F.done,n:code236N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:code236Local(F.ring[0],F.ring[1]),
+    pads:F.cols.map(function(lx){
+      return code236Local(lx,F.padZ);}),
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:code236Label()};};
+
+
+
+/* ---- v0.10.237 city-island east avenue
+   cat balance fake-coin stand
+   (interaction loop; stacked after v0.10.236
+   mute-island code-breaking stand; back on
+   the city island. New mechanism is
+   comparison weighing deduction: nine gold
+   coins, one is lighter, E on a coin pad
+   cycles it unassigned -> left pan ->
+   right pan, E at the gold ring weighs
+   (equal counts both pans) and the beam
+   tilts toward the heavier side, E at the
+   red pad toggles accuse mode and E on a
+   coin then accuses it; par 2 weighings
+   (3v3 then 1v1), budget 3 weighings, two
+   wrong accusations end the round with no
+   atlas entry. Grep found no existing
+   balance/fake-coin stand; not Mastermind,
+   not hanoi, not Lights Out, not water
+   measuring, not rule-switch sorting, not
+   elevator load, not tilt maze, not pigment
+   ratio, not route planning, not memory
+   pairing, not pipe rotation, not morse)
+   ----
+   Site: city east avenue south pavement
+   (6.2,5), checked first with baseline
+   screenshots (east-a wide empty pavement
+   east of the NS avenue; east-b by the
+   elevator and park-east grass rejected):
+   nearest interactives bus stop (3.9,12.6)
+   centres 7.9m apart, elevator (6.2,-5)
+   10.0m, convenience store spot (12,22.1)
+   18.0m, traffic escort (0,24.5) 20.4m --
+   away from the crowded north edge, south
+   promenade and park. Mat x[3.85,8.55]
+   z[3.2,6.8] clear of the NS avenue x<=2.2,
+   avenue lamps x=2.9 and the east building
+   wall x=8.8; gold weigh ring and red
+   accuse pad west of the mat, keeper cat
+   west of the mat facing east over the
+   coins, sign on the east side facing west
+   toward the avenue approach (single-sided
+   canvas text, not mirrored; sign grid
+   reads as the player facing east sees the
+   tray: north/left pan side on the left,
+   east column on top, coins numbered in
+   sign reading order; left pan is the north
+   blue pan, right pan the south red pan,
+   matching the player's left/right facing
+   east), no collider added, no expansion,
+   existing layout untouched.
+   E (prompt/touch button same path) at the
+   gold ring starts a round: six coin sets
+   (sakura/wave/lemon/matcha/grape/sunset,
+   unseen first), each with one fixed
+   lighter coin, sign canvas draws the coin
+   grid, weighing history and atlas.
+   Atlas/completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   the round paused, returning resumes; on
+   the mute island the stand is never shown
+   or dispatched (city prop built into the
+   city group, update/press guard on
+   CITY207.active). No map marker, following
+   the recent city rounds.
+   Purely local visual/sound: judgement/
+   chart/multiplayer protocol/existing
+   collision+layout (no new collider),
+   cabinets/furniture, indoor ~4000K +
+   lights, NPC purple/white pool and tejun
+   untouched, loading lines, opening
+   movie/portal/tunnel untouched, message
+   board/rocks/iron fence/awning stay
+   removed, no fur/tail, no new-year
+   fireworks (proposal unanswered).
+   Optimisation: mat+table+pads+sign posts+
+   ring+accuse pad+crate+cones merged to one
+   vertex-colour mesh, nine coins one
+   InstancedMesh recoloured per assignment,
+   beam+pans one merged dynamic mesh, pan
+   piles scaled not rebuilt, sign canvas
+   redrawn only when displayed values
+   change, lazy build into the city group,
+   whole group hidden beyond 26m (a finished
+   round still resets while far), prompt
+   scan east-avenue band-gated, sparkles
+   only on completion, no new light, no new
+   assets. */
+var COIN237={x:6.2,z:5,gy:0.04,
+  built:false,phase:'idle',t:0,
+  kindIdx:0,assign:[0,0,0,0,0,0,0,0,0],
+  elim:[0,0,0,0,0,0,0,0,0],
+  weighings:0,par:2,budget:3,mistakes:0,
+  accuse:false,hist:[],tilt:0,tiltTarget:0,
+  catT:0,sparkT:0,done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,coins:null,beam:null,
+  pileL:null,pileR:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,spark:null,
+  sparkPos:null,ring:[-2.75,-1.35],
+  accuseAt:[-2.75,1.35],keeperAt:[-2.75,0],
+  signAt:[2.18,0],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花金幣',fake:4,
+    cat:'櫻花金幣裡的假幣被揪出來了喵'},
+   {k:'wave',name:'🌊 海浪金幣',fake:0,
+    cat:'海浪金幣輕的那枚浮出來了喵'},
+   {k:'lemon',name:'🍋 檸檬金幣',fake:8,
+    cat:'檸檬金幣酸的那枚找到了喵'},
+   {k:'matcha',name:'🍵 抹茶金幣',fake:2,
+    cat:'抹茶金幣沉穩地驗完了喵'},
+   {k:'grape',name:'🍇 葡萄金幣',fake:6,
+    cat:'葡萄金幣一串串驗好了喵'},
+   {k:'sunset',name:'🌇 夕陽金幣',fake:7,
+    cat:'夕陽金幣在天邊驗完了喵'}]};
+try{var _c237=JSON.parse(
+    localStorage.getItem('coin237')||'{}');
+  COIN237.seen=_c237.seen||{};
+  COIN237.done=_c237.done||0;
+  COIN237.perfects=_c237.perfects||0;
+  }catch(e){}
+window.__coin237=COIN237;
+function coin237Save(){
+  try{localStorage.setItem('coin237',
+    JSON.stringify({seen:COIN237.seen,
+      done:COIN237.done,
+      perfects:COIN237.perfects}));}catch(e){}}
+function coin237N(){
+  return Object.keys(COIN237.seen).length;}
+function coin237Kind(){
+  return COIN237.kinds[COIN237.kindIdx];}
+function coin237Pick(){
+  for(var i=0;i<COIN237.kinds.length;i++)
+    if(!COIN237.seen[COIN237.kinds[i].k])return i;
+  return COIN237.done%COIN237.kinds.length;}
+function coin237Paused(){
+  var F=COIN237;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+/* coin i in sign reading order: sign columns
+   are tray z rows (north..south, left..right
+   for a player facing east), sign rows are
+   tray x columns (east..west, top..bottom) */
+function coin237Pos(i){
+  return {x:-0.15-Math.floor(i/3)*0.7,
+    z:-1.15+(i%3)*1.15};}
+function coin237Counts(){
+  var L=0,R=0;
+  COIN237.assign.forEach(function(a){
+    if(a===1)L++;else if(a===2)R++;});
+  return {L:L,R:R};}
+function coin237Score(){
+  return '稱重 '+COIN237.weighings+'/'
+    +COIN237.budget+'（par '+COIN237.par+'）'
+    +'・指認錯 '+COIN237.mistakes+'/2';}
+function coin237PadAt(px,pz){
+  var F=COIN237,best=-1,bestD=1e9;
+  for(var i=0;i<9;i++){
+    var p=coin237Pos(i);
+    var d=Math.hypot(px-(F.x+p.x),pz-(F.z+p.z));
+    if(d<bestD){bestD=d;best=i;}}
+  return {idx:best,dist:bestD};}
+function coin237Label(){
+  var F=COIN237;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(coin237Paused())
+    return '⚖️ 天秤台等你回來・守場貓看著喵';
+  if(F.phase==='play'){
+    var px=X(player.px),pz=Z(player.py);
+    var pd=coin237PadAt(px,pz);
+    var near='';
+    if(pd.dist<=1.0){
+      var st=F.elim[pd.idx]?'已排除'
+        :F.assign[pd.idx]===1?'左盤'
+        :F.assign[pd.idx]===2?'右盤':'未放';
+      near='・最近金幣 '+(pd.idx+1)+'（'+st+'）';}
+    return '⚖️ '+coin237Kind().name
+      +(F.accuse?'・指認模式:走到金幣按(E)指認'
+        :'・金幣墊按(E)換左/右盤・金圈稱重'
+          +'・紅墊切指認')
+      +near+'・'+coin237Score();}
+  if(F.phase==='done')return F.msg;
+  return '⚖️ 貓咪天秤找假幣台・按(E)開始'
+    +'・金幣圖鑑 '+coin237N()+'/6';}
+function coin237SyncCoins(){
+  var F=COIN237;
+  if(!F.coins)return;
+  var col=new THREE.Color();
+  for(var i=0;i<9;i++){
+    col.setHex(F.elim[i]?0x8a8f96
+      :F.assign[i]===1?0x2e7fd8
+      :F.assign[i]===2?0xe2543e:0xf4c542);
+    F.coins.setColorAt(i,col);}
+  if(F.coins.instanceColor)
+    F.coins.instanceColor.needsUpdate=true;
+  var c=coin237Counts();
+  if(F.pileL){
+    F.pileL.visible=c.L>0;
+    F.pileL.scale.y=0.03+c.L*0.035;
+    F.pileL.position.y=-0.52+F.pileL.scale.y/2;}
+  if(F.pileR){
+    F.pileR.visible=c.R>0;
+    F.pileR.scale.y=0.03+c.R*0.035;
+    F.pileR.position.y=-0.52+F.pileR.scale.y/2;}}
+function coin237DrawSign(){
+  var F=COIN237;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  var kd=coin237Kind();
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf6e8';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#8a5a2b';
+  g.strokeRect(8,8,624,304);
+  g.textAlign='center';
+  g.font='bold 40px sans-serif';g.fillStyle='#5d3c14';
+  g.fillText('⚖️ 貓咪天秤找假幣台',320,50);
+  /* coin grid as seen facing east: north on
+     the left, east column on top */
+  for(var i=0;i<9;i++){
+    var cx=92+(i%3)*72,cy=104+Math.floor(i/3)*58;
+    g.beginPath();g.arc(cx,cy,25,0,Math.PI*2);
+    g.fillStyle=F.elim[i]?'#8a8f96'
+      :F.assign[i]===1?'#2e7fd8'
+      :F.assign[i]===2?'#e2543e':'#f4c542';
+    g.fill();g.lineWidth=3;g.strokeStyle='#5d3c14';
+    g.stroke();
+    g.fillStyle='#5d3c14';g.font='bold 26px sans-serif';
+    g.fillText(String(i+1),cx,cy+9);}
+  g.font='bold 21px sans-serif';g.fillStyle='#5d3c14';
+  g.fillText('藍=左盤 紅=右盤',164,292);
+  /* weighing history */
+  g.textAlign='left';g.font='bold 25px sans-serif';
+  if(F.phase==='idle'){
+    g.fillText('九枚金幣一枚較輕',330,120);
+    g.fillText('兩次稱重就能找出',330,158);
+    g.fillText('3對3 再 1對1',330,196);
+  }else{
+    if(!F.hist.length)
+      g.fillText('尚未稱重',330,120);
+    F.hist.forEach(function(h,hi){
+      g.fillText((hi+1)+') '+h.L.join('')
+        +' | '+h.R.join('')+' '
+        +(h.res==='L'?'左輕':h.res==='R'?'右輕'
+          :'平衡'),330,112+hi*42);});
+    g.fillText(F.accuse?'指認模式中':'分配模式中',
+      330,112+Math.max(F.hist.length,1)*42);}
+  g.textAlign='center';g.font='bold 25px sans-serif';
+  if(F.phase==='idle'){
+    g.fillText('金幣圖鑑 '+coin237N()+' / 6',470,292);
+    return;}
+  g.fillText(kd.name+'・'+coin237Score(),470,262);
+  g.fillText('金幣圖鑑 '+coin237N()+' / 6',470,292);}
+function coin237SyncSign(){
+  var F=COIN237;
+  var key=F.phase+'|'+F.kindIdx+'|'
+    +F.assign.join('')+'|'+F.elim.join('')
+    +'|'+F.weighings+'|'+F.mistakes+'|'
+    +(F.accuse?1:0)+'|'+F.hist.length+'|'
+    +coin237N();
+  if(key!==F.signKey){F.signKey=key;
+    coin237DrawSign();}}
+function coin237Build(parent){
+  var F=COIN237;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* pavement mat + border */
+  box(4.7,0.07,3.6,0,0.035,0,0x8a7a5e);
+  box(4.45,0.03,3.35,0,0.085,0,0xf3ead2);
+  box(4.45,0.035,0.14,0,0.09,-1.62,0x8a5a2b);
+  box(4.45,0.035,0.14,0,0.09,1.62,0x8a5a2b);
+  /* nine coin pads on the mat west (ground
+     level, player stands on the pad) */
+  box(2.3,0.04,3.1,-0.85,0.10,0,0xb8845a);
+  for(var i=0;i<9;i++){
+    var p=coin237Pos(i);
+    cyl(0.35,0.38,0.05,20,p.x,0.135,p.z,0x8a5a2b);
+    cyl(0.29,0.29,0.025,20,p.x,0.17,p.z,0xfdf6e8);}
+  /* balance table east + post + finial */
+  box(1.6,0.10,3.0,1.35,0.48,0,0x9a6a44);
+  box(1.6,0.05,3.0,1.35,0.555,0,0xb8845a);
+  [[0.7,-1.35],[2.0,-1.35],[0.7,1.35],
+   [2.0,1.35]].forEach(function(o){
+    box(0.12,0.44,0.12,o[0],0.22,o[1],0x7c5330);});
+  cyl(0.07,0.10,1.15,12,1.35,1.12,0,0x6e4a26);
+  cyl(0.30,0.36,0.08,20,1.35,0.62,0,0x6e4a26);
+  var fin=new THREE.SphereGeometry(0.11,12,10);
+  add(fin,1.35,1.78,0,0xf4b942);
+  /* gold weigh ring NW + red accuse pad SW,
+     both west of the mat on the pavement */
+  var sring=new THREE.TorusGeometry(0.5,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.06,F.ring[1],0xf4b942);
+  cyl(0.42,0.46,0.06,24,F.accuseAt[0],0.03,
+    F.accuseAt[1],0xb83a2e);
+  cyl(0.34,0.34,0.03,24,F.accuseAt[0],0.075,
+    F.accuseAt[1],0xfdf6e8);
+  /* keeper crate west + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d9b8);
+  /* corner cones */
+  [[-2.2,1.6],[2.2,-1.6]].forEach(
+  function(cn){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,cn[0],0.21,cn[1],0xf2783c);
+    box(0.34,0.04,0.34,cn[0],0.02,cn[1],0xd85f2c);});
+  /* sign posts east (sign faces west) */
+  box(0.08,2.5,0.08,F.signAt[0]+0.07,1.25,-0.55,0x8a5a2b);
+  box(0.08,2.5,0.08,F.signAt[0]+0.07,1.25,0.55,0x8a5a2b);
+  box(0.07,0.07,1.24,F.signAt[0],2.48,0,0xd23b2e);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* nine coins, one InstancedMesh: merged
+     cylinder + cat ears, recoloured */
+  var cp=[];
+  var cc=new THREE.CylinderGeometry(0.26,0.27,0.08,24);
+  cp.push(umb137Paint(cc,0xffffff));
+  [-1,1].forEach(function(sgn){
+    var ear=new THREE.ConeGeometry(0.07,0.13,8);
+    ear.translate(sgn*0.15,0.10,0);
+    cp.push(umb137Paint(ear,0xdddddd));});
+  F.coins=new THREE.InstancedMesh(
+    THREE.BufferGeometryUtils.mergeGeometries(cp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.35,
+      metalness:0.35}),9);
+  var m4=new THREE.Matrix4();
+  for(var ci=0;ci<9;ci++){
+    var cp2=coin237Pos(ci);
+    m4.makeTranslation(cp2.x,0.225,cp2.z);
+    F.coins.setMatrixAt(ci,m4);}
+  F.coins.castShadow=true;F.coins.receiveShadow=true;
+  F.grp.add(F.coins);
+  /* beam + chains + pans: one merged dynamic
+     mesh pivoting on the post top; left pan
+     north (blue), right pan south (red) */
+  var bp=[];
+  function badd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    bp.push(umb137Paint(g,col));}
+  var beamBox=new THREE.BoxGeometry(0.09,0.07,2.3);
+  badd(beamBox,0,0,0,0x6e4a26);
+  var pivot=new THREE.SphereGeometry(0.10,12,10);
+  badd(pivot,0,0,0,0xf4b942);
+  [-1.05,1.05].forEach(function(pz,pi){
+    [-0.3,0.3].forEach(function(ox){
+      var chain=new THREE.CylinderGeometry(
+        0.015,0.015,0.5,6);
+      chain.rotateZ(ox>0?0.55:-0.55);
+      badd(chain,ox/2,-0.26,pz,0x8a8f96);});
+    var pan=new THREE.CylinderGeometry(
+      0.44,0.30,0.10,24);
+    badd(pan,0,-0.55,pz,pi===0?0x2e7fd8:0xe2543e);
+    var rim=new THREE.TorusGeometry(0.44,0.025,8,28);
+    rim.rotateX(Math.PI/2);
+    badd(rim,0,-0.50,pz,pi===0?0x1e5a9e:0xb83a2e);});
+  F.beam=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,metalness:0.15,
+      side:THREE.DoubleSide}));
+  F.beam.castShadow=true;F.beam.receiveShadow=true;
+  F.beam.position.set(1.35,1.68,0);
+  F.grp.add(F.beam);
+  /* pan coin piles, scaled by assigned count */
+  function pile(col,pz){
+    var pm=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.30,0.32,1,20),
+      new THREE.MeshStandardMaterial({color:col,
+        roughness:0.4,metalness:0.3}));
+    pm.position.set(0,-0.50,pz);
+    pm.castShadow=true;
+    F.beam.add(pm);
+    return pm;}
+  F.pileL=pile(0xf4c542,-1.05);
+  F.pileR=pile(0xf4c542,1.05);
+  /* sign facing west toward the avenue */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5,0.75),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(F.signAt[0],2.05,F.signAt[1]);
+  F.sign.rotation.y=-Math.PI/2;
+  F.grp.add(F.sign);
+  /* keeper cat on the crate, facing east */
+  F.keeper=see172CatMesh(0xf2e3c8,0x8a5a2b);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=0; /* cat mesh faces +x */
+  F.grp.add(F.keeper);
+  /* highlight ring over nearest pad/ring */
+  var hgeo=new THREE.TorusGeometry(0.42,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.16;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*2.4;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.0,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  parent.add(F.grp);
+  coin237SyncCoins();
+  coin237DrawSign();}
+function coin237Finish(ok){
+  var F=COIN237,kd=coin237Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.weighings<=F.par
+      &&F.mistakes===0;
+    if(perfect)F.perfects++;
+    F.msg='⚖️ '+kd.name+'假幣是 '
+      +(kd.fake+1)+' 號!'
+      +(perfect?'・'+F.weighings
+          +' 次稱重完美找假幣!'
+        :'・用了 '+F.weighings+' 次稱重')
+      +(got?'・金幣圖鑑 '+coin237N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    coin237Save();
+  }else{
+    F.msg='⚖️ 指認錯兩次・'+kd.name
+      +'假幣是 '+(kd.fake+1)+' 號・想好再驗喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  coin237SyncCoins();
+  coin237SyncSign();
+  updateRidePrompt();}
+function coin237Reset(){
+  var F=COIN237;
+  F.phase='idle';F.t=0;F.weighings=0;
+  F.mistakes=0;F.accuse=false;F.hist=[];
+  F.assign=[0,0,0,0,0,0,0,0,0];
+  F.elim=[0,0,0,0,0,0,0,0,0];
+  F.tilt=0;F.tiltTarget=0;
+  F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  coin237SyncCoins();
+  coin237SyncSign();}
+function coin237Start(){
+  var F=COIN237;
+  F.kindIdx=coin237Pick();
+  var kd=coin237Kind();
+  F.assign=[0,0,0,0,0,0,0,0,0];
+  F.elim=[0,0,0,0,0,0,0,0,0];
+  F.weighings=0;F.mistakes=0;
+  F.accuse=false;F.hist=[];
+  F.tilt=0;F.tiltTarget=0;
+  F.msg='⚖️ '+kd.name
+    +'・九枚一枚較輕・預算 3 次稱重喵';
+  F.msgT=3.0;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+kd.k;
+  coin237SyncCoins();
+  coin237SyncSign();
+  updateRidePrompt();}
+function coin237Weigh(){
+  var F=COIN237,kd=coin237Kind();
+  var c=coin237Counts();
+  if(c.L===0||c.L!==c.R){
+    F.msg='⚖️ 兩盤要放一樣多枚才能稱喵'
+      +'（左 '+c.L+' 右 '+c.R+'）';
+    F.msgT=2.2;F.lastResult='hint-unequal';
+    vend123Tone('sine',330,262,0.25,0.028,0);
+    updateRidePrompt();return true;}
+  if(F.weighings>=F.budget){
+    F.msg='⚖️ 稱重次數用完・去紅墊切指認喵';
+    F.msgT=2.2;F.lastResult='hint-budget';
+    updateRidePrompt();return true;}
+  F.weighings++;
+  var L=[],R=[];
+  F.assign.forEach(function(a,i){
+    if(a===1)L.push(i+1);
+    else if(a===2)R.push(i+1);});
+  var res=F.assign[kd.fake]===1?'L'
+    :F.assign[kd.fake]===2?'R':'=';
+  F.hist.push({L:L,R:R,res:res});
+  /* lighter side rises: fake in left (north)
+     pan -> north up, south down, tilt>0 */
+  F.tiltTarget=res==='L'?0.16
+    :res==='R'?-0.16:0;
+  F.catT=0.35;
+  F.lastResult='weigh-'+F.weighings+'-'+res;
+  vend123Tone('sine',res==='='?660:520,
+    res==='='?660:392,0.35,0.03,0);
+  F.msg='⚖️ 第 '+F.weighings+' 次稱重:'
+    +(res==='L'?'左盤較輕':res==='R'?'右盤較輕'
+      :'兩盤平衡')+'・'+coin237Score()+'喵';
+  F.msgT=2.6;
+  coin237SyncSign();
+  updateRidePrompt();return true;}
+function coin237Press(){
+  var F=COIN237;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.237: city prop only */
+  var px=X(player.px),pz=Z(player.py);
+  var rd=Math.hypot(px-(F.x+F.ring[0]),
+    pz-(F.z+F.ring[1]));
+  var ad=Math.hypot(px-(F.x+F.accuseAt[0]),
+    pz-(F.z+F.accuseAt[1]));
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(coin237Paused()||dc>8)return false;
+    if(rd<=0.9)return coin237Weigh();
+    if(ad<=0.9){
+      F.accuse=!F.accuse;
+      F.catT=0.3;
+      F.lastResult='accuse-mode-'
+        +(F.accuse?'on':'off');
+      F.msg=F.accuse
+        ?'⚖️ 指認模式:走到金幣按(E)指認喵'
+        :'⚖️ 分配模式:金幣墊按(E)換盤喵';
+      F.msgT=2.0;
+      vend123Tone('sine',F.accuse?880:587,
+        F.accuse?880:587,0.2,0.03,0);
+      coin237SyncSign();
+      updateRidePrompt();return true;}
+    var pd=coin237PadAt(px,pz);
+    if(pd.dist<=0.85){
+      var i=pd.idx,kd=coin237Kind();
+      if(F.accuse){
+        if(F.elim[i]){
+          F.msg='⚖️ '+(i+1)+' 號已排除・換一枚喵';
+          F.msgT=1.8;F.lastResult='hint-elim';
+          updateRidePrompt();return true;}
+        if(i===kd.fake){
+          coin237Finish(true);return true;}
+        F.elim[i]=1;F.mistakes++;
+        F.catT=0.35;
+        F.lastResult='accuse-wrong-'+i+'-'
+          +F.mistakes;
+        vend123Tone('sine',330,262,0.3,0.028,0);
+        if(F.mistakes>=2){
+          coin237Finish(false);return true;}
+        F.msg='⚖️ '+(i+1)+' 號是真幣・再錯一次'
+          +'就結束喵';
+        F.msgT=2.4;
+        coin237SyncCoins();
+        coin237SyncSign();
+        updateRidePrompt();return true;}
+      F.assign[i]=(F.assign[i]+1)%3;
+      F.tiltTarget=0;
+      F.catT=0.3;
+      F.lastResult='assign-'+i+'-'+F.assign[i];
+      var f=440+F.assign[i]*110;
+      vend123Tone('sine',f,f*1.25,0.16,0.028,0);
+      F.msg='⚖️ 金幣 '+(i+1)+' '
+        +(F.assign[i]===1?'放左盤'
+          :F.assign[i]===2?'放右盤':'不放')
+        +'・'+coin237Score()+'喵';
+      F.msgT=1.6;
+      coin237SyncCoins();
+      coin237SyncSign();
+      updateRidePrompt();return true;}
+    F.msg='⚖️ 走到金幣墊/金圈/紅墊按(E)喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){coin237Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function coin237Near(){
+  var F=COIN237;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<0||px>13||pz<-2||pz>12)return null;
+  var d;
+  if(F.phase==='play'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    d=Math.hypot(px-(F.x+F.ring[0]),
+      pz-(F.z+F.ring[1]));
+    if(d>=3.0)return null;}
+  return {kind:'citycoin',obj:null,dist:d,
+    label:coin237Label()};}
+function coin237Update(dt){
+  var F=COIN237;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)coin237Reset();}
+    return;}
+  var now=performance.now();
+  var paused=coin237Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        coin237Reset();
+        updateRidePrompt();}}
+    /* beam eases toward the weigh result */
+    F.tilt+=(F.tiltTarget-F.tilt)
+      *Math.min(1,dt*3.2);
+    if(F.beam)F.beam.rotation.x=F.tilt;}
+  /* highlight ring over nearest pad/ring */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var pd=coin237PadAt(px,pz);
+      var rd=Math.hypot(px-(F.x+F.ring[0]),
+        pz-(F.z+F.ring[1]));
+      var ad=Math.hypot(px-(F.x+F.accuseAt[0]),
+        pz-(F.z+F.accuseAt[1]));
+      var hy=0.16+Math.sin(now*0.006)*0.02;
+      if(pd.dist<=1.2){
+        var pp=coin237Pos(pd.idx);
+        F.hi.visible=true;
+        F.hi.material.color.setHex(
+          F.accuse?0xd23b2e:0xf4b942);
+        F.hi.position.set(pp.x,0.20,pp.z);
+      }else if(rd<=1.5){
+        F.hi.visible=true;
+        F.hi.material.color.setHex(0xf4b942);
+        F.hi.position.set(F.ring[0],hy,F.ring[1]);
+      }else if(ad<=1.5){
+        F.hi.visible=true;
+        F.hi.material.color.setHex(0xd23b2e);
+        F.hi.position.set(F.accuseAt[0],hy,
+          F.accuseAt[1]);
+      }else F.hi.visible=false;
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__coin237state=function(){
+  var F=COIN237;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:coin237Kind().k,
+    fake:F.phase==='idle'?null:coin237Kind().fake,
+    assign:F.assign.slice(),
+    elim:F.elim.slice(),
+    weighings:F.weighings,par:F.par,
+    budget:F.budget,mistakes:F.mistakes,
+    accuse:F.accuse,
+    hist:F.hist.map(function(h){
+      return {L:h.L.slice(),R:h.R.slice(),
+        res:h.res};}),
+    tilt:Math.round(F.tilt*1000)/1000,
+    paused:coin237Paused(),
+    done:F.done,nAtlas:coin237N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:F.x+F.ring[0],z:F.z+F.ring[1]},
+    accusePad:{x:F.x+F.accuseAt[0],
+      z:F.z+F.accuseAt[1]},
+    pads:[0,1,2,3,4,5,6,7,8].map(function(i){
+      var p=coin237Pos(i);
+      return {x:F.x+p.x,z:F.z+p.z};}),
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:coin237Label()};};
+
+
+
+/* ---- v0.10.238 mute-island west lawn
+   cat sliding-puzzle stand
+   (interaction loop; stacked after v0.10.237
+   city balance fake-coin stand; back on the
+   mute island. New mechanism is the 3x3
+   sliding puzzle: eight numbered tiles and
+   one blank on a tabletop board, E on the
+   ground pad mirroring a tile next to the
+   blank slides that tile into the blank,
+   goal is 1-8 in order with the blank at
+   bottom-right; grep found no existing
+   sliding-puzzle/sokoban/laser-mirror/
+   one-stroke/gear stand in the project;
+   not fake-coin weighing, not Mastermind,
+   not hanoi, not Lights Out, not water
+   measuring, not rule-switch sorting, not
+   elevator load, not tilt maze, not pigment
+   ratio, not route planning, not memory
+   pairing, not pipe rotation) ----
+   Site: west lawn (-17.4,3.6), checked
+   first with baseline screenshots -- east
+   north (10,-8) is inside the building and
+   south grass (-8,33) sits between the
+   hedge row and the treasure-map/ice-cream
+   spots, both rejected. Open grass west of
+   the store south of the code stand, mat
+   x[-19.85,-14.95] z[0.8,6.4] clear of the
+   west gravel path x[-21.35,-19.85] and
+   the building west wall, nearest
+   interactives bento stall (-25,3)
+   centres 7.6m apart, code stand
+   (-17.2,12.8) 9.2m, grill (-25,9) 9.4m,
+   bead stand (-25,-3) 10.2m, feeder
+   (-11.5,12.55) 10.6m (first r1 centre
+   z=5.4 put a tree trunk through the
+   board table, moved north to z=3.6 so
+   the trunk stands south-east of the
+   board clear of tiles and pads), away from the crowded south
+   promenade, east platform deck and west
+   entrance hall (kept empty). Group
+   rotated so the board table is on the
+   east side and the sign faces west toward
+   the gravel path approach (single-sided
+   canvas text, not mirrored; the player
+   facing east sees board row 1 far/top and
+   column 1 north/left, and the sign grid
+   and the 3x3 ground pads read the same
+   way), keeper cat on a crate south-west
+   corner facing north-east, no collider
+   added, no expansion, existing layout
+   untouched.
+   E (prompt/touch button same path) at the
+   west gold ring starts a round: six
+   themed boards (sakura/wave/lemon/matcha/
+   grape/sunset, unseen first), each a fixed
+   scramble whose BFS-optimal solution is
+   6-12 slides, par is optimal+2, budget
+   par+16, using the whole budget without
+   solving ends the round with no atlas
+   entry, E on a pad that is not next to
+   the blank (or on the blank pad) only
+   hints and counts no move, sign canvas
+   draws the numbered grid, moves/budget
+   and atlas. Atlas/completions/perfects
+   persist in localStorage; walking beyond
+   11m freezes the round paused, returning
+   resumes; in the city the stand is never
+   built, shown or dispatched (mute-island
+   prop, update/press guard on
+   CITY207.active). No map marker, following
+   the recent mute-island rounds. Purely
+   local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/
+   tunnel untouched, message board/rocks/
+   iron fence/awning stay removed, no
+   fur/tail, no new-year fireworks
+   (proposal unanswered).
+   Optimisation: mat+board frame+table legs+
+   pads+sign posts+ring+crate+cones merged
+   to one vertex-colour mesh, eight tile
+   slabs one InstancedMesh recoloured per
+   theme, all 36 number pips one
+   InstancedMesh whose matrices only move
+   with the sliding tile, sign canvas
+   redrawn only when displayed values
+   change, lazy build, whole group detached
+   beyond 26m (a finished round still
+   resets while far), prompt scan west-lawn
+   band-gated, sparkles only on completion,
+   no new light, no new assets. */
+var SLIDE238={x:-17.4,z:3.6,gy:0.02,
+  built:false,inScene:false,phase:'idle',t:0,
+  kindIdx:0,board:[1,2,3,4,5,6,7,8,0],
+  moves:0,budget:24,par:8,catT:0,sparkT:0,
+  done:0,perfects:0,seen:{},msg:'',msgT:0,
+  lastResult:'',visible:false,grp:null,
+  body:null,tiles:null,pips:null,sign:null,
+  signCv:null,signKey:'',keeper:null,hi:null,
+  spark:null,sparkPos:null,ring:[0,2.15],
+  keeperAt:[2.15,1.85],signAt:[-2.05,1.95],
+  boardZ:-1.45,cell:0.78,padPitch:0.95,
+  padZ:0.55,anim:null,
+  tileCols:[0xe23b3b,0xf28c28,0xf4c542,
+    0x3fae5a,0x1fa8a0,0x3b7de2,0x8b5cf6,
+    0xf06ba8],
+  tileCss:['#e23b3b','#f28c28','#f4c542',
+    '#3fae5a','#1fa8a0','#3b7de2','#8b5cf6',
+    '#f06ba8'],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花拼圖',
+    cat:'櫻花拼圖排好了喵',opt:6,
+    start:[1,2,3,4,0,8,7,6,5]},
+   {k:'wave',name:'🌊 海浪拼圖',
+    cat:'海浪拼圖排好了喵',opt:8,
+    start:[1,5,2,8,0,3,4,7,6]},
+   {k:'lemon',name:'🍋 檸檬拼圖',
+    cat:'檸檬拼圖排好了喵',opt:9,
+    start:[4,0,3,7,1,5,8,2,6]},
+   {k:'matcha',name:'🍵 抹茶拼圖',
+    cat:'抹茶拼圖排好了喵',opt:10,
+    start:[1,3,6,4,0,5,7,8,2]},
+   {k:'grape',name:'🍇 葡萄拼圖',
+    cat:'葡萄拼圖排好了喵',opt:11,
+    start:[5,1,3,2,7,0,4,8,6]},
+   {k:'sunset',name:'🌇 夕陽拼圖',
+    cat:'夕陽拼圖排好了喵',opt:12,
+    start:[0,1,3,4,7,2,8,6,5]}]};
+SLIDE238.px=50+SLIDE238.x/SX;
+SLIDE238.py=50+SLIDE238.z/SZ;
+/* group rotated -90deg: local (lx,lz) maps to
+   world (x-lz, z+lx); ring is west of centre */
+SLIDE238.spx=50+(SLIDE238.x-SLIDE238.ring[1])/SX;
+SLIDE238.spy=50+(SLIDE238.z+SLIDE238.ring[0])/SZ;
+try{var _s238=JSON.parse(
+    localStorage.getItem('slide238')||'{}');
+  SLIDE238.seen=_s238.seen||{};
+  SLIDE238.done=_s238.done||0;
+  SLIDE238.perfects=_s238.perfects||0;
+  }catch(e){}
+window.__slide238=SLIDE238;
+function slide238Save(){
+  try{localStorage.setItem('slide238',
+    JSON.stringify({seen:SLIDE238.seen,
+      done:SLIDE238.done,
+      perfects:SLIDE238.perfects}));}catch(e){}}
+function slide238N(){
+  return Object.keys(SLIDE238.seen).length;}
+function slide238Kind(){
+  return SLIDE238.kinds[SLIDE238.kindIdx];}
+function slide238Pick(){
+  for(var i=0;i<SLIDE238.kinds.length;i++)
+    if(!SLIDE238.seen[SLIDE238.kinds[i].k])return i;
+  return SLIDE238.done%SLIDE238.kinds.length;}
+function slide238Solved(b){
+  for(var i=0;i<8;i++)if(b[i]!==i+1)return false;
+  return b[8]===0;}
+function slide238Paused(){
+  var F=SLIDE238;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function slide238Score(){
+  var F=SLIDE238;
+  return '滑動 '+F.moves+'/'+F.budget
+    +'（'+F.par+' 步內完美）';}
+function slide238Label(){
+  var F=SLIDE238;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(slide238Paused())
+    return '🧩 滑動拼圖等你回來・守場貓看著喵';
+  if(F.phase==='play')
+    return '🧩 '+slide238Kind().name
+      +'・站空格旁的墊子按(E)滑動'
+      +'・'+slide238Score();
+  if(F.phase==='done')return F.msg;
+  return '🧩 貓咪滑動拼圖・按(E)開始排圖'
+    +'・拼圖圖鑑 '+slide238N()+'/6';}
+/* local position of board cell idx (0..8) */
+function slide238CellPos(idx){
+  var F=SLIDE238,r=Math.floor(idx/3),c=idx%3;
+  return {x:(c-1)*F.cell,
+    z:F.boardZ+(r-1)*F.cell};}
+/* local position of ground pad idx (0..8) */
+function slide238PadPos(idx){
+  var F=SLIDE238,r=Math.floor(idx/3),c=idx%3;
+  return {x:(c-1)*F.padPitch,
+    z:F.padZ+(r-1)*F.padPitch};}
+/* pip offsets for tile number n (1..8) */
+function slide238Pips(n){
+  var g=[[-0.16,-0.16],[0,-0.16],[0.16,-0.16],
+    [-0.16,0],[0,0],[0.16,0],
+    [-0.16,0.16],[0,0.16],[0.16,0.16]];
+  var order=[4,0,8,2,6,1,7,3,5],out=[];
+  for(var i=0;i<n;i++)out.push(g[order[i]]);
+  return out;}
+function slide238SyncTiles(animTile,fromIdx,
+    toIdx,k){
+  var F=SLIDE238;
+  if(!F.tiles)return;
+  var m4=new THREE.Matrix4(),pip=0;
+  for(var idx=0;idx<9;idx++){
+    var n=F.board[idx];
+    if(!n)continue;
+    var p=slide238CellPos(idx);
+    if(animTile===n&&k<1){
+      var pf=slide238CellPos(fromIdx);
+      p={x:pf.x+(p.x-pf.x)*k,
+        z:pf.z+(p.z-pf.z)*k};}
+    m4.makeTranslation(p.x,0.86,p.z);
+    F.tiles.setMatrixAt(n-1,m4);
+    F.tiles.setColorAt(n-1,
+      new THREE.Color(F.tileCols[n-1]));
+    var offs=slide238Pips(n);
+    for(var q=0;q<offs.length;q++){
+      m4.makeTranslation(p.x+offs[q][0],0.945,
+        p.z+offs[q][1]);
+      F.pips.setMatrixAt(pip++,m4);}}
+  F.tiles.instanceMatrix.needsUpdate=true;
+  if(F.tiles.instanceColor)
+    F.tiles.instanceColor.needsUpdate=true;
+  F.pips.instanceMatrix.needsUpdate=true;}
+function slide238DrawSign(){
+  var F=SLIDE238;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,420);
+  g.fillStyle='#fdf3e3';g.fillRect(0,0,640,420);
+  g.lineWidth=16;g.strokeStyle='#8a5a2b';
+  g.strokeRect(8,8,624,404);
+  g.textAlign='center';
+  g.font='bold 42px sans-serif';g.fillStyle='#8a5a2b';
+  g.fillText('🧩 貓咪滑動拼圖',320,52);
+  /* 3x3 grid: row 1 top, column 1 left,
+     matching the board facing east */
+  var gx=200,gy=78,cs=82;
+  for(var idx=0;idx<9;idx++){
+    var r=Math.floor(idx/3),c=idx%3;
+    var x=gx+c*cs,y=gy+r*cs,n=F.board[idx];
+    g.fillStyle=n?F.tileCss[n-1]:'#3a3a3a';
+    g.fillRect(x+3,y+3,cs-6,cs-6);
+    g.lineWidth=4;g.strokeStyle='#8a5a2b';
+    g.strokeRect(x+3,y+3,cs-6,cs-6);
+    if(n){
+      g.fillStyle='#ffffff';
+      g.font='bold 44px sans-serif';
+      g.fillText(''+n,x+cs/2,y+cs/2+16);}}
+  g.fillStyle='#8a5a2b';
+  if(F.phase==='idle'){
+    g.font='bold 28px sans-serif';
+    g.fillText('排成 1-8・空格在右下',320,352);
+    g.font='bold 26px sans-serif';
+    g.fillText('拼圖圖鑑 '+slide238N()+' / 6',
+      320,394);
+    return;}
+  g.font='bold 27px sans-serif';
+  g.fillText(slide238Kind().name+'・'
+    +slide238Score(),320,352);
+  g.font='bold 26px sans-serif';
+  g.fillText('拼圖圖鑑 '+slide238N()+' / 6',
+    320,394);}
+function slide238SyncSign(){
+  var F=SLIDE238;
+  var key=F.phase+'|'+F.kindIdx+'|'
+    +F.board.join(',')+'|'+F.moves+'|'
+    +slide238N()+'|'+F.lastResult;
+  if(key!==F.signKey){F.signKey=key;
+    slide238DrawSign();}}
+function slide238Build(){
+  var F=SLIDE238;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* west-lawn mat + border */
+  box(5.6,0.07,4.9,0,0.035,0,0x8a5a2b);
+  box(5.35,0.03,4.65,0,0.085,0,0xfdf3e3);
+  box(5.35,0.035,0.14,0,0.09,-2.32,0x8a5a2b);
+  box(5.35,0.035,0.14,0,0.09,2.32,0x8a5a2b);
+  /* board table: top, frame rails, legs */
+  box(2.7,0.10,2.7,0,0.74,F.boardZ,0x6e5330);
+  box(2.7,0.16,0.12,0,0.84,F.boardZ-1.29,0x8a5a2b);
+  box(2.7,0.16,0.12,0,0.84,F.boardZ+1.29,0x8a5a2b);
+  box(0.12,0.16,2.7,-1.29,0.84,F.boardZ,0x8a5a2b);
+  box(0.12,0.16,2.7,1.29,0.84,F.boardZ,0x8a5a2b);
+  [[-1.2,-1.2],[1.2,-1.2],[-1.2,1.2],[1.2,1.2]]
+  .forEach(function(o){
+    box(0.13,0.70,0.13,o[0],0.35,F.boardZ+o[1],
+      0x6e5330);});
+  /* cat ears on the far rail */
+  [[-1.05],[1.05]].forEach(function(o){
+    var ear=new THREE.ConeGeometry(0.19,0.32,4);
+    ear.rotateY(Math.PI/4);
+    add(ear,o[0],1.06,F.boardZ-1.29,0x8a5a2b);});
+  /* nine ground pads mirroring the board */
+  for(var i=0;i<9;i++){
+    var pp=slide238PadPos(i);
+    cyl(0.36,0.40,0.06,20,pp.x,0.12,pp.z,0x8a5a2b);
+    cyl(0.29,0.29,0.03,20,pp.x,0.155,pp.z,0xfdf6e8);
+    cyl(0.11,0.11,0.035,14,pp.x,0.175,pp.z,
+      i<8?F.tileCols[i]:0x3a3a3a);}
+  /* gold start ring south of the pads */
+  var sring=new THREE.TorusGeometry(0.5,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.13,F.ring[1],0xf4b942);
+  /* keeper crate south-east local + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6e3c8);
+  /* corner cones north corners */
+  [[-2.55,-2.15],[2.55,-2.15]].forEach(
+  function(cn){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,cn[0],0.21,cn[1],0xf2783c);
+    box(0.34,0.04,0.34,cn[0],0.02,cn[1],0xd85f2c);});
+  /* sign posts south-west local (sign faces
+     south local = west in world) */
+  box(0.08,1.62,0.08,F.signAt[0]-0.55,0.81,
+    F.signAt[1]-0.08,0x8a5a2b);
+  box(0.08,1.62,0.08,F.signAt[0]+0.55,0.81,
+    F.signAt[1]-0.08,0x8a5a2b);
+  box(1.4,0.07,0.07,F.signAt[0],1.68,
+    F.signAt[1]-0.08,0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.rotation.y=-Math.PI/2;
+  F.grp.add(F.body);
+  /* eight tile slabs, one InstancedMesh */
+  F.tiles=new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.70,0.13,0.70),
+    new THREE.MeshStandardMaterial({color:0xffffff,
+      roughness:0.45,metalness:0.03}),
+    8);
+  F.tiles.castShadow=true;
+  F.grp.add(F.tiles);
+  /* 36 number pips, one InstancedMesh */
+  F.pips=new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.045,0.045,0.035,10),
+    new THREE.MeshStandardMaterial({color:0xffffff,
+      roughness:0.4,metalness:0.02}),
+    36);
+  F.grp.add(F.pips);
+  slide238SyncTiles(0,0,0,1);
+  /* sign facing south local toward approach */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=420;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4,0.92),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(F.signAt[0],1.12,F.signAt[1]);
+  F.grp.add(F.sign);
+  /* keeper cat on the crate (world south-west
+     corner, facing north-east) */
+  F.keeper=see172CatMesh(0xf6e3c8,0x8a5a2b);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI/4;
+  F.grp.add(F.keeper);
+  /* highlight ring over the nearest pad/ring */
+  var hgeo=new THREE.TorusGeometry(0.46,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.16;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.4;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*3.6;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.0,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  slide238DrawSign();}
+function slide238Finish(ok){
+  var F=SLIDE238,kd=slide238Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.moves<=F.par;
+    if(perfect)F.perfects++;
+    F.msg='🧩 '+kd.name+'排好了!'
+      +(perfect?'・'+F.moves+' 步完美排圖!'
+        :'・用了 '+F.moves+' 步')
+      +(got?'・拼圖圖鑑 '+slide238N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    slide238Save();
+  }else{
+    F.msg='🧩 '+F.budget+' 步用完了・'
+      +'看好空格再滑喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  slide238SyncSign();
+  updateRidePrompt();}
+function slide238Reset(){
+  var F=SLIDE238;
+  F.phase='idle';F.t=0;F.moves=0;
+  F.board=[1,2,3,4,5,6,7,8,0];
+  F.anim=null;
+  F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  slide238SyncTiles(0,0,0,1);
+  slide238SyncSign();}
+function slide238Start(){
+  var F=SLIDE238;
+  F.kindIdx=slide238Pick();
+  var kd=slide238Kind();
+  F.board=kd.start.slice();
+  F.moves=0;
+  F.par=kd.opt+2;
+  F.budget=F.par+16;
+  F.anim=null;
+  F.msg='🧩 '+kd.name
+    +'・站空格旁的墊子按(E)滑動・'
+    +F.budget+' 步內排好喵';
+  F.msgT=3.0;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+kd.k;
+  slide238SyncTiles(0,0,0,1);
+  slide238SyncSign();
+  updateRidePrompt();}
+function slide238Local(lx,lz){
+  return {x:SLIDE238.x-lz,z:SLIDE238.z+lx};}
+function slide238PadAt(px,pz){
+  var F=SLIDE238,best=-1,bestD=1e9;
+  for(var i=0;i<9;i++){
+    var lp=slide238PadPos(i);
+    var w=slide238Local(lp.x,lp.z);
+    var d=Math.hypot(px-w.x,pz-w.z);
+    if(d<bestD){bestD=d;best=i;}}
+  return {idx:best,dist:bestD};}
+function slide238Press(){
+  var F=SLIDE238;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.238: mute prop only */
+  slide238Build();
+  var px=X(player.px),pz=Z(player.py);
+  var rw=slide238Local(F.ring[0],F.ring[1]);
+  var rd=Math.hypot(px-rw.x,pz-rw.z);
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(slide238Paused()||dc>8)return false;
+    var pd=slide238PadAt(px,pz);
+    if(pd.dist<=0.62){
+      var blank=F.board.indexOf(0);
+      var br=Math.floor(blank/3),bc=blank%3;
+      var pr=Math.floor(pd.idx/3),pc=pd.idx%3;
+      if(Math.abs(br-pr)+Math.abs(bc-pc)!==1){
+        F.msg='🧩 只有空格旁邊的圖塊滑得動喵';
+        F.msgT=1.8;F.lastResult='hint-blank';
+        vend123Tone('sine',220,196,0.18,0.025,0);
+        updateRidePrompt();return true;}
+      var tile=F.board[pd.idx];
+      F.board[blank]=tile;F.board[pd.idx]=0;
+      F.moves++;
+      F.anim={tile:tile,from:pd.idx,to:blank,t:0};
+      F.catT=0.35;
+      F.lastResult='slide-'+tile+'-'+F.moves;
+      var f=520+tile*45;
+      vend123Tone('triangle',f,f*1.2,0.16,0.03,0);
+      F.msg='🧩 '+tile+' 號滑進空格・'
+        +slide238Score()+'喵';
+      F.msgT=1.6;
+      slide238SyncTiles(tile,pd.idx,blank,0);
+      slide238SyncSign();
+      if(slide238Solved(F.board)){
+        slide238Finish(true);return true;}
+      if(F.moves>=F.budget){
+        slide238Finish(false);return true;}
+      updateRidePrompt();return true;}
+    F.msg='🧩 站空格旁的墊子按(E)滑動喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){slide238Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function slide238Update(dt){
+  var F=SLIDE238;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.238: never in the city */
+  if(!F.inScene&&(X(player.px)<F.x-26
+      ||X(player.px)>F.x+26||Z(player.py)<F.z-26
+      ||Z(player.py)>F.z+26))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    slide238Build();
+    if(!F.inScene){scene.add(F.grp);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);
+      F.inScene=false;}
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)slide238Reset();}
+    return;}
+  var now=performance.now();
+  var paused=slide238Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.anim){
+      F.anim.t+=dt/0.28;
+      if(F.anim.t>=1){
+        slide238SyncTiles(0,0,0,1);
+        F.anim=null;
+      }else slide238SyncTiles(F.anim.tile,
+        F.anim.from,F.anim.to,F.anim.t);}
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        slide238Reset();
+        updateRidePrompt();}}}
+  /* highlight ring over nearest pad/ring */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var pd=slide238PadAt(px,pz);
+      var rw=slide238Local(F.ring[0],F.ring[1]);
+      var rd=Math.hypot(px-rw.x,pz-rw.z);
+      if(pd.dist<=1.1){
+        var lp=slide238PadPos(pd.idx);
+        F.hi.visible=true;
+        F.hi.position.set(lp.x,
+          0.16+Math.sin(now*0.006)*0.02,lp.z);
+      }else if(rd<=1.6){
+        F.hi.visible=true;
+        F.hi.position.set(F.ring[0],
+          0.16+Math.sin(now*0.006)*0.02,F.ring[1]);
+      }else F.hi.visible=false;
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.4)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__slide238state=function(){
+  var F=SLIDE238;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    kind:F.phase==='idle'?null:slide238Kind().k,
+    board:F.board.slice(),
+    start:slide238Kind().start.slice(),
+    opt:slide238Kind().opt,
+    moves:F.moves,budget:F.budget,par:F.par,
+    solved:slide238Solved(F.board),
+    paused:slide238Paused(),
+    done:F.done,n:slide238N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:slide238Local(F.ring[0],F.ring[1]),
+    pads:[0,1,2,3,4,5,6,7,8].map(function(i){
+      var lp=slide238PadPos(i);
+      return slide238Local(lp.x,lp.z);}),
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:slide238Label()};}
+
+
 function nearInteract(){
   if(typeof CITY207!=='undefined'&&CITY207.active)
     return city207Near(); /* v0.10.207 */
@@ -71070,6 +73114,30 @@ function nearInteract(){
         ||LANT234.phase==='done')?3.0:7.5))
       consider('lant234',0,dl34-0.9,
         lant234Label());} /* v0.10.234 */
+  if(X(player.px)>-22.5&&X(player.px)<-12
+      &&Z(player.py)>7&&Z(player.py)<19){
+    var dc36=(CODE236.phase==='idle'
+        ||CODE236.phase==='done')
+      ?distM(player.px,player.py,
+          CODE236.spx,CODE236.spy)
+      :distM(player.px,player.py,
+          CODE236.px,CODE236.py);
+    if(dc36<((CODE236.phase==='idle'
+        ||CODE236.phase==='done')?3.0:7.5))
+      consider('code236',0,dc36-0.9,
+        code236Label());} /* v0.10.236 */
+  if(X(player.px)>-22.5&&X(player.px)<-12
+      &&Z(player.py)>-1&&Z(player.py)<11){
+    var ds38=(SLIDE238.phase==='idle'
+        ||SLIDE238.phase==='done')
+      ?distM(player.px,player.py,
+          SLIDE238.spx,SLIDE238.spy)
+      :distM(player.px,player.py,
+          SLIDE238.px,SLIDE238.py);
+    if(ds38<((SLIDE238.phase==='idle'
+        ||SLIDE238.phase==='done')?3.0:7.5))
+      consider('slide238',0,ds38-0.9,
+        slide238Label());} /* v0.10.238 */
   if(X(player.px)<-16&&X(player.px)>-24&&Z(player.py)>29&&Z(player.py)<38){ /* v0.10.203 sand art */
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -71328,6 +73396,8 @@ function doInteract(it){
   if(it.kind==='bal222')return bal222Press(); /* v0.10.222 */
   if(it.kind==='sort232')return sort232Press(); /* v0.10.232 */
   if(it.kind==='lant234')return lant234Press(); /* v0.10.234 */
+  if(it.kind==='code236')return code236Press(); /* v0.10.236 */
+  if(it.kind==='slide238')return slide238Press(); /* v0.10.238 */
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -71957,6 +74027,12 @@ function interactE(){
   if(typeof LANT234!=='undefined'
       &&LANT234.phase==='play'){
     if(lant234Press())return;} /* v0.10.234 */
+  if(typeof CODE236!=='undefined'
+      &&CODE236.phase==='play'){
+    if(code236Press())return;} /* v0.10.236 */
+  if(typeof SLIDE238!=='undefined'
+      &&SLIDE238.phase==='play'){
+    if(slide238Press())return;} /* v0.10.238 */
   if(FISH136.state!=='idle'){
     if(FISH136.state==='wait'
       ||FISH136.state==='bite')fish136Press();
@@ -73304,6 +75380,171 @@ window.__intro188Step=function(sec){
     if(!INTRO188.active)break;}};
 
 
+/* ---- v0.10.239 portal-crossing cinematic ---- */
+/* User 2026-12-31: 「即將穿越傳送門的時候要有電影
+   視角 到城市也是 回靜音堂也是」. Riding the sea
+   train, when it nears the north portal on departure
+   (x<-28, the frame the ring opens, v0.10.187) the
+   camera leaves the follow view for a letterboxed
+   sequence (reusing the v0.10.188 bars/caption/skip
+   button): exterior side-tracking shot as the train
+   drives into the light curtain, blend into a cabin
+   aisle dolly for the cosmic tunnel (v0.10.206, the
+   island swap stays hidden at alpha>0.85), exterior
+   welcome shot as it emerges from the south portal
+   over the other island, arc to the platform as it
+   docks, then ease back to the follow camera once
+   the doors open. Both directions (to the city and
+   back to Mute Island) run the same sequence with
+   the destination caption swapped. Not aboard =
+   never steals the camera (watching from the deck
+   is unchanged). Any key / tap / skip button hands
+   control straight back WITHOUT fast-forwarding
+   the train or tunnel, so the swap, schedule and
+   boarding flow are untouched; a skipped crossing
+   does not re-trigger. Schedule/collision/layout/
+   judgement/chart/multiplayer protocol, cabinets/
+   furniture, indoor ~4000K + lights, NPC pool/
+   tejun untouched. Optimisation: zero-alloc camera
+   maths, no new meshes/draws/lights, DOM reused. */
+var CINE239={active:false,phase:'idle',t:0,retT:0,
+  destCity:true,doneLeg:-1,starts:0,skips:0,finishes:0};
+window.__cine239=CINE239;
+var _c239Pos=new THREE.Vector3(),_c239Look=new THREE.Vector3(),
+  _c239Pos2=new THREE.Vector3(),_c239Look2=new THREE.Vector3();
+function cine239Clamp(v){return Math.max(0,Math.min(1,v));}
+function cine239Smooth(v){v=cine239Clamp(v);
+  return v*v*(3-2*v);}
+function cine239Blend(k){
+  k=cine239Smooth(k);
+  _c239Pos.lerp(_c239Pos2,k);_c239Look.lerp(_c239Look2,k);}
+function cine239Finish(skipped){
+  var C=CINE239;
+  if(!C.active)return;
+  C.active=false;C.phase='idle';C.retT=0;
+  if(skipped)C.skips++;else C.finishes++;
+  document.body.classList.remove('intro188');
+  intro188Caption('');
+  camPos=null; /* follow camera resumes from the hero */}
+function cine239Skip(){cine239Finish(true);}
+window.__cine239Skip=cine239Skip;
+function cine239Start(){
+  var C=CINE239,T=TRAIN132;
+  C.active=true;C.phase='exit';C.t=0;C.retT=0;
+  C.destCity=!CITY207.active;
+  C.doneLeg=T.trips;C.starts++;
+  var el=intro188Build();
+  if(el.skip&&!el.skip.dataset.cine239){
+    el.skip.dataset.cine239='1';
+    el.skip.addEventListener('click',function(e){
+      if(!CINE239.active)return;
+      e.stopPropagation();cine239Skip();});}
+  document.body.classList.add('intro188');
+  intro188Caption(C.destCity?
+    '海上列車・往城市海島':'海上列車・往靜音堂');}
+/* any key / tap skips (capture, so the tunnel
+   fast-forward listener never sees the input:
+   skipping the movie must not skip the crossing) */
+window.addEventListener('keydown',function(e){
+  if(!CINE239.active||CINE239.t<0.25)return;
+  e.preventDefault();e.stopPropagation();
+  cine239Skip();},true);
+window.addEventListener('pointerdown',function(e){
+  if(!CINE239.active||CINE239.t<0.25)return;
+  if(e.target&&e.target.id==='intro188Skip')return;
+  e.preventDefault();e.stopPropagation();
+  cine239Skip();},true);
+/* runs after train/portal/tunnel/city updates */
+function cine239Update(dt){
+  var C=CINE239,T=TRAIN132;
+  if(!C.active){
+    if(train149PlayerAboard()&&T.state==='depart'&&
+       T.x<-28&&C.doneLeg!==T.trips&&
+       !(typeof INTRO188!=='undefined'&&INTRO188.active))
+      cine239Start();
+    return;}
+  dt=Math.min(0.25,dt||0.016); /* real-time even
+     when the frame dt is capped for physics */
+  if(typeof TUNNEL206!=='undefined'&&TUNNEL206.hintEl)
+    TUNNEL206.hintEl.style.opacity='0'; /* the
+    any-key hint would lie during the movie:
+    keys skip the movie, not the crossing */
+  C.t+=dt;
+  if(C.t>95){cine239Finish(false);return;} /* bail-out */
+  var alpha=(typeof TUNNEL206!=='undefined')?
+    TUNNEL206.alpha:0;
+  var phase;
+  if(T.state==='depart'&&T.x>=-84)phase='exit';
+  else if(T.state==='dwell')phase='return';
+  else if(T.state==='approach'&&T.x<=91&&alpha<0.5)
+    phase='arrive';
+  else phase='tunnel';
+  if(phase!==C.phase){
+    C.phase=phase;
+    if(phase==='tunnel')intro188Caption('宇宙通道');
+    else if(phase==='arrive')intro188Caption(
+      C.destCity?'城市海島到了':'回到靜音島了');
+    else if(phase==='return')intro188Caption('');}
+  if(phase==='return'){
+    C.retT+=dt;
+    if(C.retT>2.6||!train149PlayerAboard())
+      cine239Finish(false);}}
+/* runs after the follow camera + intro188Cam */
+function cine239Cam(){
+  var C=CINE239,T=TRAIN132;
+  if(!C.active)return;
+  if(localAvatar.model)localAvatar.model.visible=true;
+  if(typeof mpSelfName!=='undefined')
+    mpSelfName.visible=false;
+  if(typeof mpSelfBubble!=='undefined')
+    mpSelfBubble.visible=false;
+  var x=T.x;
+  var alpha=(typeof TUNNEL206!=='undefined')?
+    TUNNEL206.alpha:0;
+  /* exterior: side-tracking into the north portal */
+  var k=cine239Clamp((-28-x)/56);
+  _c239Pos.set(33+3*k,5.5+2*k,x+18-6*k);
+  _c239Look.set(22.4,2.2+0.4*k,x-4-24*k);
+  if(C.phase==='tunnel'||C.phase==='arrive'){
+    /* cabin aisle dolly (tunnel) */
+    _c239Pos2.set(23.35,2.05,x+8.2);
+    _c239Look2.set(21.5,1.5,x-5);
+    if(C.phase==='tunnel')cine239Blend(alpha);
+    else{
+      _c239Pos.copy(_c239Pos2);_c239Look.copy(_c239Look2);
+      /* exterior welcome: out of the south portal,
+         tracking alongside, then arc to the platform */
+      _c239Pos2.set(35,6.5,Math.min(104,x+22));
+      _c239Look2.set(22.4,2.2,x-2);
+      cine239Blend(1-alpha);
+      if(x<34){
+        _c239Pos2.set(31,6,4);
+        _c239Look2.set(20.5,1.6,17);
+        cine239Blend((34-x)/16);}}}
+  if(C.phase==='return'){
+    _c239Pos.set(31,6,4);_c239Look.set(20.5,1.6,17);
+    var fx=Math.sin(camYaw),fz=-Math.cos(camYaw);
+    var horiz=Math.cos(camPitch),vert=Math.sin(camPitch);
+    var tx=X(player.px),tz=Z(player.py);
+    var ty=1.92*PLAYER_H/2.5+player.y*0.65;
+    _c239Pos2.set(tx-fx*horiz*camDistTarget,
+      ty+vert*camDistTarget,tz-fz*horiz*camDistTarget);
+    _c239Look2.set(tx+fx*0.9,ty,tz+fz*0.9);
+    cine239Blend(C.retT/2.6);}
+  camera.position.copy(_c239Pos);
+  camera.lookAt(_c239Look);
+  camPos=camera.position.clone();}
+window.__cine239state=function(){
+  var C=CINE239;
+  return {active:C.active,phase:C.phase,
+    t:+C.t.toFixed(2),destCity:C.destCity,
+    starts:C.starts,skips:C.skips,finishes:C.finishes,
+    train:TRAIN132.state,trainX:+TRAIN132.x.toFixed(1),
+    aboard:train149PlayerAboard(),
+    cam:[+camera.position.x.toFixed(1),
+      +camera.position.y.toFixed(1),
+      +camera.position.z.toFixed(1)]};};
+
 var walkPhase=0,moveBlend=0,camPos=null;
 var _camWant=new THREE.Vector3();
 var prev=performance.now(),lastMapDraw=0;
@@ -73382,6 +75623,7 @@ function frame(now){
   portal187Update(dt); /* v0.10.187 */
   tunnel206Update(dt); /* v0.10.206 */
   city207Update(dt); /* v0.10.207 */
+  cine239Update(rawDt); /* v0.10.239 portal movie */
   bus208Update(dt); /* v0.10.208 */
   ferry211Update(dt); /* v0.10.211 */
   picnic215Update(dt); /* v0.10.215 */
@@ -73398,6 +75640,9 @@ function frame(now){
   water233Update(dt); /* v0.10.233 */
   lant234Update(dt); /* v0.10.234 */
   hanoi235Update(dt); /* v0.10.235 */
+  code236Update(dt); /* v0.10.236 */
+  slide238Update(dt); /* v0.10.238 */
+  coin237Update(dt); /* v0.10.237 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
   fish136Update(dt); /* v0.10.136 */
@@ -73538,12 +75783,13 @@ function frame(now){
   }
   scope138Cam(dt); /* v0.10.138 eyepiece override */
   intro188Cam(); /* v0.10.188 cinematic camera */
+  cine239Cam(); /* v0.10.239 portal movie camera */
   indoorCullTick();
   updateDayNight(dt);
   updateAutoDoor(dt);
   updateWCDoors(dt,now);
   if(now-_promptLast>=100){_promptLast=now;updateRidePrompt();}
-  if(typeof mpTick==='function'&&!INTRO188.active)mpTick(now/1000,dt); /* v0.10.188 hold sync during movie */
+  if(typeof mpTick==='function'&&!INTRO188.active&&!CINE239.active)mpTick(now/1000,dt); /* v0.10.188 hold sync during movie */
   var mapOpen=full.classList.contains('open');
   if(now-lastMapDraw>50&&!SCOPE138.viewing){lastMapDraw=now; /* v0.10.138 skip under eyepiece */
     /* v0.10.149 optimisation: skip the canvas redraw
@@ -73572,7 +75818,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.235',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.239',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
