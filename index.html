@@ -72586,6 +72586,966 @@ window.__slide238state=function(){
     label:slide238Label()};}
 
 
+
+/* ---- v0.10.240 mute-island north-shore
+   cat-paw pinball table
+   (interaction loop; stacked after v0.10.239
+   user directive Blender city buildings +
+   portal cinematic; back on the mute island.
+   New mechanism is pinball: a tilted
+   playfield with a plunger lane, four
+   cat-paw bumpers, two slingshots and two
+   flippers, three balls a game, score and
+   best score kept; grep found no existing
+   pinball stand in the project (only ramune
+   soda); not sliding puzzle, not fake-coin
+   weighing, not Mastermind, not hanoi, not
+   Lights Out, not water measuring, not
+   rule-switch sorting, not elevator load,
+   not tilt maze, not pigment ratio, not
+   route planning, not memory pairing, not
+   pipe rotation) ----
+   Site: north-shore grass (-9.2,-23.6),
+   checked first with baseline screenshots
+   -- north-west (-21,-21) is 2.2m from the
+   windsock, north-east (12,-19) crowds the
+   bug net against the building, south
+   forecourt (2.5,28.5) is the parking
+   sidewalk and south grass (-10,32) sits
+   in the hedge row, all rejected. Open
+   grass between the sundial and the cairn,
+   mat x[-11.1,-7.3] z[-26.0,-20.6] clear
+   of the north path z[-19.35,-17.85] and
+   the shore bushes, nearest interactives
+   hammock (-12,-20) centres 4.6m apart,
+   cairn (-4,-24) 5.2m, sundial
+   (-14.8,-24.5) 5.7m, lantern stand
+   (2.6,-25.3) 11.9m, away from the crowded
+   south promenade, east platform deck,
+   west lawn sliding-puzzle stand and west
+   entrance hall (kept empty). Table long
+   axis north-south, player pads on the
+   south side facing north up the tilted
+   playfield, backbox sign at the north end
+   facing south toward the path approach
+   (single-sided canvas text, not mirrored;
+   left flipper pad is west/left and right
+   flipper pad is east/right as the player
+   facing north sees them), keeper cat on a
+   crate south-west corner facing
+   north-east, no collider added, no
+   expansion, existing layout untouched.
+   E (prompt/touch button same path) at the
+   centre pad starts a three-ball game and
+   then launches: the plunger meter sweeps
+   on the backbox sign, E fires the ball up
+   the east lane with the metered power
+   (a weak launch that never crosses the
+   one-way gate rolls back to the plunger
+   and can be relaunched free). During play
+   E on the west pad flips the left
+   flipper, E on the east pad flips the
+   right flipper, E on the centre pad flips
+   both. Ball physics is 2D on the tilted
+   playfield plane (gravity component down
+   the table, segment walls/guides/
+   slingshots, circle bumpers/pegs, flipper
+   sweep impulse from angular velocity,
+   speed capped, substepped so the ball
+   cannot tunnel). Bumper 100, slingshot
+   50, peg 25, five paw lamps lit by bumper
+   hits pay a 500 bonus; drain between the
+   flippers loses the ball, three balls a
+   game, game over records best score and
+   games in localStorage. Stepping off
+   the pad zone (over 1.6m from the
+   nearest pad) freezes the ball, meter
+   and timers at once -- pinball drains
+   in seconds, so a far radius would lose
+   the ball while the player is still
+   walking away; returning to a pad
+   (under 0.9m) resumes; in the city
+   the table is never built, shown or
+   dispatched (mute-island prop, update/
+   press guard on CITY207.active). No map
+   marker, following the recent mute-island
+   rounds. Purely local visual/sound:
+   judgement/chart/multiplayer protocol/
+   existing collision+layout (no new
+   collider), cabinets/furniture, indoor
+   ~4000K + lights, NPC purple/white pool
+   and tejun untouched, loading lines,
+   opening movie/portal/tunnel and the
+   v0.10.239 city buildings untouched,
+   message board/rocks/iron fence/awning/
+   fur/tail stay removed, west entrance
+   hall kept empty, no fireworks/countdown.
+   Optimisation: mat+pads+cabinet+legs+
+   backbox+crate+cones merged to one
+   vertex-colour mesh, playfield surface+
+   rails+divider+guides+slingshot faces+
+   paw prints merged to a second, four
+   bumpers one InstancedMesh (hit pulse by
+   matrix scale), five lamps one
+   InstancedMesh recoloured per lamp, sign
+   canvas redrawn only when displayed
+   values change, lazy build, whole group
+   detached beyond 26m (a finished game
+   still resets while far), prompt scan
+   north-shore band-gated, sparkles only on
+   a new best, about 12 draws in scene, no
+   new light, no new assets. */
+var PIN240={x:-9.2,z:-23.6,gy:0.02,
+  built:false,inScene:false,phase:'idle',t:0,
+  score:0,balls:3,best:0,games:0,lit:0,
+  combo:0,comboT:0,meter:0,meterDir:1,
+  ball:{x:0.89,z:1.74,vx:0,vz:0},
+  gate:false,launched:false,stuckT:0,
+  flipL:{ang:0.61,prev:0.61,t:-1,cool:0,omega:0,hitDone:false},
+  flipR:{ang:2.53,prev:2.53,t:-1,cool:0,omega:0,hitDone:false},
+  bumperHits:0,flipHitsL:0,flipHitsR:0,
+  drains:0,launches:0,catT:0,sparkT:0,
+  msg:'',msgT:0,lastResult:'',visible:false,
+  pausedLatch:false,
+  grp:null,pf:null,body:null,pfBody:null,
+  bumpers:null,lamps:null,ballMesh:null,
+  flipMeshL:null,flipMeshR:null,gateMesh:null,
+  plunger:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,spark:null,
+  sparkPos:null,bumpPulse:[0,0,0,0],
+  slingCool:[0,0],pegCool:0,
+  pads:[[-0.85,2.55],[0,2.55],[0.85,2.55]],
+  keeperAt:[-1.6,2.15],
+  bumpAt:[[-0.55,-0.92],[0.30,-1.02],
+    [-0.12,-0.38],[0.48,-0.30]],
+  pegAt:[[-0.82,-0.30],[0.02,-1.38],[0,0.52]],
+  lampAt:[[-0.72,-1.42],[-0.38,-1.52],
+    [-0.02,-1.55],[0.32,-1.50],[0.60,-1.38]],
+  bumpCols:[0xf06ba8,0x3b7de2,0xf4c542,
+    0x3fae5a]};
+PIN240.px=50+PIN240.x/SX;
+PIN240.py=50+PIN240.z/SZ;
+PIN240.spx=50+PIN240.x/SX;
+PIN240.spy=50+(PIN240.z+2.55)/SZ;
+try{var _p240=JSON.parse(
+    localStorage.getItem('pin240')||'{}');
+  PIN240.best=_p240.best||0;
+  PIN240.games=_p240.games||0;
+  }catch(e){}
+window.__pin240=PIN240;
+function pin240Save(){
+  try{localStorage.setItem('pin240',
+    JSON.stringify({best:PIN240.best,
+      games:PIN240.games}));}catch(e){}}
+function pin240Paused(){
+  var F=PIN240;
+  if(F.phase==='idle'||F.phase==='done'){
+    F.pausedLatch=false;return false;}
+  /* hysteresis: freeze as soon as the
+     player steps off the pads, resume only
+     back at a pad, so leaving never drains
+     the ball and returning never restarts
+     it mid-approach */
+  var d=pin240PadAt(X(player.px),
+    Z(player.py)).dist;
+  if(d>1.6)F.pausedLatch=true;
+  else if(d<0.9)F.pausedLatch=false;
+  return F.pausedLatch;}
+function pin240PadAt(px,pz){
+  var F=PIN240,best=-1,bestD=1e9;
+  for(var i=0;i<3;i++){
+    var d=Math.hypot(px-(F.x+F.pads[i][0]),
+      pz-(F.z+F.pads[i][1]));
+    if(d<bestD){bestD=d;best=i;}}
+  return {idx:best,dist:bestD};}
+function pin240Label(){
+  var F=PIN240;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(pin240Paused())
+    return '🐾 彈珠檯等你回來・守檯貓看著球喵';
+  if(F.phase==='ready')
+    return '🐾 看招牌力道表・站中間墊按(E)發射'
+      +'・剩 '+F.balls+' 顆・'+F.score+' 分';
+  if(F.phase==='play'){
+    var pd=pin240PadAt(X(player.px),
+      Z(player.py));
+    var which=pd.idx===0?'左擋板'
+      :pd.idx===2?'右擋板':'雙擋板';
+    return '🐾 '+which+'按(E)拍球'
+      +'・'+F.score+' 分・剩 '+F.balls+' 顆';}
+  if(F.phase==='drain')
+    return '🐾 球掉下去了・'+F.score+' 分';
+  if(F.phase==='done')return F.msg;
+  return '🐾 貓掌彈珠檯・站中間墊按(E)開局'
+    +'・最佳 '+F.best+' 分';}
+function pin240DrawSign(){
+  var F=PIN240;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,280);
+  g.fillStyle='#3d3270';g.fillRect(0,0,640,280);
+  g.lineWidth=12;g.strokeStyle='#f4b942';
+  g.strokeRect(6,6,628,268);
+  g.textAlign='center';
+  g.font='bold 44px sans-serif';
+  g.fillStyle='#ffd98a';
+  g.fillText('🐾 貓掌彈珠檯',320,56);
+  g.font='bold 64px sans-serif';
+  g.fillStyle='#ffffff';
+  g.fillText(''+F.score,320,132);
+  g.font='bold 30px sans-serif';
+  g.fillStyle='#ffd98a';
+  var balls='';
+  for(var i=0;i<3;i++)
+    balls+=(i<F.balls?'●':'○')+' ';
+  g.fillText('球 '+balls+'・最佳 '+F.best,
+    320,178);
+  /* paw lamps row */
+  for(var j=0;j<5;j++){
+    g.beginPath();
+    g.arc(220+j*50,214,16,0,Math.PI*2);
+    g.fillStyle=j<F.lit?'#f06ba8':'#4a4270';
+    g.fill();}
+  if(F.phase==='ready'){
+    g.fillStyle='#4a4270';
+    g.fillRect(170,238,300,20);
+    g.fillStyle=F.meter>0.8?'#f06ba8':'#3fae5a';
+    g.fillRect(170,238,300*F.meter,20);
+    g.font='bold 22px sans-serif';
+    g.fillStyle='#ffffff';
+    g.fillText('力道',140,256);
+  }else{
+    g.font='bold 25px sans-serif';
+    g.fillStyle='#cfc8f0';
+    g.fillText(F.phase==='idle'
+      ?'三顆球一局・左/中/右墊拍擋板'
+      :'貓掌 +100・集滿五燈 +500',320,252);}}
+function pin240SyncSign(){
+  var F=PIN240;
+  var key=F.phase+'|'+F.score+'|'+F.balls
+    +'|'+F.best+'|'+F.lit+'|'
+    +(F.phase==='ready'
+      ?Math.floor(F.meter*12):-1);
+  if(key!==F.signKey){F.signKey=key;
+    pin240DrawSign();}}
+function pin240Build(){
+  var F=PIN240;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* north-shore mat + border */
+  box(3.8,0.07,5.4,0,0.035,0.35,0x5b4a8a);
+  box(3.55,0.03,5.15,0,0.085,0.35,0xefe9ff);
+  /* three player pads south of the table:
+     west left flipper, centre launch/both,
+     east right flipper */
+  var padCols=[0x3b7de2,0xf4b942,0xe23b3b];
+  for(var i=0;i<3;i++){
+    cyl(0.36,0.40,0.06,20,F.pads[i][0],0.12,
+      F.pads[i][1],0x5b4a8a);
+    cyl(0.29,0.29,0.03,20,F.pads[i][0],0.155,
+      F.pads[i][1],0xfdf6e8);
+    cyl(0.13,0.13,0.035,14,F.pads[i][0],0.175,
+      F.pads[i][1],padCols[i]);}
+  /* cabinet body + legs (playfield tilts
+     inside pf group, cabinet stays level) */
+  box(2.36,0.34,3.72,0,0.66,0,0x6b3fa0);
+  box(2.44,0.08,3.80,0,0.86,0,0xf4b942);
+  [[-1.05,-1.65],[1.05,-1.65],[-1.05,1.65],
+   [1.05,1.65]].forEach(function(o){
+    box(0.11,0.52,0.11,o[0],0.26,o[1],0x3a3a44);});
+  /* backbox at the north end + posts */
+  box(2.5,1.18,0.30,0,1.78,-2.02,0x5b4a8a);
+  box(2.58,0.09,0.36,0,2.40,-2.02,0xf4b942);
+  box(0.12,0.55,0.12,-1.05,1.05,-1.95,0x3a3a44);
+  box(0.12,0.55,0.12,1.05,1.05,-1.95,0x3a3a44);
+  /* cat ears on the backbox */
+  [[-1.0],[1.0]].forEach(function(o){
+    var ear=new THREE.ConeGeometry(0.20,0.36,4);
+    ear.rotateY(Math.PI/4);
+    add(ear,o[0],2.58,-2.02,0x5b4a8a);});
+  /* keeper crate south-west + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6e3c8);
+  /* corner cones north corners */
+  [[-1.7,-2.15],[1.7,-2.15]].forEach(
+  function(cn){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,cn[0],0.21,cn[1],0xf2783c);
+    box(0.34,0.04,0.34,cn[0],0.02,cn[1],0xd85f2c);});
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* tilted playfield group: north end higher */
+  F.pf=new THREE.Group();
+  F.pf.position.set(0,1.02,0);
+  F.pf.rotation.x=0.088;
+  F.grp.add(F.pf);
+  var pp=[];
+  function padd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    pp.push(umb137Paint(g,col));}
+  function pbox(w,h,d,dx,dy,dz,col,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(ry)g.rotateY(ry);
+    padd(g,dx,dy,dz,col);}
+  function pcyl(rt,rb,h,seg,dx,dy,dz,col){
+    padd(new THREE.CylinderGeometry(rt,rb,h,seg),
+      dx,dy,dz,col);}
+  /* playfield surface + paw-print decals */
+  pbox(2.36,0.06,3.72,0,-0.03,0,0x1f7a72);
+  [[-0.45,0.15],[0.35,0.85],[-0.7,-1.25]]
+  .forEach(function(o){
+    pcyl(0.13,0.13,0.012,16,o[0],0.006,o[1],
+      0xf6e3c8);
+    [[-0.14,-0.13],[0,-0.17],[0.14,-0.13]]
+    .forEach(function(t){
+      pcyl(0.05,0.05,0.012,10,o[0]+t[0],0.006,
+        o[1]+t[1],0xf6e3c8);});});
+  /* side rails + top rail + front rail */
+  pbox(0.14,0.20,3.72,-1.11,0.10,0,0xf4b942);
+  pbox(0.14,0.20,3.72,1.11,0.10,0,0xf4b942);
+  pbox(2.36,0.20,0.14,0,0.10,-1.79,0xf4b942);
+  pbox(2.36,0.20,0.14,0,0.10,1.93,0xf4b942);
+  /* launch-lane divider (east) */
+  pbox(0.05,0.16,2.66,0.76,0.08,0.53,0xfdf6e8);
+  /* inlane guides toward the flipper pivots */
+  pbox(0.05,0.14,0.63,-0.77,0.07,1.21,0xfdf6e8,
+    -0.65);
+  pbox(0.05,0.14,0.47,0.64,0.07,1.21,0xfdf6e8,
+    0.57);
+  /* slingshot faces */
+  pbox(0.05,0.15,0.48,-0.80,0.075,0.66,0xe23b3b,
+    0.43);
+  pbox(0.05,0.15,0.48,0.53,0.075,0.64,0xe23b3b,
+    -0.39);
+  /* pegs */
+  F.pegAt.forEach(function(o){
+    pcyl(0.045,0.055,0.15,10,o[0],0.075,o[1],
+      0xfdf6e8);});
+  /* drain slot darkening between flippers */
+  pbox(0.7,0.012,0.3,0,0.006,1.72,0x14423d);
+  F.pfBody=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(pp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.6,metalness:0.03,
+      side:THREE.DoubleSide}));
+  F.pfBody.castShadow=true;
+  F.pfBody.receiveShadow=true;
+  F.pf.add(F.pfBody);
+  /* four cat-paw bumpers, one InstancedMesh */
+  var bp=[];
+  function badd(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    bp.push(umb137Paint(g,col));}
+  badd(new THREE.CylinderGeometry(0.17,0.19,0.15,18),
+    0,0.075,0,0xffffff);
+  badd(new THREE.CylinderGeometry(0.13,0.15,0.05,18),
+    0,0.175,0,0xfdf6e8);
+  [[-0.09,-0.07],[0,-0.11],[0.09,-0.07]]
+  .forEach(function(t){
+    badd(new THREE.SphereGeometry(0.038,8,6),
+      t[0],0.20,t[1],0xf06ba8);});
+  F.bumpers=new THREE.InstancedMesh(
+    THREE.BufferGeometryUtils.mergeGeometries(bp),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.45,metalness:0.03}),4);
+  F.bumpers.castShadow=true;
+  F.pf.add(F.bumpers);
+  pin240SyncBumpers();
+  /* five paw lamps, one InstancedMesh */
+  F.lamps=new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.055,10,8),
+    new THREE.MeshBasicMaterial({color:0xffffff}),5);
+  F.pf.add(F.lamps);
+  pin240SyncLamps();
+  /* flippers: merged tapered bat + round tip,
+     built extending +x from the pivot */
+  function flipMesh(col){
+    var fp=[];
+    var bat=new THREE.BoxGeometry(0.40,0.09,0.11);
+    bat.translate(0.20,0.045,0);
+    fp.push(umb137Paint(bat,col));
+    var tip=new THREE.CylinderGeometry(
+      0.055,0.055,0.09,12);
+    tip.translate(0.40,0.045,0);
+    fp.push(umb137Paint(tip,0xfdf6e8));
+    var hub=new THREE.CylinderGeometry(
+      0.07,0.07,0.11,12);
+    hub.translate(0,0.055,0);
+    fp.push(umb137Paint(hub,0x3a3a44));
+    var m=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(fp),
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.5,
+        metalness:0.03}));
+    m.castShadow=true;
+    return m;}
+  F.flipMeshL=flipMesh(0x3b7de2);
+  F.flipMeshL.position.set(-0.50,0,1.38);
+  F.pf.add(F.flipMeshL);
+  F.flipMeshR=flipMesh(0xe23b3b);
+  F.flipMeshR.position.set(0.50,0,1.38);
+  F.pf.add(F.flipMeshR);
+  /* one-way gate flap at the lane top */
+  F.gateMesh=new THREE.Mesh(
+    new THREE.BoxGeometry(0.34,0.13,0.04),
+    new THREE.MeshStandardMaterial({color:0xf4b942,
+      roughness:0.5,metalness:0.05,
+      transparent:true,opacity:0.85}));
+  F.gateMesh.position.set(0.89,0.065,-0.92);
+  F.gateMesh.rotation.y=0.75;
+  F.gateMesh.visible=false;
+  F.pf.add(F.gateMesh);
+  /* plunger rod at the lane foot */
+  F.plunger=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035,0.035,0.30,10),
+    new THREE.MeshStandardMaterial({color:0xe23b3b,
+      roughness:0.45,metalness:0.1}));
+  F.plunger.rotation.x=Math.PI/2;
+  F.plunger.position.set(0.89,0.09,1.98);
+  F.pf.add(F.plunger);
+  /* steel ball */
+  F.ballMesh=new THREE.Mesh(
+    new THREE.SphereGeometry(0.09,18,14),
+    new THREE.MeshStandardMaterial({color:0xf2f2f2,
+      roughness:0.22,metalness:0.9}));
+  F.ballMesh.castShadow=true;
+  F.ballMesh.position.set(F.ball.x,0.09,F.ball.z);
+  F.pf.add(F.ballMesh);
+  /* backbox sign facing south (+z) */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=280;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3,1.0),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.24}));
+  F.sign.position.set(0,1.78,-1.86);
+  F.grp.add(F.sign);
+  /* keeper cat on the crate facing north-east */
+  F.keeper=see172CatMesh(0xf6e3c8,0x5b4a8a);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI/4;
+  F.grp.add(F.keeper);
+  /* highlight ring over the nearest pad */
+  var hgeo=new THREE.TorusGeometry(0.46,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.16;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on a new best */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.4;
+    F.sparkPos[k*3+1]=Math.random()*2.6;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*4.4;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,1.2,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  pin240DrawSign();}
+function pin240SyncBumpers(){
+  var F=PIN240;
+  if(!F.bumpers)return;
+  var m4=new THREE.Matrix4();
+  for(var i=0;i<4;i++){
+    var s=1+F.bumpPulse[i]*0.18;
+    m4.makeScale(s,1,s);
+    m4.setPosition(F.bumpAt[i][0],0,
+      F.bumpAt[i][1]);
+    F.bumpers.setMatrixAt(i,m4);
+    F.bumpers.setColorAt(i,
+      new THREE.Color(F.bumpCols[i]));}
+  F.bumpers.instanceMatrix.needsUpdate=true;
+  if(F.bumpers.instanceColor)
+    F.bumpers.instanceColor.needsUpdate=true;}
+function pin240SyncLamps(){
+  var F=PIN240;
+  if(!F.lamps)return;
+  var m4=new THREE.Matrix4();
+  for(var i=0;i<5;i++){
+    m4.makeTranslation(F.lampAt[i][0],0.06,
+      F.lampAt[i][1]);
+    F.lamps.setMatrixAt(i,m4);
+    F.lamps.setColorAt(i,new THREE.Color(
+      i<F.lit?0xffd98a:0x4a4270));}
+  F.lamps.instanceMatrix.needsUpdate=true;
+  if(F.lamps.instanceColor)
+    F.lamps.instanceColor.needsUpdate=true;}
+function pin240ResetBall(){
+  var F=PIN240;
+  F.ball.x=0.89;F.ball.z=1.74;
+  F.ball.vx=0;F.ball.vz=0;
+  F.gate=false;F.launched=false;F.stuckT=0;
+  F.meter=0;F.meterDir=1;
+  if(F.gateMesh)F.gateMesh.visible=false;}
+function pin240Start(){
+  var F=PIN240;
+  F.score=0;F.balls=3;F.lit=0;F.combo=0;
+  F.phase='ready';F.t=0;
+  pin240ResetBall();
+  pin240SyncLamps();
+  F.msg='🐾 開局!看力道表,站中間墊按(E)發射喵';
+  F.msgT=3.0;F.lastResult='start';
+  vend123Tone('triangle',784,784,0.15,0.03,0);
+  vend123Tone('triangle',988,988,0.2,0.03,0.15);
+  pin240SyncSign();
+  updateRidePrompt();}
+function pin240Launch(){
+  var F=PIN240;
+  var power=0.72+0.28*F.meter;
+  F.ball.vx=(Math.random()-0.5)*0.06;
+  F.ball.vz=-(5.6*power+Math.random()*0.15);
+  F.launched=true;F.launches++;
+  F.phase='play';F.t=0;F.stuckT=0;
+  F.msg='🐾 發射!左/中/右墊拍擋板喵';
+  F.msgT=2.2;F.lastResult='launch';
+  F.catT=0.4;
+  vend123Tone('sawtooth',180,720,0.25,0.028,0);
+  pin240SyncSign();
+  updateRidePrompt();}
+function pin240Flip(side){
+  var F=PIN240;
+  var fl=side==='L'?F.flipL:F.flipR;
+  if(fl.cool>0)return;
+  fl.t=0;fl.cool=0.20;fl.hitDone=false;
+  vend123Tone('square',170,95,0.06,0.03,0);}
+function pin240Drain(){
+  var F=PIN240;
+  F.drains++;F.balls--;F.combo=0;
+  F.catT=0.5;
+  vend123Tone('sine',520,180,0.5,0.03,0);
+  if(F.balls>0){
+    F.phase='drain';F.t=0;
+    F.msg='🐾 掉球了・剩 '+F.balls+' 顆・'
+      +F.score+' 分喵';
+    F.lastResult='drain';
+  }else{
+    F.phase='done';F.t=0;F.games++;
+    var isBest=F.score>F.best;
+    if(isBest)F.best=F.score;
+    F.msg='🐾 三顆打完・'+F.score+' 分'
+      +(isBest?'・新紀錄!':'・最佳 '+F.best)
+      +'・守檯貓拍拍掌喵';
+    F.lastResult='done-'+F.score;
+    if(isBest)F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    pin240Save();}
+  F.msgT=4.0;
+  pin240SyncSign();
+  updateRidePrompt();}
+function pin240Reset(){
+  var F=PIN240;
+  F.phase='idle';F.t=0;F.score=0;F.balls=3;
+  F.lit=0;F.msgT=0;F.sparkT=0;
+  pin240ResetBall();
+  pin240SyncLamps();
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  pin240SyncSign();}
+function pin240Press(){
+  var F=PIN240;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return false; /* v0.10.240: mute prop only */
+  pin240Build();
+  var px=X(player.px),pz=Z(player.py);
+  var lx=px-F.x,lz=pz-F.z;
+  var pd=pin240PadAt(px,pz);
+  if(F.phase==='play'){
+    if(pin240Paused())return false;
+    if(lz<1.0||Math.hypot(lx,lz)>8)return false;
+    if(pd.idx===0)pin240Flip('L');
+    else if(pd.idx===2)pin240Flip('R');
+    else{pin240Flip('L');pin240Flip('R');}
+    F.lastResult='flip-'+pd.idx;
+    return true;}
+  if(pd.dist>3.2)return false;
+  if(F.phase==='idle'){
+    if(pd.idx!==1){
+      F.msg='🐾 站中間金墊按(E)開局喵';
+      F.msgT=1.8;F.lastResult='hint-centre';
+      updateRidePrompt();return true;}
+    pin240Start();return true;}
+  if(F.phase==='ready'){
+    if(pd.idx!==1){
+      F.msg='🐾 站中間金墊看力道表發射喵';
+      F.msgT=1.8;F.lastResult='hint-centre';
+      updateRidePrompt();return true;}
+    pin240Launch();return true;}
+  if(F.phase==='drain'||F.phase==='done')
+    return true;
+  return false;}
+/* playfield segment colliders:
+   [x1,z1,x2,z2,restitution,kind]
+   kind: 0 wall, 1 slingshot L, 2 slingshot R */
+var PIN240SEG=[
+ [-1.02,-1.28,-1.02,1.02,0.5,0],
+ [-1.02,1.02,-0.52,1.40,0.35,0],
+ [1.02,-1.28,1.02,1.86,0.5,0],
+ [0.76,-0.80,0.76,1.86,0.5,0],
+ [0.76,1.02,0.52,1.40,0.35,0],
+ [-1.02,-1.28,-0.75,-1.58,0.5,0],
+ [-0.75,-1.58,0.10,-1.66,0.5,0],
+ [0.10,-1.66,0.70,-1.60,0.5,0],
+ [0.70,-1.60,1.02,-1.28,0.5,0],
+ [0.76,1.86,1.02,1.86,0.3,0],
+ [-0.90,0.45,-0.70,0.88,0.4,1],
+ [0.62,0.42,0.44,0.86,0.4,2]];
+var PIN240GATE=[0.76,-0.80,1.02,-1.04,0.45,0];
+function pin240SegHit(b,s){
+  var dx=s[2]-s[0],dz=s[3]-s[1];
+  var len2=dx*dx+dz*dz;
+  var t=((b.x-s[0])*dx+(b.z-s[1])*dz)/len2;
+  t=Math.max(0,Math.min(1,t));
+  var cx=s[0]+dx*t,cz=s[1]+dz*t;
+  var ox=b.x-cx,oz=b.z-cz;
+  var d=Math.hypot(ox,oz),r=0.09;
+  if(d>=r||d===0)return false;
+  var nx=ox/d,nz=oz/d;
+  b.x=cx+nx*r;b.z=cz+nz*r;
+  var vn=b.vx*nx+b.vz*nz;
+  if(vn<0){
+    b.vx-=(1+s[4])*vn*nx;
+    b.vz-=(1+s[4])*vn*nz;
+    if(s[5]>0){
+      var F=PIN240,si=s[5]-1;
+      if(F.slingCool[si]<=0&&F.phase==='play'){
+        F.slingCool[si]=0.35;
+        b.vx+=nx*1.7;b.vz+=nz*1.7;
+        F.score+=50;F.catT=0.3;
+        F.lastResult='sling-'+si;
+        vend123Tone('square',620,930,0.12,0.028,0);
+        pin240SyncSign();}}}
+  return true;}
+function pin240Step(dt){
+  var F=PIN240,b=F.ball;
+  var steps=Math.max(1,Math.min(10,
+    Math.ceil(Math.hypot(b.vx,b.vz)*dt/0.03)));
+  var h=dt/steps;
+  for(var n=0;n<steps;n++){
+    b.vz+=3.6*h; /* gravity down the tilt */
+    var drag=1-0.10*h;
+    b.vx*=drag;b.vz*=drag;
+    b.x+=b.vx*h;b.z+=b.vz*h;
+    for(var i=0;i<PIN240SEG.length;i++)
+      pin240SegHit(b,PIN240SEG[i]);
+    if(F.gate)pin240SegHit(b,PIN240GATE);
+    /* bumpers: reflect + kick + score */
+    for(var j=0;j<4;j++){
+      var bx=F.bumpAt[j][0],bz=F.bumpAt[j][1];
+      var ox=b.x-bx,oz=b.z-bz;
+      var d=Math.hypot(ox,oz),rr=0.17+0.09;
+      if(d<rr&&d>0){
+        var nx=ox/d,nz=oz/d;
+        b.x=bx+nx*rr;b.z=bz+nz*rr;
+        var vn=b.vx*nx+b.vz*nz;
+        if(vn<0){
+          b.vx-=1.4*vn*nx;b.vz-=1.4*vn*nz;}
+        b.vx+=nx*2.1;b.vz+=nz*2.1;
+        if(F.bumpPulse[j]<=0){
+          F.bumpPulse[j]=1;
+          F.bumperHits++;F.combo++;
+          F.comboT=3;F.score+=100;F.catT=0.35;
+          F.lit++;
+          var notes=[880,1046,1175,1318,1568];
+          vend123Tone('triangle',
+            notes[Math.min(4,F.combo-1)],
+            notes[Math.min(4,F.combo-1)],
+            0.35,0.032,0);
+          if(F.lit>=5){
+            F.score+=500;F.lit=0;
+            F.msg='🐾 五燈集滿 +500・'
+              +F.score+' 分喵';
+            F.msgT=2.4;F.lastResult='bonus';
+            [1318,1568,2093].forEach(
+            function(f,k){
+              vend123Tone('triangle',f,f,0.6,
+                0.03,k*0.12);});
+            updateRidePrompt();}
+          else F.lastResult='bumper-'+j;
+          pin240SyncLamps();
+          pin240SyncSign();}}}
+    /* pegs: plain bounce, small score */
+    for(var q=0;q<3;q++){
+      var px2=F.pegAt[q][0],pz2=F.pegAt[q][1];
+      var ox2=b.x-px2,oz2=b.z-pz2;
+      var d2=Math.hypot(ox2,oz2),rr2=0.045+0.09;
+      if(d2<rr2&&d2>0){
+        var nx2=ox2/d2,nz2=oz2/d2;
+        b.x=px2+nx2*rr2;b.z=pz2+nz2*rr2;
+        var vn2=b.vx*nx2+b.vz*nz2;
+        if(vn2<0){
+          b.vx-=1.3*vn2*nx2;b.vz-=1.3*vn2*nz2;
+          if(F.pegCool<=0){
+            F.pegCool=0.4;F.score+=25;
+            vend123Tone('sine',1568,1568,0.12,
+              0.018,0);
+            pin240SyncSign();}}}}
+    /* flippers: rotating segment, sweep
+       impulse from angular velocity */
+    pin240FlipHit(F.flipL,-0.50,'L',h);
+    pin240FlipHit(F.flipR,0.50,'R',h);
+    var sp=Math.hypot(b.vx,b.vz);
+    if(sp>6.5){b.vx*=6.5/sp;b.vz*=6.5/sp;}}
+  /* one-way gate closes once the launched
+     ball is past the lane top */
+  if(F.launched&&!F.gate&&b.x>0.70&&b.z<-1.05){
+    F.gate=true;
+    if(F.gateMesh)F.gateMesh.visible=true;}
+  /* weak launch rolled back to the plunger:
+     relaunch the same ball free */
+  if(F.launched&&b.x>0.76&&b.z>1.45
+      &&Math.hypot(b.vx,b.vz)<0.7){
+    F.phase='ready';F.launched=false;
+    F.msg='🐾 力道不夠滑回來了・再發射一次喵';
+    F.msgT=2.4;F.lastResult='weak';
+    pin240ResetBall();
+    pin240SyncSign();
+    updateRidePrompt();return;}
+  /* drain between the flippers */
+  if(b.z>1.74&&b.x<0.74){
+    pin240Drain();return;}
+  /* stuck ball nudge (not while cradled on
+     a flipper, that is a legal hold) */
+  var spd=Math.hypot(b.vx,b.vz);
+  if(spd<0.18&&b.x<0.74){
+    var nearFlip=
+      pin240FlipDist(F.flipL,-0.50)<0.30
+      ||pin240FlipDist(F.flipR,0.50)<0.30;
+    if(!nearFlip){
+      F.stuckT+=dt;
+      if(F.stuckT>2.5){
+        F.stuckT=0;
+        b.vx+=(b.x<0?0.9:-0.9);b.vz-=0.7;
+        F.msg='🐾 球卡住了・守檯貓推了一把喵';
+        F.msgT=1.8;F.lastResult='nudge';
+        updateRidePrompt();}
+    }else F.stuckT=0;
+  }else F.stuckT=0;}
+function pin240FlipDist(fl,pivotX){
+  var F=PIN240,b=F.ball;
+  var tx=pivotX+Math.cos(fl.ang)*0.40;
+  var tz=1.38+Math.sin(fl.ang)*0.40;
+  var dx=tx-pivotX,dz=tz-1.38;
+  var t=((b.x-pivotX)*dx+(b.z-1.38)*dz)
+    /(dx*dx+dz*dz);
+  t=Math.max(0,Math.min(1,t));
+  return Math.hypot(b.x-(pivotX+dx*t),
+    b.z-(1.38+dz*t));}
+function pin240FlipHit(fl,pivotX,side,h){
+  var F=PIN240,b=F.ball;
+  var tx=pivotX+Math.cos(fl.ang)*0.40;
+  var tz=1.38+Math.sin(fl.ang)*0.40;
+  var dx=tx-pivotX,dz=tz-1.38;
+  var len2=dx*dx+dz*dz;
+  var t=((b.x-pivotX)*dx+(b.z-1.38)*dz)/len2;
+  t=Math.max(0,Math.min(1,t));
+  var cx=pivotX+dx*t,cz=1.38+dz*t;
+  var ox=b.x-cx,oz=b.z-cz;
+  var d=Math.hypot(ox,oz),r=0.09+0.055;
+  if(d>=r||d===0)return;
+  var nx=ox/d,nz=oz/d;
+  /* keep the ball on the playfield side */
+  if(nz>0.85&&b.z<1.38)return;
+  b.x=cx+nx*r;b.z=cz+nz*r;
+  var omega=fl.omega;
+  /* surface velocity at the contact point:
+     omega x r in the (x,z) plane */
+  var rx=cx-pivotX,rz=cz-1.38;
+  var svx=-omega*rz,svz=omega*rx;
+  var rvx=b.vx-svx,rvz=b.vz-svz;
+  var vn=rvx*nx+rvz*nz;
+  if(vn<0){
+    b.vx-=(1+0.35)*vn*nx;
+    b.vz-=(1+0.35)*vn*nz;
+    if(Math.abs(omega)>2){
+      /* flipping sweep really launches it */
+      var boost=Math.min(4.2,
+        Math.abs(omega)*0.22)*(0.4+t);
+      b.vx+=nx*boost;b.vz+=nz*boost;
+      if(!fl.hitDone){
+        fl.hitDone=true;
+        if(side==='L')F.flipHitsL++;
+        else F.flipHitsR++;}
+      F.lastResult='fliphits-'+side;
+      F.catT=0.3;
+      vend123Tone('triangle',440,660,0.14,
+        0.03,0);}}}
+function pin240FlipAnim(fl,rest,up,dt){
+  fl.prev=fl.ang;
+  if(fl.cool>0)fl.cool-=dt;
+  if(fl.t<0){fl.ang=rest;return;}
+  fl.t+=dt;
+  if(fl.t<0.07)fl.ang=rest+(up-rest)*(fl.t/0.07);
+  else if(fl.t<0.16)fl.ang=up;
+  else if(fl.t<0.32)
+    fl.ang=up+(rest-up)*((fl.t-0.16)/0.16);
+  else{fl.ang=rest;fl.t=-1;}
+  fl.omega=dt>0?(fl.ang-fl.prev)/dt:0;}
+function pin240Update(dt){
+  var F=PIN240;
+  if(typeof CITY207!=='undefined'&&CITY207.active)
+    return; /* v0.10.240: never in the city */
+  if(dt>0.05)dt=0.05;
+  if(!F.inScene&&(X(player.px)<F.x-26
+      ||X(player.px)>F.x+26||Z(player.py)<F.z-26
+      ||Z(player.py)>F.z+26))return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.visible){
+    pin240Build();
+    if(!F.inScene){scene.add(F.grp);
+      F.inScene=true;}
+  }else{
+    if(F.inScene){scene.remove(F.grp);
+      F.inScene=false;}
+    /* a finished game still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)pin240Reset();}
+    return;}
+  var now=performance.now();
+  var paused=pin240Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    if(F.comboT>0){F.comboT-=dt;
+      if(F.comboT<=0)F.combo=0;}
+    for(var i=0;i<2;i++)
+      if(F.slingCool[i]>0)F.slingCool[i]-=dt;
+    if(F.pegCool>0)F.pegCool-=dt;
+    var pulseDirty=false;
+    for(var j=0;j<4;j++)
+      if(F.bumpPulse[j]>0){
+        F.bumpPulse[j]=Math.max(0,
+          F.bumpPulse[j]-dt*5);
+        pulseDirty=true;}
+    if(pulseDirty)pin240SyncBumpers();
+    pin240FlipAnim(F.flipL,0.61,-0.44,dt);
+    pin240FlipAnim(F.flipR,2.53,3.58,dt);
+    if(F.phase==='ready'){
+      F.meter+=F.meterDir*dt/0.55;
+      if(F.meter>=1){F.meter=1;F.meterDir=-1;}
+      if(F.meter<=0){F.meter=0;F.meterDir=1;}
+      pin240SyncSign();}
+    if(F.phase==='play')pin240Step(dt);
+    if(F.phase==='drain'){
+      F.t+=dt;
+      if(F.t>=0.9){
+        F.phase='ready';F.t=0;
+        pin240ResetBall();
+        pin240SyncSign();
+        updateRidePrompt();}}
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4){
+        pin240Reset();
+        updateRidePrompt();}}}
+  /* sync visuals */
+  if(F.ballMesh){
+    F.ballMesh.position.set(F.ball.x,0.09,
+      F.ball.z);
+    if(!paused){
+      F.ballMesh.rotation.x+=F.ball.vz*dt*4;
+      F.ballMesh.rotation.z-=F.ball.vx*dt*4;}}
+  if(F.flipMeshL)F.flipMeshL.rotation.y=
+    -F.flipL.ang;
+  if(F.flipMeshR)F.flipMeshR.rotation.y=
+    -F.flipR.ang;
+  if(F.plunger)F.plunger.position.z=
+    1.98+(F.phase==='ready'?F.meter*0.16:0);
+  /* highlight ring over the nearest pad */
+  if(F.hi){
+    var pd=pin240PadAt(px,pz);
+    if(pd.dist<=1.6&&F.phase!=='done'){
+      F.hi.visible=true;
+      F.hi.position.set(F.pads[pd.idx][0],
+        0.16+Math.sin(now*0.006)*0.02,
+        F.pads[pd.idx][1]);
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.6)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__pin240state=function(){
+  var F=PIN240;
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,inScene:F.inScene,
+    score:F.score,balls:F.balls,best:F.best,
+    games:F.games,lit:F.lit,meter:F.meter,
+    ball:{x:Math.round(F.ball.x*1000)/1000,
+      z:Math.round(F.ball.z*1000)/1000,
+      vx:Math.round(F.ball.vx*100)/100,
+      vz:Math.round(F.ball.vz*100)/100},
+    gate:F.gate,launched:F.launched,
+    bumperHits:F.bumperHits,
+    flipHitsL:F.flipHitsL,
+    flipHitsR:F.flipHitsR,
+    drains:F.drains,launches:F.launches,
+    paused:pin240Paused(),
+    lastResult:F.lastResult,
+    pads:F.pads.map(function(p){
+      return {x:F.x+p[0],z:F.z+p[1]};}),
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:pin240Label()};}
+
+
 function nearInteract(){
   if(typeof CITY207!=='undefined'&&CITY207.active)
     return city207Near(); /* v0.10.207 */
@@ -73138,6 +74098,18 @@ function nearInteract(){
         ||SLIDE238.phase==='done')?3.0:7.5))
       consider('slide238',0,ds38-0.9,
         slide238Label());} /* v0.10.238 */
+  if(X(player.px)>-15&&X(player.px)<-3.5
+      &&Z(player.py)>-29&&Z(player.py)<-18){
+    var dp40=(PIN240.phase==='idle'
+        ||PIN240.phase==='done')
+      ?distM(player.px,player.py,
+          PIN240.spx,PIN240.spy)
+      :distM(player.px,player.py,
+          PIN240.px,PIN240.py);
+    if(dp40<((PIN240.phase==='idle'
+        ||PIN240.phase==='done')?3.0:7.5))
+      consider('pin240',0,dp40-0.9,
+        pin240Label());} /* v0.10.240 */
   if(X(player.px)<-16&&X(player.px)>-24&&Z(player.py)>29&&Z(player.py)<38){ /* v0.10.203 sand art */
     var dsa=distM(player.px,player.py,
       SAND184.px,SAND184.py);
@@ -73398,6 +74370,7 @@ function doInteract(it){
   if(it.kind==='lant234')return lant234Press(); /* v0.10.234 */
   if(it.kind==='code236')return code236Press(); /* v0.10.236 */
   if(it.kind==='slide238')return slide238Press(); /* v0.10.238 */
+  if(it.kind==='pin240')return pin240Press(); /* v0.10.240 */
   if(it.kind==='stool'){
     var o=it.obj.o;
     sitting={o:o,i:it.obj.i};
@@ -74033,6 +75006,9 @@ function interactE(){
   if(typeof SLIDE238!=='undefined'
       &&SLIDE238.phase==='play'){
     if(slide238Press())return;} /* v0.10.238 */
+  if(typeof PIN240!=='undefined'
+      &&PIN240.phase==='play'){
+    if(pin240Press())return;} /* v0.10.240 */
   if(FISH136.state!=='idle'){
     if(FISH136.state==='wait'
       ||FISH136.state==='bite')fish136Press();
@@ -75642,6 +76618,7 @@ function frame(now){
   hanoi235Update(dt); /* v0.10.235 */
   code236Update(dt); /* v0.10.236 */
   slide238Update(dt); /* v0.10.238 */
+  pin240Update(dt); /* v0.10.240 */
   coin237Update(dt); /* v0.10.237 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
@@ -75818,7 +76795,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.239',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.240',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
