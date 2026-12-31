@@ -27939,6 +27939,11 @@ function city207Build(){
   fris223Build(grp); /* v0.10.223 */
   cross224Build(grp); /* v0.10.224 */
   bowl225Build(grp); /* v0.10.225 */
+  pipe226Build(grp); /* v0.10.226 */
+  match227Build(grp); /* v0.10.227 */
+  route228Build(grp); /* v0.10.228 */
+  mix229Build(grp); /* v0.10.229 */
+  tilt230Build(grp); /* v0.10.230 */
   grp.visible=false;
   C.grp=grp;}
 function city207Swap(){
@@ -27951,6 +27956,11 @@ function city207Swap(){
   fris223Reset(); /* v0.10.223 */
   cross224Reset(); /* v0.10.224 */
   bowl225Reset(); /* v0.10.225 */
+  pipe226Reset(); /* v0.10.226 */
+  match227Reset(); /* v0.10.227 */
+  route228Reset(); /* v0.10.228 */
+  mix229Reset(); /* v0.10.229 */
+  tilt230Reset(); /* v0.10.230 */
   C.crossings++;
   if(!C.active){
     /* mute -> city: unload mute island */
@@ -28033,6 +28043,16 @@ function city207Near(){
   if(_fn)return _fn;
   var _fn2=fris223Near(); /* v0.10.223 */
   if(_fn2)return _fn2;
+  var _mx=mix229Near(); /* v0.10.229 */
+  if(_mx)return _mx;
+  var _tl=tilt230Near(); /* v0.10.230 */
+  if(_tl)return _tl;
+  var _rt=route228Near(); /* v0.10.228 */
+  if(_rt)return _rt;
+  var _mt=match227Near(); /* v0.10.227 */
+  if(_mt)return _mt;
+  var _pp=pipe226Near(); /* v0.10.226 */
+  if(_pp)return _pp;
   var _bw=bowl225Near(); /* v0.10.225 */
   if(_bw)return _bw;
   var _cn=cross224Near(); /* v0.10.224 */
@@ -28055,6 +28075,16 @@ function city207Press(kind){
     return ferry211Press(); /* v0.10.211 */
   if(kind==='cityfrisbee')
     return fris223Press(); /* v0.10.223 */
+  if(kind==='citymix')
+    return mix229Press(); /* v0.10.229 */
+  if(kind==='citytilt')
+    return tilt230Press(); /* v0.10.230 */
+  if(kind==='cityroute')
+    return route228Press(); /* v0.10.228 */
+  if(kind==='citymatch')
+    return match227Press(); /* v0.10.227 */
+  if(kind==='citypipe')
+    return pipe226Press(); /* v0.10.226 */
   if(kind==='citybowl')
     return bowl225Press(); /* v0.10.225 */
   if(kind==='citycross')
@@ -63927,6 +63957,3386 @@ window.__bowl225state=function(){
     label:bowl225Label()};};
 
 
+
+/* ---- v0.10.226 city-island north-east cat
+   pipe workshop (interaction loop; stacked
+   after v0.10.225 cat bowling; new mechanism
+   is spatial rotation logic: a 3x3 grid of
+   rotatable pipe tiles sits between a water
+   tank and a fountain basin, the player walks
+   to a tile and presses E to rotate it 90
+   degrees, then returns to the valve ring and
+   presses E to open the valve -- water flows
+   through every connected opening and either
+   reaches the fountain or leaks at the break.
+   Not two-stage timing lock, not signal/gap
+   judgement, not landing prediction, not
+   push-your-luck, not stealth, not
+   watch-and-repeat) ----
+   Site: city north-edge pavement strip east
+   of the NS avenue, board centre (10.8,-27.2):
+   building faces at z=-23.6 (bx=12,bz=-20)
+   leave a 3.6m walkway south, island edge
+   z=-30.5 north, avenue x=-2.2 far west,
+   nearest other city interactive is bowling
+   (-8.2,-27.2) 19m west, no collider added,
+   no expansion. Sign and standing/valve ring
+   at the west end facing west toward the
+   avenue approach (single-sided canvas text,
+   not mirrored), keeper cat on a crate south
+   of the sign facing north-west, tank west of
+   the board, fountain basin east.
+   Play: E at the ring starts a round -- six
+   fountain designs (sakura/wave/lemon/matcha/
+   grape/sunset, unseen first), each with its
+   own pipe layout scrambled. Walk to a tile,
+   E rotates it; E at the ring opens the
+   valve: connected tiles light blue as water
+   flows, a leak counts a mistake and shows
+   where it broke, three leaks end the round
+   with no atlas entry. Reaching the fountain
+   completes it, zero leaks is perfect.
+   Atlas/completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   the round paused, returning resumes;
+   swapping islands resets it (city prop,
+   built into the city group like bowl225,
+   never shown on the mute island, E never
+   dispatches it there). The fullscreen map
+   still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: deck+sign posts+ring+crate+
+   tank+basin+cones merged to one vertex-
+   colour mesh, nine tiles one merged mesh
+   each (they rotate individually), wheel/
+   highlight/jets/puddle one draw each, sign
+   canvas redrawn only when displayed values
+   change, 17 draws in scene, whole group
+   visible=false beyond 26m (a finished round
+   still resets while far), prompt scan
+   north-east band-gated, sparkles only on
+   completion, no new light, no new assets. */
+var PIPE226={x:10.8,z:-27.2,gy:0.04,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  leaks:0,turns:0,flow:[],flowOk:false,
+  tiles:[],catT:0,sparkT:0,fountain:0.35,
+  done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,wheel:null,hi:null,
+  jets:null,puddle:null,spark:null,sparkPos:null,
+  ring:[-2.6,0],keeperAt:[-3.3,1.35],
+  /* dirs 0=N 1=E 2=S 3=W; S=straight rot0 W-E,
+     E=elbow rot0 W-N; layout cells row-major
+     [type,solutionRot] or null for a decoy */
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花噴泉',col:0xf2a0b8,
+    cat:'櫻花色的水柱喵',
+    lay:[null,null,null,
+      ['S',0],['S',0],['S',0],
+      null,null,null]},
+   {k:'wave',name:'🌊 海浪噴泉',col:0x2e9db8,
+    cat:'海浪繞了一圈喵',
+    lay:[['E',2],['S',0],['E',3],
+      ['E',0],null,['E',1],
+      null,null,null]},
+   {k:'lemon',name:'🍋 檸檬噴泉',col:0xf2d83c,
+    cat:'酸酸甜甜的水喵',
+    lay:[null,null,null,
+      ['E',3],null,['E',2],
+      ['E',1],['S',0],['E',0]]},
+   {k:'matcha',name:'🍵 抹茶噴泉',col:0x6ab86a,
+    cat:'抹茶色的水喵',
+    lay:[['E',2],['E',3],null,
+      ['E',0],['E',1],['S',0],
+      null,null,null]},
+   {k:'grape',name:'🍇 葡萄噴泉',col:0x9a6ad0,
+    cat:'葡萄紫的水柱喵',
+    lay:[null,null,null,
+      ['E',3],['E',2],['S',0],
+      ['E',1],['E',0],null]},
+   {k:'sunset',name:'🌇 夕陽噴泉',col:0xf2783c,
+    cat:'夕陽在水裡晃喵',
+    lay:[null,['E',2],['E',3],
+      ['S',0],['E',0],['E',1],
+      null,null,null]}]};
+try{var _p226=JSON.parse(
+    localStorage.getItem('pipe226')||'{}');
+  PIPE226.seen=_p226.seen||{};
+  PIPE226.done=_p226.done||0;
+  PIPE226.perfects=_p226.perfects||0;
+  }catch(e){}
+window.__pipe226=PIPE226;
+function pipe226Save(){
+  try{localStorage.setItem('pipe226',
+    JSON.stringify({seen:PIPE226.seen,
+      done:PIPE226.done,
+      perfects:PIPE226.perfects}));}catch(e){}}
+function pipe226N(){
+  return Object.keys(PIPE226.seen).length;}
+function pipe226Kind(){
+  return PIPE226.kinds[PIPE226.kindIdx];}
+function pipe226Pick(){
+  for(var i=0;i<PIPE226.kinds.length;i++)
+    if(!PIPE226.seen[PIPE226.kinds[i].k])return i;
+  return PIPE226.done%PIPE226.kinds.length;}
+function pipe226RingW(){
+  var F=PIPE226;
+  return [F.x+F.ring[0],F.z+F.ring[1]];}
+function pipe226CellW(i){
+  var F=PIPE226;
+  return [F.x+((i%3)-1)*0.92,
+    F.z+(Math.floor(i/3)-1)*0.92];}
+function pipe226Paused(){
+  var F=PIPE226;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function pipe226Open(tile){
+  var base=tile.type==='S'?[3,1]:[3,0];
+  return [(base[0]+tile.rot)%4,
+    (base[1]+tile.rot)%4];}
+function pipe226Flow(){
+  var F=PIPE226,seen={},queue=[];
+  var start=F.tiles[3];
+  if(start&&pipe226Open(start).indexOf(3)>=0){
+    seen[3]=1;queue.push(3);}
+  var D=[[0,-1],[1,0],[0,1],[-1,0]];
+  while(queue.length){
+    var i=queue.shift(),c=i%3,r=Math.floor(i/3);
+    pipe226Open(F.tiles[i]).forEach(function(d){
+      var nc=c+D[d][0],nr=r+D[d][1];
+      if(nc<0||nc>2||nr<0||nr>2)return;
+      var j=nr*3+nc;
+      if(seen[j])return;
+      if(pipe226Open(F.tiles[j])
+          .indexOf((d+2)%4)<0)return;
+      seen[j]=1;queue.push(j);});}
+  var cells=Object.keys(seen).map(Number);
+  var ok=!!seen[5]&&F.tiles[5]
+    &&pipe226Open(F.tiles[5]).indexOf(1)>=0;
+  return {cells:cells,ok:ok};}
+function pipe226Score(){
+  return '漏水 '+PIPE226.leaks+'/3'
+    +'・轉了 '+PIPE226.turns+' 次';}
+function pipe226Label(){
+  var F=PIPE226;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(pipe226Paused())
+    return '🔧 水管等你回來・守場貓守著閥門喵';
+  if(F.phase==='play')
+    return '🔧 '+pipe226Kind().name
+      +'・站水管旁按(E)轉動・回金圈按(E)開閥門・'
+      +pipe226Score();
+  if(F.phase==='flow')
+    return F.flowOk?'💦 水通到噴泉了!'
+      :'💧 漏水了・看藍色水流斷在哪喵';
+  if(F.phase==='done')return F.msg;
+  return '🔧 貓咪水管工坊・按(E)開始'
+    +'・噴泉圖鑑 '+pipe226N()+'/6';}
+function pipe226DrawSign(){
+  var F=PIPE226;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#eaf6fb';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#2e7da8';
+  g.strokeRect(8,8,624,304);
+  g.textAlign='center';
+  g.font='bold 52px sans-serif';g.fillStyle='#17506e';
+  g.fillText('🔧 貓咪水管工坊',320,60);
+  /* tank -> 3x3 grid -> fountain diagram */
+  g.fillStyle='#7ab8d8';
+  g.fillRect(52,150,44,84);
+  g.fillStyle='#2e7da8';g.fillRect(46,138,56,16);
+  g.beginPath();g.arc(566,196,42,0,Math.PI);
+  g.fill();
+  g.strokeStyle='#2e9db8';g.lineWidth=7;
+  [0,1,2].forEach(function(i){
+    g.beginPath();
+    g.moveTo(566,196);
+    g.quadraticCurveTo(566+(i-1)*44,120,
+      566+(i-1)*52,192);g.stroke();});
+  var gx=170,gy=96,cs=82;
+  for(var i=0;i<9;i++){
+    var c=i%3,r=Math.floor(i/3);
+    var cx=gx+c*cs+cs/2,cy=gy+r*cs+cs/2;
+    g.fillStyle=F.flow.indexOf(i)>=0
+      ?'#bfe6f8':'#ffffff';
+    g.fillRect(gx+c*cs+3,gy+r*cs+3,cs-6,cs-6);
+    g.strokeStyle='#b8ccd8';g.lineWidth=3;
+    g.strokeRect(gx+c*cs+3,gy+r*cs+3,cs-6,cs-6);
+    if(F.tiles[i]){
+      g.strokeStyle=F.flow.indexOf(i)>=0
+        ?'#1e8fd0':'#5a7a8c';
+      g.lineWidth=15;g.lineCap='round';
+      pipe226Open(F.tiles[i]).forEach(function(d){
+        var D=[[0,-1],[1,0],[0,1],[-1,0]][d];
+        g.beginPath();g.moveTo(cx,cy);
+        g.lineTo(cx+D[0]*cs/2,cy+D[1]*cs/2);
+        g.stroke();});
+      g.fillStyle='#5a7a8c';
+      g.beginPath();g.arc(cx,cy,10,0,Math.PI*2);
+      g.fill();}}
+  g.font='bold 32px sans-serif';g.fillStyle='#17506e';
+  if(F.phase==='idle'){
+    g.fillText('轉水管・接通噴泉',320,104);
+    g.fillText('噴泉圖鑑 '+pipe226N()+' / 6',320,306);
+  }else{
+    g.fillText(pipe226Kind().name+'・'
+      +pipe226Score(),320,306);}}
+function pipe226SyncSign(){
+  var F=PIPE226;
+  var key=F.phase+'|'+F.kindIdx+'|'+F.leaks
+    +'|'+F.turns+'|'+pipe226N()+'|'
+    +F.tiles.map(function(t){
+      return t?t.type+t.rot:'-';}).join('')
+    +'|'+F.flow.join(',');
+  if(key!==F.signKey){F.signKey=key;
+    pipe226DrawSign();}}
+function pipe226Build(parent){
+  var F=PIPE226;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  function sph(r,dx,dy,dz,col,sx,sy,sz){
+    var g=new THREE.SphereGeometry(r,10,7);
+    if(sx)g.scale(sx,sy,sz);
+    add(g,dx,dy,dz,col);}
+  /* deck under the board */
+  box(3.3,0.08,3.3,0,0.04,0,0x8a9aa2);
+  box(3.0,0.03,3.0,0,0.095,0,0xaebec6);
+  /* tank west + inlet pipe to the board */
+  cyl(0.42,0.46,1.15,16,-1.95,0.58,0,0x7ab8d8);
+  cyl(0.47,0.47,0.10,16,-1.95,1.20,0,0x2e7da8);
+  sph(0.13,-1.95,1.34,0,0xf2a0b8);
+  cyl(0.10,0.10,0.55,10,-1.55,0.30,0,0x5a7a8c,
+    0,Math.PI/2);
+  box(0.5,0.10,0.5,-1.95,0.05,0,0x6e8a96);
+  /* fountain basin east + outlet pipe */
+  cyl(0.78,0.62,0.42,18,2.15,0.21,0,0xd8cfbc);
+  cyl(0.84,0.84,0.09,18,2.15,0.46,0,0xb8a888);
+  cyl(0.16,0.24,0.55,12,2.15,0.62,0,0xc8b898);
+  sph(0.17,2.15,0.98,0,0xf6a35c);
+  cyl(0.10,0.10,0.55,10,1.55,0.30,0,0x5a7a8c,
+    0,Math.PI/2);
+  cyl(0.66,0.66,0.05,20,2.15,0.50,0,0x7ec8e8);
+  /* keeper crate south of the sign + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xbfe6f2);
+  /* spare pipes by the tank */
+  cyl(0.09,0.09,0.9,10,-2.5,0.10,-1.15,0x8aa2ae,
+    Math.PI/2);
+  cyl(0.09,0.09,0.9,10,-2.5,0.10,-0.92,0x6a8a9a,
+    Math.PI/2);
+  cyl(0.09,0.09,0.7,10,-2.5,0.27,-1.03,0xa8bcc6,
+    Math.PI/2);
+  /* corner cones */
+  [[-1.85,-1.85],[1.85,1.85]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.21,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* sign posts west end (sign faces west,
+     posts behind it) + standing/valve ring */
+  box(0.08,1.46,0.08,-3.32,0.73,-0.55,0x6e4a2c);
+  box(0.08,1.46,0.08,-3.32,0.73,0.55,0x6e4a2c);
+  box(0.07,0.07,1.36,-3.32,1.50,0,0x2e7da8);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.035,F.ring[1],0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing west toward the avenue */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(-3.4,1.05,0);
+  F.sign.rotation.y=-Math.PI/2;
+  F.grp.add(F.sign);
+  /* keeper cat on the crate, facing north-west */
+  F.keeper=see172CatMesh(0x8a8f96,0x4a4a55);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI*0.75;
+  F.grp.add(F.keeper);
+  /* valve wheel on the tank west face */
+  var wp=[];
+  var rim=new THREE.TorusGeometry(0.26,0.035,8,24);
+  rim.rotateY(Math.PI/2);
+  wp.push(umb137Paint(rim,0xe2543e));
+  [0,Math.PI/2].forEach(function(a){
+    var spoke=new THREE.BoxGeometry(0.04,0.5,0.05);
+    spoke.rotateX(a);
+    wp.push(umb137Paint(spoke,0xc23c2a));});
+  var hub=new THREE.CylinderGeometry(0.07,0.07,
+    0.12,10);
+  hub.rotateZ(Math.PI/2);
+  wp.push(umb137Paint(hub,0x8a8f96));
+  F.wheel=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(wp),
+    new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:0.5,
+      metalness:0.15}));
+  F.wheel.position.set(-2.42,0.78,0);
+  F.wheel.castShadow=true;
+  F.grp.add(F.wheel);
+  /* nine pipe tiles, one merged mesh each;
+     geometry built at rot0, mesh rotates */
+  F.tiles=[];
+  for(var i=0;i<9;i++){
+    var tile={type:'S',rot:0,ang:0,target:0,
+      mesh:null};
+    F.tiles.push(tile);}
+  pipe226Layout();
+  /* two shared tile geometries, swapped when a
+     new layout changes a tile's type */
+  function tileGeo(type){
+    var pp=[];
+    function padd(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      pp.push(umb137Paint(g,col));}
+    padd(new THREE.BoxGeometry(0.84,0.09,0.84),
+      0,0.145,0,0x44555f);
+    var hub2=new THREE.CylinderGeometry(0.16,
+      0.18,0.22,12);
+    padd(hub2,0,0.30,0,0xffffff);
+    function arm(dx,dz,alongX){
+      var a=new THREE.CylinderGeometry(0.105,
+        0.105,0.46,12);
+      if(alongX)a.rotateZ(Math.PI/2);
+      else a.rotateX(Math.PI/2);
+      padd(a,dx,0.30,dz,0xf2f2f2);
+      var fl=new THREE.TorusGeometry(0.115,
+        0.03,6,14);
+      if(alongX)fl.rotateY(Math.PI/2);
+      padd(fl,dx+(alongX?Math.sign(dx)*0.20:0),
+        0.30,dz+(alongX?0:Math.sign(dz)*0.20),
+        0xd8d8d8);}
+    if(type==='S'){arm(-0.23,0,true);
+      arm(0.23,0,true);}
+    else{arm(-0.23,0,true);arm(0,-0.23,false);}
+    return THREE.BufferGeometryUtils
+      .mergeGeometries(pp);}
+  F.geoS=tileGeo('S');F.geoE=tileGeo('E');
+  F.tiles.forEach(function(tile,i){
+    tile.mesh=new THREE.Mesh(
+      tile.type==='S'?F.geoS:F.geoE,
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.45,
+        metalness:0.1,emissive:0x000000,
+        emissiveIntensity:0.55}));
+    tile.mesh.castShadow=true;
+    tile.mesh.receiveShadow=true;
+    tile.mesh.position.set(((i%3)-1)*0.92,0,
+      (Math.floor(i/3)-1)*0.92);
+    tile.ang=tile.target=-tile.rot*Math.PI/2;
+    tile.mesh.rotation.y=tile.ang;
+    F.grp.add(tile.mesh);});
+  /* highlight ring over the nearest tile */
+  var hgeo=new THREE.TorusGeometry(0.52,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.22;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* fountain jets, one merged translucent mesh */
+  var jp=[];
+  function jadd(g,dx,dy,dz){
+    g.translate(dx,dy,dz);
+    jp.push(umb137Paint(g,0x9fd8f2));}
+  jadd(new THREE.CylinderGeometry(0.035,0.06,
+    0.85,8),2.15,1.35,0);
+  [-1,1].forEach(function(s){
+    var jet=new THREE.CylinderGeometry(0.025,
+      0.045,0.95,8);
+    jet.rotateZ(s*0.62);
+    jadd(jet,2.15+s*0.30,1.22,0);
+    var jet2=new THREE.CylinderGeometry(0.025,
+      0.045,0.95,8);
+    jet2.rotateX(s*0.62);
+    jadd(jet2,2.15,1.22,s*0.30);});
+  F.jets=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(jp),
+    new THREE.MeshBasicMaterial({vertexColors:true,
+      transparent:true,opacity:0.55,
+      depthWrite:false}));
+  F.grp.add(F.jets);
+  /* leak puddle, shown where the flow breaks */
+  var pgeo=new THREE.CylinderGeometry(0.34,0.38,
+    0.03,16);
+  F.puddle=new THREE.Mesh(pgeo,
+    new THREE.MeshBasicMaterial({color:0x2e9db8,
+      transparent:true,opacity:0.75,
+      depthWrite:false}));
+  F.puddle.position.y=0.13;
+  F.puddle.visible=false;
+  F.grp.add(F.puddle);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=2.15+(Math.random()-0.5)*1.6;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*1.6;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0x9fd8f2,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,0.8,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  pipe226Pose(0);
+  pipe226DrawSign();
+  parent.add(F.grp);}
+function pipe226Layout(){
+  var F=PIPE226,kd=pipe226Kind();
+  for(var i=0;i<9;i++){
+    var cell=kd.lay[i],tile=F.tiles[i];
+    if(cell){
+      tile.type=cell[0];
+      var off=tile.type==='S'?1
+        :1+Math.floor(Math.random()*3);
+      tile.rot=(cell[1]+off)%4;
+    }else{
+      tile.type=(i%2===0)?'E':'S';
+      tile.rot=Math.floor(Math.random()*4);}
+    tile.target=-tile.rot*Math.PI/2;
+    if(tile.mesh&&F.geoS)
+      tile.mesh.geometry=tile.type==='S'
+        ?F.geoS:F.geoE;}
+  /* never start already solved via decoys */
+  var guard=0;
+  while(pipe226Flow().ok&&guard++<8){
+    F.tiles[4].rot=(F.tiles[4].rot+1)%4;
+    F.tiles[4].target=-F.tiles[4].rot*Math.PI/2;}}
+function pipe226Pose(now){
+  var F=PIPE226;
+  var kd=pipe226Kind();
+  F.tiles.forEach(function(tile,i){
+    if(!tile.mesh)return;
+    tile.mesh.material.color.setHex(kd.col);
+    var lit=F.flow.indexOf(i)>=0;
+    tile.mesh.material.emissive.setHex(
+      lit?0x1e8fd0:0x000000);});
+  if(F.jets){
+    var target=(F.phase==='done'&&F.flowOk)?1
+      :F.phase==='idle'?0.35:0.12;
+    F.fountain+=(target-F.fountain)*0.04;
+    F.jets.scale.y=0.25+F.fountain*0.95;
+    F.jets.visible=F.fountain>0.03;}
+  if(F.puddle)
+    F.puddle.visible=F.phase==='flow'
+      &&!F.flowOk;}
+function pipe226Finish(){
+  var F=PIPE226,kd=pipe226Kind();
+  F.phase='done';F.t=0;
+  if(F.flowOk){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.leaks===0;
+    if(perfect)F.perfects++;
+    F.msg='💦 '+kd.name+'通水了!'
+      +(perfect?'・零漏水完美水管工!'
+        :'・漏水 '+F.leaks+' 次')
+      +(got?'・噴泉圖鑑 '+pipe226N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    vend123Noise(1.2,'bandpass',2400,1800,0.8,
+      0.04,0);
+    pipe226Save();
+  }else{
+    F.msg='💧 漏了三次・'+kd.name
+      +'下次接準一點喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  pipe226SyncSign();
+  updateRidePrompt();}
+function pipe226Reset(){
+  var F=PIPE226;
+  F.phase='idle';F.t=0;F.leaks=0;F.turns=0;
+  F.flow=[];F.flowOk=false;F.msgT=0;
+  F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  if(F.built){
+    pipe226Layout();
+    F.tiles.forEach(function(tile){
+      tile.ang=tile.target;
+      if(tile.mesh)tile.mesh.rotation.y=tile.ang;});}
+  pipe226Pose(0);
+  pipe226SyncSign();}
+function pipe226Start(){
+  var F=PIPE226;
+  F.kindIdx=pipe226Pick();
+  F.leaks=0;F.turns=0;F.flow=[];F.flowOk=false;
+  pipe226Layout();
+  F.tiles.forEach(function(tile){
+    tile.ang=tile.target;
+    if(tile.mesh)tile.mesh.rotation.y=tile.ang;});
+  F.msg='🔧 '+pipe226Kind().name
+    +'・轉水管把水接到噴泉喵';
+  F.msgT=3.4;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+pipe226Kind().k;
+  pipe226SyncSign();
+  updateRidePrompt();}
+function pipe226Test(){
+  var F=PIPE226;
+  var res=pipe226Flow();
+  F.flow=res.cells;
+  F.flowOk=res.ok;
+  F.phase='flow';F.t=0;
+  if(res.ok){
+    F.lastResult='flow-ok';
+    F.msg='💦 水通到噴泉了!';
+    vend123Noise(0.9,'bandpass',1600,2400,1,
+      0.05,0);
+  }else{
+    F.leaks++;
+    F.lastResult='leak-'+F.leaks;
+    /* puddle at the farthest reached cell */
+    var best=3,bestScore=-1;
+    res.cells.forEach(function(i){
+      var sc=(i%3)*2-Math.abs(Math.floor(i/3)-1);
+      if(sc>bestScore){bestScore=sc;best=i;}});
+    if(F.puddle)F.puddle.position.set(
+      ((best%3)-1)*0.92,0.13,
+      (Math.floor(best/3)-1)*0.92);
+    F.msg=res.cells.length===0
+      ?'💧 水進不了第一格・先接好左邊喵'
+      :'💧 漏水了・藍色水流斷在那裡喵';
+    vend123Noise(0.5,'bandpass',900,500,1.2,
+      0.06,0);
+    vend123Tone('sine',330,220,0.4,0.03,0);}
+  F.msgT=2.4;
+  F.catT=0.6;
+  pipe226SyncSign();
+  updateRidePrompt();}
+function pipe226Press(){
+  var F=PIPE226;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.226: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var rw=pipe226RingW();
+  var rd=Math.hypot(px-rw[0],pz-rw[1]);
+  if(F.phase==='play'||F.phase==='flow'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(pipe226Paused()||dc>8)return false;
+    if(F.phase==='flow'){
+      F.msg='💦 水還在流・等一下喵';
+      F.msgT=1.4;F.lastResult='hint-flow';
+      updateRidePrompt();return true;}
+    /* nearest tile within reach rotates;
+       the ring opens the valve */
+    var best=-1,bestD=1e9;
+    for(var i=0;i<9;i++){
+      var cw=pipe226CellW(i);
+      var d=Math.hypot(px-cw[0],pz-cw[1]);
+      if(d<bestD){bestD=d;best=i;}}
+    if(bestD<=0.95||(bestD<=1.15&&rd>1.6)){
+      var tile=F.tiles[best];
+      tile.rot=(tile.rot+1)%4;
+      tile.target-=Math.PI/2;
+      F.turns++;
+      F.flow=[];
+      F.lastResult='rotate-'+best;
+      vend123Tone('triangle',
+        520+best*40,760+best*40,0.12,0.028,0);
+      vend123Noise(0.12,'bandpass',700,500,2,
+        0.03,0);
+      pipe226SyncSign();
+      updateRidePrompt();return true;}
+    if(rd<=1.6){pipe226Test();return true;}
+    F.msg='🔧 站到水管旁按(E)轉動'
+      +'・回金圈開閥門喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){pipe226Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function pipe226Near(){
+  var F=PIPE226;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<3||px>19||pz<-33||pz>-21)return null;
+  var d;
+  if(F.phase==='play'||F.phase==='flow'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    var rw=pipe226RingW();
+    d=Math.hypot(px-rw[0],pz-rw[1]);
+    if(d>=3.0)return null;}
+  return {kind:'citypipe',obj:null,dist:d,
+    label:pipe226Label()};}
+function pipe226Update(dt){
+  var F=PIPE226;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)pipe226Reset();}
+    return;}
+  var now=performance.now();
+  var paused=pipe226Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    F.t+=dt;
+    if(F.phase==='flow'&&F.t>=2.2){
+      if(F.flowOk||F.leaks>=3)pipe226Finish();
+      else{
+        F.phase='play';F.t=0;
+        F.flow=[];
+        F.msg='🔧 再轉轉看・'+pipe226Score()+'喵';
+        F.msgT=2.0;
+        pipe226SyncSign();
+        updateRidePrompt();}}
+    else if(F.phase==='done'&&F.t>=3.4){
+      pipe226Reset();
+      updateRidePrompt();}
+    /* tile rotation easing + valve wheel spin */
+    F.tiles.forEach(function(tile){
+      if(!tile.mesh)return;
+      var diff=tile.target-tile.ang;
+      if(Math.abs(diff)>0.001){
+        tile.ang+=diff*Math.min(1,dt*10);
+        tile.mesh.rotation.y=tile.ang;}});
+    if(F.wheel&&F.phase==='flow')
+      F.wheel.rotation.x+=dt*7;}
+  /* highlight ring over the nearest tile */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var best=-1,bestD=1e9;
+      for(var i=0;i<9;i++){
+        var cw=pipe226CellW(i);
+        var d=Math.hypot(px-cw[0],pz-cw[1]);
+        if(d<bestD){bestD=d;best=i;}}
+      F.hi.visible=bestD<=1.3;
+      if(F.hi.visible)F.hi.position.set(
+        ((best%3)-1)*0.92,
+        0.22+Math.sin(now*0.006)*0.02,
+        (Math.floor(best/3)-1)*0.92);
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  pipe226Pose(now);
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__pipe226state=function(){
+  var F=PIPE226,rw=pipe226RingW();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:pipe226Kind().k,
+    leaks:F.leaks,turns:F.turns,
+    flow:F.flow.slice(),flowOk:F.flowOk,
+    tiles:F.tiles.map(function(t){
+      return {type:t.type,rot:t.rot};}),
+    paused:pipe226Paused(),
+    done:F.done,n:pipe226N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:rw[0],z:rw[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:pipe226Label()};};
+
+
+
+/* ---- v0.10.227 city-island north-west cat
+   paw memory-match mat (interaction loop;
+   stacked after v0.10.226 cat pipe workshop;
+   new mechanism is spatial memory pairing:
+   twelve face-down paw cards in a 4x3 mat,
+   the player walks to a card and presses E
+   to flip it, then flips a second -- a match
+   stays face up, a mismatch flips both back
+   after a beat. Only forgetting a card whose
+   mate was already revealed counts as a
+   mistake, so exploring is free but memory
+   is tested. Not rotation logic, not
+   two-stage timing lock, not signal/gap
+   judgement, not landing prediction, not
+   push-your-luck, not stealth, not
+   watch-and-repeat) ----
+   Site: city north-edge pavement strip west
+   end, mat centre (-21,-27.2), checked first
+   with baseline screenshots (empty strip,
+   building face z=-23.6 south leaving a 2m
+   walkway, island edge z=-30.5 north):
+   nearest other city interactive is bowling
+   (-8.2,-27.2), centres 12.8m apart, sign to
+   bowling deck edge about 4.3m, no collider
+   added, no expansion. Sign and standing
+   ring at the east end facing east toward
+   the avenue/bowling approach (single-sided
+   canvas text, not mirrored), keeper cat on
+   a crate south of the sign facing
+   north-east, card mat west of the sign.
+   Play: E at the ring starts a round -- six
+   card decks (sakura/wave/lemon/matcha/
+   grape/sunset, unseen first), twelve cards
+   shuffled as six symbol pairs. Walk to a
+   card, E flips it; flip its mate to keep
+   the pair. Three memory mistakes end the
+   round with no atlas entry, matching all
+   six pairs completes it, zero mistakes is
+   perfect. Atlas/completions/perfects
+   persist in localStorage; walking beyond
+   11m freezes the round paused (a revealed
+   mismatch stays up), returning resumes;
+   swapping islands resets it (city prop,
+   built into the city group like pipe226,
+   never shown on the mute island, E never
+   dispatches it there). The fullscreen map
+   still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: mat+sign posts+ring+crate+
+   cushion+cones+card trays merged to one
+   vertex-colour mesh, twelve cards one mesh
+   each sharing six symbol geometries swapped
+   by reference on shuffle, highlight/spark
+   one draw each, sign canvas redrawn only
+   when displayed values change, 17 draws in
+   scene, whole group visible=false beyond
+   26m (a finished round still resets while
+   far), prompt scan north-west band-gated,
+   sparkles only on completion, no new
+   light, no new assets. */
+var MATCH227={x:-21,z:-27.2,gy:0.04,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  mistakes:0,pairs:0,flips:0,first:-1,
+  lockT:0,lockPair:null,cards:[],catT:0,
+  sparkT:0,done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,
+  spark:null,sparkPos:null,geos:[],
+  ring:[3.1,0],keeperAt:[3.0,1.35],
+  syms:[
+   {k:'fish',name:'🐟 小魚',col:0x2e9db8},
+   {k:'sakura',name:'🌸 櫻花',col:0xf278a8},
+   {k:'lemon',name:'🍋 檸檬',col:0xf2c83c},
+   {k:'bell',name:'🔔 鈴鐺',col:0xf28c3c},
+   {k:'leaf',name:'🍃 葉子',col:0x5aa85a},
+   {k:'star',name:'⭐ 星星',col:0x9a6ad0}],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花牌組',col:0xf2a0b8,
+    cat:'櫻花牌都配好了喵'},
+   {k:'wave',name:'🌊 海浪牌組',col:0x2e9db8,
+    cat:'海浪把牌沖齊了喵'},
+   {k:'lemon',name:'🍋 檸檬牌組',col:0xf2d83c,
+    cat:'酸酸的記憶喵'},
+   {k:'matcha',name:'🍵 抹茶牌組',col:0x6ab86a,
+    cat:'抹茶色的牌喵'},
+   {k:'grape',name:'🍇 葡萄牌組',col:0x9a6ad0,
+    cat:'葡萄紫的牌喵'},
+   {k:'sunset',name:'🌇 夕陽牌組',col:0xf2783c,
+    cat:'夕陽下記性最好喵'}]};
+try{var _m227=JSON.parse(
+    localStorage.getItem('match227')||'{}');
+  MATCH227.seen=_m227.seen||{};
+  MATCH227.done=_m227.done||0;
+  MATCH227.perfects=_m227.perfects||0;
+  }catch(e){}
+window.__match227=MATCH227;
+function match227Save(){
+  try{localStorage.setItem('match227',
+    JSON.stringify({seen:MATCH227.seen,
+      done:MATCH227.done,
+      perfects:MATCH227.perfects}));}catch(e){}}
+function match227N(){
+  return Object.keys(MATCH227.seen).length;}
+function match227Kind(){
+  return MATCH227.kinds[MATCH227.kindIdx];}
+function match227Pick(){
+  for(var i=0;i<MATCH227.kinds.length;i++)
+    if(!MATCH227.seen[MATCH227.kinds[i].k])return i;
+  return MATCH227.done%MATCH227.kinds.length;}
+function match227RingW(){
+  var F=MATCH227;
+  return [F.x+F.ring[0],F.z+F.ring[1]];}
+function match227CellW(i){
+  var F=MATCH227;
+  return [F.x+((i%4)-1.5)*1.1,
+    F.z+(Math.floor(i/4)-1)*1.1];}
+function match227Paused(){
+  var F=MATCH227;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function match227Score(){
+  return '配對 '+MATCH227.pairs+'/6'
+    +'・記錯 '+MATCH227.mistakes+'/3';}
+function match227Label(){
+  var F=MATCH227;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(match227Paused())
+    return '🃏 牌等你回來・守場貓不偷看喵';
+  if(F.phase==='play')
+    return '🃏 '+match227Kind().name
+      +'・站牌旁按(E)翻牌・記住位置配對・'
+      +match227Score();
+  if(F.phase==='done')return F.msg;
+  return '🃏 貓爪翻牌配對・按(E)開始'
+    +'・牌組圖鑑 '+match227N()+'/6';}
+function match227DrawSign(){
+  var F=MATCH227;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf3e3';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#c47a3c';
+  g.strokeRect(8,8,624,304);
+  g.textAlign='center';
+  g.font='bold 52px sans-serif';g.fillStyle='#7c4a1e';
+  g.fillText('🃏 貓爪翻牌配對',320,60);
+  /* live 4x3 mini mat */
+  var gx=196,gy=84,cw=62,ch=56;
+  for(var i=0;i<12;i++){
+    var c=i%4,r=Math.floor(i/4);
+    var cx=gx+c*cw,cy=gy+r*ch;
+    var card=F.cards[i];
+    var up=card&&(card.matched||card.up);
+    g.fillStyle=up?'#ffffff':'#2e7d8c';
+    g.fillRect(cx+3,cy+3,cw-6,ch-6);
+    g.strokeStyle='#c47a3c';g.lineWidth=3;
+    g.strokeRect(cx+3,cy+3,cw-6,ch-6);
+    g.font='30px sans-serif';
+    if(up&&card){
+      g.fillText(F.syms[card.sym].name.slice(0,2),
+        cx+cw/2,cy+40);
+    }else{
+      g.fillStyle='#f2a0b8';
+      g.beginPath();
+      g.ellipse(cx+cw/2,cy+34,11,9,0,0,Math.PI*2);
+      g.fill();
+      [-13,-4,4,13].forEach(function(o){
+        g.beginPath();
+        g.arc(cx+cw/2+o,cy+20-Math.abs(o)*0.25,
+          4.5,0,Math.PI*2);g.fill();});}}
+  g.font='bold 32px sans-serif';g.fillStyle='#7c4a1e';
+  if(F.phase==='idle'){
+    g.fillText('翻兩張・記位置・配成對',320,104);
+    g.fillText('牌組圖鑑 '+match227N()+' / 6',320,306);
+  }else{
+    g.fillText(match227Kind().name+'・'
+      +match227Score(),320,306);}}
+function match227SyncSign(){
+  var F=MATCH227;
+  var key=F.phase+'|'+F.kindIdx+'|'+F.mistakes
+    +'|'+F.pairs+'|'+match227N()+'|'
+    +F.cards.map(function(c){
+      return c.sym+(c.matched?'M':c.up?'U':'-');
+      }).join(',');
+  if(key!==F.signKey){F.signKey=key;
+    match227DrawSign();}}
+function match227Shuffle(){
+  var F=MATCH227;
+  var deck=[0,0,1,1,2,2,3,3,4,4,5,5];
+  for(var i=deck.length-1;i>0;i--){
+    var j=Math.floor(Math.random()*(i+1));
+    var t=deck[i];deck[i]=deck[j];deck[j]=t;}
+  F.cards.forEach(function(card,i){
+    card.sym=deck[i];
+    card.up=false;card.matched=false;
+    card.known=false;
+    card.ang=card.target=Math.PI;
+    if(card.mesh){
+      card.mesh.rotation.x=Math.PI;
+      if(F.geos.length)
+        card.mesh.geometry=F.geos[deck[i]];}});
+  F.first=-1;F.lockT=0;F.lockPair=null;}
+function match227Build(parent){
+  var F=MATCH227;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* woven mat under the cards + border */
+  box(5.3,0.07,3.9,0,0.035,0,0xc47a3c);
+  box(5.0,0.03,3.6,0,0.085,0,0xf2dfc0);
+  box(5.0,0.035,0.16,0,0.09,-1.72,0xe2543e);
+  box(5.0,0.035,0.16,0,0.09,1.72,0xe2543e);
+  /* card trays, one shallow frame per cell */
+  for(var i=0;i<12;i++){
+    var cx=((i%4)-1.5)*1.1;
+    var cz=(Math.floor(i/4)-1)*1.1;
+    box(0.98,0.05,0.98,cx,0.12,cz,0x8a5a34);
+    box(0.90,0.03,0.90,cx,0.15,cz,0xfdf3e3);}
+  /* keeper crate south of the sign + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d8b8);
+  /* spare card stack + score abacus by sign */
+  box(0.62,0.16,0.62,2.55,0.08,-1.35,0x2e7d8c);
+  box(0.56,0.05,0.56,2.55,0.19,-1.35,0xf2a0b8);
+  box(0.07,0.62,0.07,2.95,0.31,-1.35,0x6e4a2c);
+  box(0.07,0.62,0.07,3.45,0.31,-1.35,0x6e4a2c);
+  box(0.62,0.06,0.06,3.2,0.62,-1.35,0x6e4a2c);
+  [0xf278a8,0xf2c83c,0x5aa85a].forEach(
+    function(col,k){
+      var bead=new THREE.SphereGeometry(0.09,10,7);
+      add(bead,3.02+k*0.18,0.62,-1.35,col);});
+  /* corner cones west end */
+  [[-2.85,-1.85],[-2.85,1.85]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.21,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* sign posts east end (sign faces east,
+     posts behind it) + standing ring */
+  box(0.08,1.46,0.08,3.42,0.73,-0.55,0x6e4a2c);
+  box(0.08,1.46,0.08,3.42,0.73,0.55,0x6e4a2c);
+  box(0.07,0.07,1.36,3.42,1.50,0,0xc47a3c);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.035,F.ring[1],0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing east toward the approach */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(3.5,1.05,0);
+  F.sign.rotation.y=Math.PI/2;
+  F.grp.add(F.sign);
+  /* keeper cat on the crate, facing north-east */
+  F.keeper=see172CatMesh(0xf2a83c,0x8a5a34);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=-Math.PI*0.75;
+  F.grp.add(F.keeper);
+  /* six shared card geometries: cream face
+     with a raised symbol on top, teal back
+     with a pink paw underneath -- the mesh
+     rests at rotation.x=PI (back up) and
+     flips to 0/2PI (face up) */
+  function cardGeo(symIdx){
+    var pp=[];
+    function padd(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      pp.push(umb137Paint(g,col));}
+    padd(new THREE.BoxGeometry(0.84,0.07,0.84),
+      0,0,0,0xfdf6e8);
+    padd(new THREE.BoxGeometry(0.88,0.03,0.88),
+      0,-0.045,0,0x2e7d8c);
+    /* paw on the back (underside) */
+    function pawPad(r,dx,dz){
+      var s=new THREE.SphereGeometry(r,8,5);
+      s.scale(1,0.35,1.15);
+      padd(s,dx,-0.075,dz,0xf2a0b8);}
+    pawPad(0.15,0,0.08);
+    pawPad(0.07,-0.19,-0.13);
+    pawPad(0.07,-0.065,-0.19);
+    pawPad(0.07,0.065,-0.19);
+    pawPad(0.07,0.19,-0.13);
+    /* symbol emblem on the face (top) */
+    var col=F.syms[symIdx].col;
+    if(symIdx===0){ /* fish */
+      var fb=new THREE.SphereGeometry(0.24,10,7);
+      fb.scale(1.25,0.32,0.62);
+      padd(fb,-0.05,0.07,0,col);
+      var ft=new THREE.ConeGeometry(0.17,0.3,8);
+      ft.rotateZ(Math.PI/2);ft.scale(1,1,0.35);
+      padd(ft,0.32,0.07,0,col);
+      var fe=new THREE.SphereGeometry(0.045,8,6);
+      padd(fe,-0.24,0.13,-0.05,0x22262b);
+    }else if(symIdx===1){ /* sakura */
+      for(var p=0;p<5;p++){
+        var pa=p/5*Math.PI*2;
+        var pet=new THREE.SphereGeometry(0.13,8,6);
+        pet.scale(1,0.35,1.3);
+        pet.rotateY(-pa);
+        padd(pet,Math.sin(pa)*0.19,0.07,
+          Math.cos(pa)*0.19,col);}
+      var cen=new THREE.SphereGeometry(0.08,8,6);
+      cen.scale(1,0.5,1);
+      padd(cen,0,0.09,0,0xf2d83c);
+    }else if(symIdx===2){ /* lemon */
+      var lem=new THREE.SphereGeometry(0.24,10,7);
+      lem.scale(1.3,0.42,0.85);
+      padd(lem,0,0.08,0,col);
+      var leaf=new THREE.SphereGeometry(0.11,8,6);
+      leaf.scale(1.4,0.3,0.6);leaf.rotateY(0.6);
+      padd(leaf,0.22,0.13,-0.14,0x5aa85a);
+    }else if(symIdx===3){ /* bell */
+      var bel=new THREE.SphereGeometry(0.24,12,8);
+      bel.scale(1,0.62,1);
+      padd(bel,0,0.10,0,col);
+      padd(new THREE.CylinderGeometry(0.26,0.28,
+        0.07,14),0,0.06,0,0xc47a1e);
+      padd(new THREE.BoxGeometry(0.44,0.05,0.09),
+        0,0.16,0,0xe2543e);
+    }else if(symIdx===4){ /* leaf */
+      var lf=new THREE.SphereGeometry(0.26,10,7);
+      lf.scale(1.35,0.3,0.7);lf.rotateY(-0.7);
+      padd(lf,0,0.07,0,col);
+      var stem=new THREE.CylinderGeometry(0.025,
+        0.025,0.5,6);
+      stem.rotateZ(Math.PI/2);stem.rotateY(-0.7);
+      padd(stem,0,0.10,0,0x3c7a3c);
+    }else{ /* star */
+      for(var q=0;q<5;q++){
+        var qa=q/5*Math.PI*2;
+        var arm=new THREE.ConeGeometry(0.11,0.34,6);
+        arm.rotateX(Math.PI/2);
+        arm.rotateY(qa);
+        arm.scale(1,0.45,1);
+        padd(arm,Math.sin(qa)*0.17,0.07,
+          Math.cos(qa)*0.17,col);}
+      var sc=new THREE.SphereGeometry(0.11,8,6);
+      sc.scale(1,0.5,1);
+      padd(sc,0,0.08,0,0xf2d83c);}
+    return THREE.BufferGeometryUtils
+      .mergeGeometries(pp);}
+  F.geos=F.syms.map(function(s,i){return cardGeo(i);});
+  F.cards=[];
+  for(var ci=0;ci<12;ci++){
+    var card={sym:ci%6,up:false,matched:false,
+      known:false,ang:Math.PI,target:Math.PI,
+      mesh:null};
+    card.mesh=new THREE.Mesh(F.geos[card.sym],
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.6,
+        metalness:0.02,emissive:0x000000,
+        emissiveIntensity:0.5}));
+    card.mesh.castShadow=true;
+    card.mesh.receiveShadow=true;
+    card.mesh.position.set(((ci%4)-1.5)*1.1,0.24,
+      (Math.floor(ci/4)-1)*1.1);
+    card.mesh.rotation.x=Math.PI;
+    F.cards.push(card);
+    F.grp.add(card.mesh);}
+  match227Shuffle();
+  /* highlight ring over the nearest card */
+  var hgeo=new THREE.TorusGeometry(0.58,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.20;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*4.4;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*3.2;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,0.6,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  match227DrawSign();
+  parent.add(F.grp);}
+function match227Finish(){
+  var F=MATCH227,kd=match227Kind();
+  F.phase='done';F.t=0;
+  if(F.pairs>=6){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.mistakes===0;
+    if(perfect)F.perfects++;
+    F.msg='🃏 '+kd.name+'全配對了!'
+      +(perfect?'・零記錯完美記憶!'
+        :'・記錯 '+F.mistakes+' 次')
+      +(got?'・牌組圖鑑 '+match227N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    match227Save();
+  }else{
+    F.msg='🃏 記錯三次・'+kd.name
+      +'下次記準一點喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  match227SyncSign();
+  updateRidePrompt();}
+function match227Reset(){
+  var F=MATCH227;
+  F.phase='idle';F.t=0;F.mistakes=0;F.pairs=0;
+  F.flips=0;F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  if(F.built)match227Shuffle();
+  match227SyncSign();}
+function match227Start(){
+  var F=MATCH227;
+  F.kindIdx=match227Pick();
+  F.mistakes=0;F.pairs=0;F.flips=0;
+  match227Shuffle();
+  F.msg='🃏 '+match227Kind().name
+    +'・翻牌記位置・配成六對喵';
+  F.msgT=3.4;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+match227Kind().k;
+  match227SyncSign();
+  updateRidePrompt();}
+function match227Flip(i){
+  var F=MATCH227,card=F.cards[i];
+  card.up=true;
+  card.target+=Math.PI;
+  F.flips++;
+  vend123Noise(0.14,'bandpass',1400,900,1.5,
+    0.035,0);
+  vend123Tone('triangle',
+    620+card.sym*70,880+card.sym*70,0.14,0.026,0);
+  if(F.first<0){
+    F.first=i;
+    F.lastResult='flip-'+i;
+    F.msg='🃏 '+F.syms[card.sym].name
+      +'・它的另一張在哪喵?';
+    F.msgT=2.2;
+  }else{
+    var a=F.cards[F.first],b=card;
+    var ai=F.first;
+    F.first=-1;
+    if(a.sym===b.sym){
+      a.matched=b.matched=true;
+      F.pairs++;
+      F.lastResult='match-'+F.pairs;
+      F.msg='✨ 配對成功!'+F.syms[b.sym].name
+        +'・'+match227Score();
+      F.msgT=2.4;F.catT=0.6;
+      [880,1175].forEach(function(f,k){
+        vend123Tone('triangle',f,f,0.5,0.03,
+          k*0.14);});
+      if(F.pairs>=6){
+        match227SyncSign();
+        match227Finish();
+        return;}
+    }else{
+      /* forgetting a revealed mate is the
+         mistake; fresh exploration is free */
+      var forgot=a.known||b.known;
+      if(forgot)F.mistakes++;
+      F.lastResult=forgot
+        ?'mistake-'+F.mistakes:'miss';
+      F.msg=forgot
+        ?'💭 記錯了・那張之前看過喵・'
+          +match227Score()
+        :'🃏 不一樣・記住這兩張喵';
+      F.msgT=2.4;F.catT=0.5;
+      vend123Tone('sine',330,247,0.35,0.026,0);
+      F.lockT=1.15;
+      F.lockPair=[ai,i];}
+    a.known=true;b.known=true;}
+  match227SyncSign();
+  updateRidePrompt();}
+function match227Press(){
+  var F=MATCH227;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.227: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var rw=match227RingW();
+  var rd=Math.hypot(px-rw[0],pz-rw[1]);
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(match227Paused()||dc>8)return false;
+    if(F.lockT>0){
+      F.msg='🃏 等牌翻回去喵';
+      F.msgT=1.2;F.lastResult='hint-lock';
+      updateRidePrompt();return true;}
+    var best=-1,bestD=1e9;
+    for(var i=0;i<12;i++){
+      var cw=match227CellW(i);
+      var d=Math.hypot(px-cw[0],pz-cw[1]);
+      if(d<bestD){bestD=d;best=i;}}
+    if(bestD<=0.95||(bestD<=1.15&&rd>1.6)){
+      var card=F.cards[best];
+      if(card.matched||card.up){
+        F.msg='🃏 這張已經翻開了喵';
+        F.msgT=1.4;F.lastResult='hint-up';
+        updateRidePrompt();return true;}
+      match227Flip(best);
+      return true;}
+    F.msg='🃏 站到牌旁按(E)翻牌喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){match227Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function match227Near(){
+  var F=MATCH227;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<-29||px>-13||pz<-33||pz>-21)return null;
+  var d;
+  if(F.phase==='play'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    var rw=match227RingW();
+    d=Math.hypot(px-rw[0],pz-rw[1]);
+    if(d>=3.0)return null;}
+  return {kind:'citymatch',obj:null,dist:d,
+    label:match227Label()};}
+function match227Update(dt){
+  var F=MATCH227;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)match227Reset();}
+    return;}
+  var now=performance.now();
+  var paused=match227Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    F.t+=dt;
+    if(F.phase==='done'&&F.t>=3.4){
+      match227Reset();
+      updateRidePrompt();}
+    /* mismatch pair flips back after a beat;
+       walking away freezes the reveal */
+    if(F.lockT>0){
+      F.lockT-=dt;
+      if(F.lockT<=0&&F.lockPair){
+        F.lockPair.forEach(function(i){
+          var c=F.cards[i];
+          c.up=false;c.target+=Math.PI;});
+        var failed=F.mistakes>=3;
+        F.lockPair=null;
+        match227SyncSign();
+        if(failed)match227Finish();
+        else updateRidePrompt();}}
+    /* card flip easing with a little hop */
+    F.cards.forEach(function(card){
+      if(!card.mesh)return;
+      var diff=card.target-card.ang;
+      if(Math.abs(diff)>0.001){
+        card.ang+=diff*Math.min(1,dt*7);
+        card.mesh.rotation.x=card.ang;
+        var lift=Math.sin(Math.min(1,
+          Math.abs(diff)/Math.PI)*Math.PI);
+        card.mesh.position.y=0.24+lift*0.16;
+      }else card.mesh.position.y=0.24;
+      card.mesh.material.emissive.setHex(
+        card.matched?0x8a6a1e:0x000000);});}
+  /* highlight ring over the nearest card */
+  if(F.hi){
+    if(F.phase==='play'&&!paused&&F.lockT<=0){
+      var best=-1,bestD=1e9;
+      for(var i=0;i<12;i++){
+        var cw=match227CellW(i);
+        var d=Math.hypot(px-cw[0],pz-cw[1]);
+        if(d<bestD){bestD=d;best=i;}}
+      F.hi.visible=bestD<=1.3
+        &&!F.cards[best].matched
+        &&!F.cards[best].up;
+      if(F.hi.visible)F.hi.position.set(
+        ((best%4)-1.5)*1.1,
+        0.20+Math.sin(now*0.006)*0.02,
+        (Math.floor(best/4)-1)*1.1);
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__match227state=function(){
+  var F=MATCH227,rw=match227RingW();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:match227Kind().k,
+    mistakes:F.mistakes,pairs:F.pairs,
+    flips:F.flips,first:F.first,
+    lock:F.lockT>0,
+    cards:F.cards.map(function(c){
+      return {sym:c.sym,up:c.up,
+        matched:c.matched,known:c.known};}),
+    paused:match227Paused(),
+    done:F.done,n:match227N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:rw[0],z:rw[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:match227Label()};};
+
+
+
+/* ---- v0.10.228 city-island north-east cat
+   post route board (interaction loop;
+   stacked after v0.10.227 memory-match mat;
+   new mechanism is route planning on a
+   graph: a 4x5 street-stone board with
+   blocked stones, the player walks to a
+   neighbouring stone and presses E to step
+   the parcel there, planning a path from
+   the postbox to the fish house within a
+   step budget (BFS par + 3). Stepping into
+   a blocked stone bumps (three bumps end
+   the round), revisiting stones wastes
+   steps, finishing at par is perfect. Not
+   memory pairing, not rotation logic, not
+   two-stage timing lock, not signal/gap
+   judgement, not landing prediction, not
+   push-your-luck, not stealth, not
+   watch-and-repeat) ----
+   Site: city north-edge pavement strip east
+   end, board centre (16.9,-27.2), checked
+   first with baseline screenshots (empty
+   strip east of the pipe fountain, building
+   face z=-23.6 south, island edge x=19 east
+   and z=-30.5 north): nearest other city
+   interactive is pipe226 (10.8,-27.2),
+   centres 6.1m apart, board west edge about
+   1.4m east of the fountain basin rim with
+   a walkway between, no collider added, no
+   expansion. Sign and standing ring on the
+   south walkway facing south toward the
+   building-side approach (single-sided
+   canvas text, not mirrored), keeper cat on
+   a crate east of the sign facing south-west.
+   Play: E at the ring starts a round -- six
+   delivery routes (sakura/wave/lemon/matcha/
+   grape/sunset, unseen first), each with its
+   own start/goal/blocked layout. Walk to a
+   stone next to the parcel, E steps it
+   there; gold paw stones mark the trail.
+   Three bumps or running over the step
+   budget ends the round with no atlas
+   entry, reaching the fish house completes
+   it, par steps is perfect. Atlas/
+   completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   the round paused, returning resumes;
+   swapping islands resets it (city prop,
+   built into the city group like match227,
+   never shown on the mute island, E never
+   dispatches it there). The fullscreen map
+   still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: mat+sign posts+ring+crate+
+   cushion+cones+spare parcels merged to one
+   vertex-colour mesh, twenty stones one
+   mesh each sharing six state geometries
+   swapped by reference on step, highlight/
+   spark one draw each, sign canvas redrawn
+   only when displayed values change, 25
+   draws in scene, whole group visible=false
+   beyond 26m (a finished round still resets
+   while far), prompt scan north-east
+   band-gated, sparkles only on completion,
+   no new light, no new assets. */
+var ROUTE228={x:16.9,z:-27.2,gy:0.04,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  bumps:0,steps:0,cur:-1,path:[],catT:0,
+  sparkT:0,done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,
+  spark:null,sparkPos:null,geos:[],stones:[],
+  ring:[0,2.85],keeperAt:[1.55,2.8],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花巷',col:0xf2a0b8,
+    start:17,goal:2,blocked:[9,10,13],
+    cat:'櫻花巷的包裹送到了喵'},
+   {k:'wave',name:'🌊 海浪街',col:0x2e9db8,
+    start:16,goal:3,blocked:[12,13,9],
+    cat:'海浪街繞一圈也送到喵'},
+   {k:'lemon',name:'🍋 檸檬坂',col:0xf2d83c,
+    start:17,goal:1,blocked:[8,9,10],
+    cat:'檸檬坂要繞遠路喵'},
+   {k:'matcha',name:'🍵 抹茶通',col:0x6ab86a,
+    start:18,goal:0,blocked:[14,9,4],
+    cat:'抹茶通的路線記好了喵'},
+   {k:'grape',name:'🍇 葡萄橋',col:0x9a6ad0,
+    start:16,goal:2,blocked:[12,13,6],
+    cat:'葡萄橋那頭是魚屋喵'},
+   {k:'sunset',name:'🌇 夕陽埠',col:0xf2783c,
+    start:19,goal:1,blocked:[15,10,5],
+    cat:'夕陽埠的包裹準時到喵'}]};
+try{var _r228=JSON.parse(
+    localStorage.getItem('route228')||'{}');
+  ROUTE228.seen=_r228.seen||{};
+  ROUTE228.done=_r228.done||0;
+  ROUTE228.perfects=_r228.perfects||0;
+  }catch(e){}
+window.__route228=ROUTE228;
+function route228Save(){
+  try{localStorage.setItem('route228',
+    JSON.stringify({seen:ROUTE228.seen,
+      done:ROUTE228.done,
+      perfects:ROUTE228.perfects}));}catch(e){}}
+function route228N(){
+  return Object.keys(ROUTE228.seen).length;}
+function route228Kind(){
+  return ROUTE228.kinds[ROUTE228.kindIdx];}
+function route228Pick(){
+  for(var i=0;i<ROUTE228.kinds.length;i++)
+    if(!ROUTE228.seen[ROUTE228.kinds[i].k])return i;
+  return ROUTE228.done%ROUTE228.kinds.length;}
+function route228RingW(){
+  var F=ROUTE228;
+  return [F.x+F.ring[0],F.z+F.ring[1]];}
+function route228CellW(i){
+  var F=ROUTE228;
+  return [F.x+((i%4)-1.5)*0.85,
+    F.z+(Math.floor(i/4)-2)*0.85];}
+function route228Adj(a,b){
+  var ac=a%4,ar=Math.floor(a/4);
+  var bc=b%4,br=Math.floor(b/4);
+  return Math.abs(ac-bc)+Math.abs(ar-br)===1;}
+function route228Par(kd){
+  var dist={},q=[kd.start];dist[kd.start]=0;
+  while(q.length){
+    var cur=q.shift();
+    if(cur===kd.goal)return dist[cur];
+    for(var i=0;i<20;i++){
+      if(dist[i]!==undefined)continue;
+      if(kd.blocked.indexOf(i)>=0)continue;
+      if(!route228Adj(cur,i))continue;
+      dist[i]=dist[cur]+1;q.push(i);}}
+  return 99;}
+function route228Budget(){
+  return route228Par(route228Kind())+3;}
+function route228Paused(){
+  var F=ROUTE228;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function route228Score(){
+  return '步數 '+ROUTE228.steps+'/'
+    +route228Budget()+'・撞牆 '
+    +ROUTE228.bumps+'/3';}
+function route228Label(){
+  var F=ROUTE228;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(route228Paused())
+    return '📦 包裹等你回來・守場貓看著喵';
+  if(F.phase==='play')
+    return '📦 '+route228Kind().name
+      +'・站相鄰石板按(E)走一步・送到魚屋・'
+      +route228Score();
+  if(F.phase==='done')return F.msg;
+  return '📦 貓咪郵差路線圖・按(E)開始'
+    +'・路線圖鑑 '+route228N()+'/6';}
+function route228CellState(i){
+  var F=ROUTE228,kd=route228Kind();
+  if(F.phase!=='idle'&&i===F.cur)return 5;
+  if(kd.blocked.indexOf(i)>=0)return 1;
+  if(i===kd.goal)return 3;
+  if(i===kd.start)return 2;
+  if(F.path.indexOf(i)>=0)return 4;
+  return 0;}
+function route228SyncStones(){
+  var F=ROUTE228;
+  if(!F.geos.length)return;
+  F.stones.forEach(function(m,i){
+    m.geometry=F.geos[route228CellState(i)];});}
+function route228DrawSign(){
+  var F=ROUTE228;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf3e3';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#c47a3c';
+  g.strokeRect(8,8,624,304);
+  g.textAlign='center';
+  g.font='bold 50px sans-serif';g.fillStyle='#7c4a1e';
+  g.fillText('📦 貓咪郵差路線圖',320,58);
+  /* live 4x5 mini board */
+  var gx=248,gy=74,cw=36,ch=40;
+  var cols=['#f2dfc0','#8a8f96','#7fc98a',
+    '#f2a0b8','#f4b942','#ffffff'];
+  for(var i=0;i<20;i++){
+    var c=i%4,r=Math.floor(i/4);
+    var cx=gx+c*cw,cy=gy+r*ch;
+    var st=route228CellState(i);
+    g.fillStyle=cols[st];
+    g.fillRect(cx+2,cy+2,cw-4,ch-4);
+    g.strokeStyle='#c47a3c';g.lineWidth=2;
+    g.strokeRect(cx+2,cy+2,cw-4,ch-4);
+    g.font='20px sans-serif';g.fillStyle='#7c4a1e';
+    if(st===1)g.fillText('✕',cx+cw/2,cy+27);
+    else if(st===2)g.fillText('📮',cx+cw/2,cy+27);
+    else if(st===3)g.fillText('🐟',cx+cw/2,cy+27);
+    else if(st===5)g.fillText('📦',cx+cw/2,cy+27);
+    else if(st===4)g.fillText('🐾',cx+cw/2,cy+27);}
+  g.font='bold 30px sans-serif';g.fillStyle='#7c4a1e';
+  g.textAlign='left';
+  if(F.phase==='idle'){
+    g.fillText('規劃路線',36,140);
+    g.fillText('步數內送達',36,182);
+    g.fillText('圖鑑 '+route228N()+' / 6',36,262);
+  }else{
+    g.fillText(route228Kind().name,36,140);
+    g.fillText('步數 '+F.steps+' / '
+      +route228Budget(),36,190);
+    g.fillText('撞牆 '+F.bumps+' / 3',36,240);}
+  g.textAlign='center';}
+function route228SyncSign(){
+  var F=ROUTE228;
+  var key=F.phase+'|'+F.kindIdx+'|'+F.bumps
+    +'|'+F.steps+'|'+F.cur+'|'+route228N()
+    +'|'+F.path.join(',');
+  if(key!==F.signKey){F.signKey=key;
+    route228DrawSign();}}
+function route228Build(parent){
+  var F=ROUTE228;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* street board mat + border */
+  box(3.75,0.07,4.6,0,0.035,0,0x5a6a72);
+  box(3.5,0.03,4.35,0,0.085,0,0x9aa0a3);
+  box(3.5,0.035,0.14,0,0.09,-2.1,0xf2e6b8);
+  box(3.5,0.035,0.14,0,0.09,2.1,0xf2e6b8);
+  /* keeper crate east of the sign + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d8b8);
+  /* spare parcels west of the sign */
+  box(0.44,0.34,0.44,-1.55,0.17,2.8,0xc8a06a);
+  box(0.46,0.05,0.12,-1.55,0.36,2.8,0xe2543e);
+  box(0.36,0.28,0.36,-1.5,0.48,2.78,0xd8b47e);
+  box(0.38,0.04,0.10,-1.5,0.64,2.78,0x2e7d8c);
+  /* corner cones north end */
+  [[-2.0,-2.35],[2.0,-2.35]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.21,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* sign posts south end (sign faces south,
+     posts behind it) + standing ring */
+  box(0.08,1.46,0.08,-0.55,0.73,2.42,0x6e4a2c);
+  box(0.08,1.46,0.08,0.55,0.73,2.42,0x6e4a2c);
+  box(1.36,0.07,0.07,0,1.50,2.42,0xc47a3c);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.035,F.ring[1],0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing south toward the walkway */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(0,1.05,2.5);
+  F.grp.add(F.sign);
+  /* keeper cat on the crate, facing south-west */
+  F.keeper=see172CatMesh(0xf2a83c,0x8a5a34);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI*0.75;
+  F.grp.add(F.keeper);
+  /* six shared stone geometries by state:
+     plain / blocked crate / postbox start /
+     fish-house goal / gold-paw trail /
+     parcel current */
+  function stoneGeo(st){
+    var pp=[];
+    function padd(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      pp.push(umb137Paint(g,col));}
+    var base=[0xf2dfc0,0x8a8f96,0x7fc98a,
+      0xf2a0b8,0xf4b942,0xffffff][st];
+    padd(new THREE.BoxGeometry(0.76,0.09,0.76),
+      0,0,0,base);
+    padd(new THREE.BoxGeometry(0.68,0.03,0.68),
+      0,0.055,0,0xfdf6e8);
+    function paw(col){
+      var pad=new THREE.SphereGeometry(0.13,8,5);
+      pad.scale(1,0.35,1.15);
+      padd(pad,0,0.09,0.07,col);
+      [-0.16,-0.055,0.055,0.16].forEach(
+        function(o){
+          var toe=new THREE.SphereGeometry(0.06,8,5);
+          toe.scale(1,0.35,1);
+          padd(toe,o,0.09,-0.12-Math.abs(o)*0.2,
+            col);});}
+    if(st===0)paw(0x2e7d8c);
+    else if(st===1){ /* blocked: crate + cross */
+      padd(new THREE.BoxGeometry(0.42,0.36,0.42),
+        0,0.25,0,0x9a6a44);
+      padd(new THREE.BoxGeometry(0.46,0.06,0.46),
+        0,0.45,0,0x7c5330);
+      var bar1=new THREE.BoxGeometry(0.5,0.05,0.1);
+      bar1.rotateY(Math.PI/4);
+      padd(bar1,0,0.5,0,0xe2543e);
+      var bar2=new THREE.BoxGeometry(0.5,0.05,0.1);
+      bar2.rotateY(-Math.PI/4);
+      padd(bar2,0,0.5,0,0xe2543e);
+    }else if(st===2){ /* start: red postbox */
+      padd(new THREE.CylinderGeometry(0.17,0.19,
+        0.5,12),0,0.32,0,0xe2543e);
+      padd(new THREE.SphereGeometry(0.17,12,6),
+        0,0.57,0,0xc43c2a);
+      padd(new THREE.BoxGeometry(0.2,0.04,0.05),
+        0,0.48,0.17,0x22262b);
+    }else if(st===3){ /* goal: fish house */
+      padd(new THREE.BoxGeometry(0.44,0.34,0.4),
+        0,0.24,0,0xfdf6e8);
+      var roof=new THREE.ConeGeometry(0.38,0.26,4);
+      roof.rotateY(Math.PI/4);
+      padd(roof,0,0.54,0,0xe2543e);
+      var fb=new THREE.SphereGeometry(0.13,10,7);
+      fb.scale(1.25,0.6,0.4);
+      padd(fb,0,0.28,0.22,0x2e9db8);
+    }else if(st===4)paw(0xc47a1e);
+    else{ /* current: the parcel itself */
+      padd(new THREE.BoxGeometry(0.4,0.32,0.4),
+        0,0.23,0,0xc8a06a);
+      padd(new THREE.BoxGeometry(0.42,0.05,0.12),
+        0,0.41,0,0xe2543e);
+      padd(new THREE.BoxGeometry(0.12,0.05,0.42),
+        0,0.41,0,0xe2543e);}
+    return THREE.BufferGeometryUtils
+      .mergeGeometries(pp);}
+  F.geos=[0,1,2,3,4,5].map(stoneGeo);
+  F.stones=[];
+  for(var ci=0;ci<20;ci++){
+    var m=new THREE.Mesh(F.geos[0],
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.7,
+        metalness:0.02}));
+    m.castShadow=true;m.receiveShadow=true;
+    m.position.set(((ci%4)-1.5)*0.85,0.15,
+      (Math.floor(ci/4)-2)*0.85);
+    F.stones.push(m);
+    F.grp.add(m);}
+  route228SyncStones();
+  /* highlight ring over the nearest stone */
+  var hgeo=new THREE.TorusGeometry(0.5,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.14;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.4;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*4.2;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,0.6,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  route228DrawSign();
+  parent.add(F.grp);}
+function route228Finish(){
+  var F=ROUTE228,kd=route228Kind();
+  F.phase='done';F.t=0;
+  if(F.cur===kd.goal){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.steps<=route228Par(kd)
+      &&F.bumps===0;
+    if(perfect)F.perfects++;
+    F.msg='📦 '+kd.name+'送達了!'
+      +(perfect?'・最短路線完美郵差!'
+        :'・用了 '+F.steps+' 步')
+      +(got?'・路線圖鑑 '+route228N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    route228Save();
+  }else{
+    F.msg=F.bumps>=3
+      ?'📦 撞牆三次・'+kd.name+'先看好路喵'
+      :'📦 步數用完了・'+kd.name+'抄近路喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  route228SyncStones();
+  route228SyncSign();
+  updateRidePrompt();}
+function route228Reset(){
+  var F=ROUTE228;
+  F.phase='idle';F.t=0;F.bumps=0;F.steps=0;
+  F.cur=-1;F.path=[];F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  route228SyncStones();
+  route228SyncSign();}
+function route228Start(){
+  var F=ROUTE228;
+  F.kindIdx=route228Pick();
+  F.bumps=0;F.steps=0;
+  F.cur=route228Kind().start;
+  F.path=[F.cur];
+  F.msg='📦 '+route228Kind().name
+    +'・規劃路線把包裹送到魚屋喵';
+  F.msgT=3.4;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+route228Kind().k;
+  route228SyncStones();
+  route228SyncSign();
+  updateRidePrompt();}
+function route228Step(i){
+  var F=ROUTE228,kd=route228Kind();
+  if(kd.blocked.indexOf(i)>=0){
+    F.bumps++;
+    F.lastResult='bump-'+F.bumps;
+    F.msg='💥 那格被木箱擋住了喵・'
+      +route228Score();
+    F.msgT=2.2;F.catT=0.5;
+    vend123Noise(0.12,'lowpass',500,200,1,0.04,0);
+    vend123Tone('sine',220,165,0.3,0.026,0);
+    route228SyncSign();
+    if(F.bumps>=3)route228Finish();
+    else updateRidePrompt();
+    return;}
+  F.cur=i;F.steps++;
+  if(F.path.indexOf(i)<0)F.path.push(i);
+  F.lastResult='step-'+i;
+  vend123Noise(0.08,'bandpass',900,600,1.5,
+    0.025,0);
+  vend123Tone('triangle',520+F.steps*40,
+    660+F.steps*40,0.14,0.024,0);
+  route228SyncStones();
+  route228SyncSign();
+  if(i===kd.goal){route228Finish();return;}
+  if(F.steps>=route228Budget()){
+    route228Finish();return;}
+  F.msg='📦 往魚屋前進・'+route228Score();
+  F.msgT=1.8;
+  updateRidePrompt();}
+function route228Press(){
+  var F=ROUTE228;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.228: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var rw=route228RingW();
+  var rd=Math.hypot(px-rw[0],pz-rw[1]);
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(route228Paused()||dc>8)return false;
+    var best=-1,bestD=1e9;
+    for(var i=0;i<20;i++){
+      var cw=route228CellW(i);
+      var d=Math.hypot(px-cw[0],pz-cw[1]);
+      if(d<bestD){bestD=d;best=i;}}
+    if(bestD<=0.8){
+      if(best===F.cur){
+        F.msg='📦 包裹就在這格喵';
+        F.msgT=1.4;F.lastResult='hint-cur';
+        updateRidePrompt();return true;}
+      if(!route228Adj(F.cur,best)){
+        F.msg='📦 一次只能走相鄰一格喵';
+        F.msgT=1.8;F.lastResult='hint-far';
+        updateRidePrompt();return true;}
+      route228Step(best);
+      return true;}
+    F.msg='📦 站到相鄰石板按(E)走一步喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){route228Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function route228Near(){
+  var F=ROUTE228;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<13||px>20||pz<-33||pz>-21)return null;
+  var d;
+  if(F.phase==='play'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    var rw=route228RingW();
+    d=Math.hypot(px-rw[0],pz-rw[1]);
+    if(d>=3.0)return null;}
+  return {kind:'cityroute',obj:null,dist:d,
+    label:route228Label()};}
+function route228Update(dt){
+  var F=ROUTE228;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)route228Reset();}
+    return;}
+  var now=performance.now();
+  var paused=route228Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    F.t+=dt;
+    if(F.phase==='done'&&F.t>=3.4){
+      route228Reset();
+      updateRidePrompt();}}
+  /* highlight ring over the nearest stone */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var best=-1,bestD=1e9;
+      for(var i=0;i<20;i++){
+        var cw=route228CellW(i);
+        var d=Math.hypot(px-cw[0],pz-cw[1]);
+        if(d<bestD){bestD=d;best=i;}}
+      F.hi.visible=bestD<=1.1&&best!==F.cur;
+      if(F.hi.visible)F.hi.position.set(
+        ((best%4)-1.5)*0.85,
+        0.14+Math.sin(now*0.006)*0.02,
+        (Math.floor(best/4)-2)*0.85);
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__route228state=function(){
+  var F=ROUTE228,rw=route228RingW();
+  var kd=route228Kind();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:kd.k,
+    start:kd.start,goal:kd.goal,
+    blocked:kd.blocked.slice(),
+    par:route228Par(kd),
+    budget:route228Budget(),
+    bumps:F.bumps,steps:F.steps,cur:F.cur,
+    path:F.path.slice(),
+    paused:route228Paused(),
+    done:F.done,n:route228N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:rw[0],z:rw[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:route228Label()};};
+
+
+
+/* ---- v0.10.229 city-island south promenade
+   cat pigment mixing stall (interaction
+   loop; stacked after v0.10.228 cat post
+   route board; new mechanism is pigment
+   proportion deduction: three pigment pots
+   (red/yellow/blue), the sign and sample cup
+   show only the target colour and that it
+   takes five scoops in total, the player
+   walks to a pot and presses E to add a
+   scoop to the bowl whose paint colour is
+   the weighted mix, compares bowl against
+   target, washes the bowl out to retry, and
+   serves at the ring -- exactly five scoops
+   in the right proportions completes it,
+   a wrong serve names the pigment that is
+   too strong, three wrong serves end the
+   round. Not route planning, not memory
+   pairing, not rotation logic, not two-stage
+   timing lock, not signal/gap judgement,
+   not landing prediction, not push-your-luck,
+   not stealth, not watch-and-repeat) ----
+   Site: city south promenade pavement south
+   of the SE park, stall centre (5.0,48.6),
+   checked first with baseline screenshots
+   (empty promenade strip between the park
+   grass z=46.5 and the island south edge
+   z=51.5, NS avenue x[-2.2,2.2] west, bridge
+   continuing south): nearest city
+   interactives picnic215 (6.6,41.8) centres
+   7.0m apart and frisbee223 (12.6,44.6)
+   8.6m apart, stall mat x[2.8,7.2] clear of
+   the avenue, sign and standing ring on the
+   north side facing north toward the park
+   approach (single-sided canvas text, not
+   mirrored), keeper cat on a crate east of
+   the sign facing north-west, no collider
+   added, no expansion. E (prompt/touch
+   button same path) starts a round: six
+   target colours (orange/matcha/grape/sea/
+   sunset/olive, unseen first), each a hidden
+   five-scoop red/yellow/blue recipe. Walk
+   to a pot, E adds a scoop; wash bucket
+   resets the bowl; ring E serves. Three
+   wrong serves end the round with no atlas
+   entry, exact recipe completes it, zero
+   mistakes and zero washes is perfect.
+   Atlas/completions/perfects persist in
+   localStorage; walking beyond 11m freezes
+   the round paused, returning resumes;
+   swapping islands resets it (city prop,
+   built into the city group like route228,
+   never shown on the mute island, E never
+   dispatches it there). The fullscreen map
+   still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: mat+table+pots+sign posts+
+   ring+crate+cushion+wash bucket+cones+
+   spare cans merged to one vertex-colour
+   mesh, bowl paint and target sample one
+   dynamic-colour draw each, highlight/spark
+   one draw each, sign canvas redrawn only
+   when displayed values change, 7 draws in
+   scene, whole group visible=false beyond
+   26m (a finished round still resets while
+   far), prompt scan south-promenade
+   band-gated, sparkles only on completion,
+   no new light, no new assets. */
+var MIX229={x:5.0,z:48.6,gy:0.04,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  counts:[0,0,0],mistakes:0,washes:0,
+  catT:0,sparkT:0,done:0,perfects:0,seen:{},
+  msg:'',msgT:0,lastResult:'',visible:false,
+  grp:null,body:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,
+  paint:null,sample:null,
+  spark:null,sparkPos:null,
+  ring:[0,-1.95],keeperAt:[1.65,-1.0],
+  potAt:[[-1.2,0.45],[0,0.45],[1.2,0.45]],
+  washAt:[-2.0,-0.2],
+  pots:[
+   {name:'紅',rgb:[226,84,62],col:0xe2543e},
+   {name:'黃',rgb:[242,200,60],col:0xf2c83c},
+   {name:'藍',rgb:[46,110,200],col:0x2e6ec8}],
+  kinds:[
+   {k:'orange',name:'🍊 橘子色',recipe:[3,2,0],
+    cat:'橘子色調出來了喵'},
+   {k:'matcha',name:'🍵 抹茶色',recipe:[1,3,1],
+    cat:'抹茶色要一點藍壓住喵'},
+   {k:'grape',name:'🍇 葡萄色',recipe:[2,0,3],
+    cat:'葡萄色不加黃喵'},
+   {k:'sea',name:'🌊 深海色',recipe:[0,1,4],
+    cat:'深海色藍要下重手喵'},
+   {k:'sunset',name:'🌇 夕陽色',recipe:[4,1,0],
+    cat:'夕陽色紅多黃少喵'},
+   {k:'olive',name:'🫒 橄欖色',recipe:[1,2,2],
+    cat:'橄欖色三色都要喵'}]};
+try{var _m229=JSON.parse(
+    localStorage.getItem('mix229')||'{}');
+  MIX229.seen=_m229.seen||{};
+  MIX229.done=_m229.done||0;
+  MIX229.perfects=_m229.perfects||0;
+  }catch(e){}
+window.__mix229=MIX229;
+function mix229Save(){
+  try{localStorage.setItem('mix229',
+    JSON.stringify({seen:MIX229.seen,
+      done:MIX229.done,
+      perfects:MIX229.perfects}));}catch(e){}}
+function mix229N(){
+  return Object.keys(MIX229.seen).length;}
+function mix229Kind(){
+  return MIX229.kinds[MIX229.kindIdx];}
+function mix229Pick(){
+  for(var i=0;i<MIX229.kinds.length;i++)
+    if(!MIX229.seen[MIX229.kinds[i].k])return i;
+  return MIX229.done%MIX229.kinds.length;}
+function mix229RingW(){
+  var F=MIX229;
+  return [F.x+F.ring[0],F.z+F.ring[1]];}
+function mix229Total(){
+  return MIX229.counts[0]+MIX229.counts[1]
+    +MIX229.counts[2];}
+function mix229Rgb(counts){
+  var tot=counts[0]+counts[1]+counts[2];
+  if(!tot)return [253,246,232];
+  var out=[0,0,0];
+  for(var i=0;i<3;i++)for(var j=0;j<3;j++)
+    out[j]+=MIX229.pots[i].rgb[j]*counts[i];
+  return out.map(function(v){
+    return Math.round(v/tot);});}
+function mix229Css(rgb){
+  return 'rgb('+rgb[0]+','+rgb[1]+','+rgb[2]+')';}
+function mix229Paused(){
+  var F=MIX229;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function mix229Score(){
+  return '紅'+MIX229.counts[0]+' 黃'
+    +MIX229.counts[1]+' 藍'+MIX229.counts[2]
+    +'・'+mix229Total()+'/5匙・錯'
+    +MIX229.mistakes+'/3';}
+function mix229Label(){
+  var F=MIX229;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(mix229Paused())
+    return '🎨 顏料等你回來・守攤貓看著喵';
+  if(F.phase==='play')
+    return '🎨 '+mix229Kind().name
+      +'・站顏料罐旁按(E)加一匙・金圈交貨・'
+      +mix229Score();
+  if(F.phase==='done')return F.msg;
+  return '🎨 貓咪調色攤・按(E)開始'
+    +'・顏色圖鑑 '+mix229N()+'/6';}
+function mix229SyncPaint(){
+  var F=MIX229;
+  if(F.paint){
+    var rgb=mix229Rgb(F.counts);
+    F.paint.material.color.setRGB(
+      rgb[0]/255,rgb[1]/255,rgb[2]/255,
+      THREE.SRGBColorSpace);}
+  if(F.sample){
+    var trgb=mix229Rgb(mix229Kind().recipe);
+    F.sample.material.color.setRGB(
+      trgb[0]/255,trgb[1]/255,trgb[2]/255,
+      THREE.SRGBColorSpace);}}
+function mix229DrawSign(){
+  var F=MIX229;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d');
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf3e3';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#7a5fd0';
+  g.strokeRect(8,8,624,304);
+  g.textAlign='center';
+  g.font='bold 50px sans-serif';g.fillStyle='#4a3480';
+  g.fillText('🎨 貓咪調色攤',320,58);
+  /* target vs bowl swatches */
+  function swatch(cx,cy,r,rgb,label){
+    g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);
+    g.fillStyle=mix229Css(rgb);g.fill();
+    g.lineWidth=5;g.strokeStyle='#4a3480';
+    g.stroke();
+    g.font='bold 26px sans-serif';
+    g.fillStyle='#4a3480';
+    g.fillText(label,cx,cy+r+34);}
+  swatch(150,150,58,
+    mix229Rgb(mix229Kind().recipe),'目標色');
+  swatch(330,150,58,mix229Rgb(F.counts),
+    '你的碗');
+  /* pigment pips */
+  g.textAlign='left';
+  g.font='bold 30px sans-serif';
+  for(var i=0;i<3;i++){
+    var y=104+i*52;
+    g.fillStyle=mix229Css(F.pots[i].rgb);
+    g.beginPath();g.arc(452,y-10,15,0,Math.PI*2);
+    g.fill();g.lineWidth=3;g.strokeStyle='#4a3480';
+    g.stroke();
+    g.fillStyle='#4a3480';
+    var pips='';
+    for(var p=0;p<F.counts[i];p++)pips+='●';
+    g.fillText(F.pots[i].name+' '+pips,478,y);}
+  g.textAlign='center';
+  g.font='bold 30px sans-serif';g.fillStyle='#4a3480';
+  if(F.phase==='idle')
+    g.fillText('照目標色調出 5 匙・圖鑑 '
+      +mix229N()+' / 6',320,292);
+  else
+    g.fillText(mix229Kind().name+'・共 5 匙・'
+      +mix229Total()+' 匙・錯 '+F.mistakes
+      +' / 3',320,292);}
+function mix229SyncSign(){
+  var F=MIX229;
+  var key=F.phase+'|'+F.kindIdx+'|'
+    +F.counts.join(',')+'|'+F.mistakes
+    +'|'+mix229N();
+  if(key!==F.signKey){F.signKey=key;
+    mix229DrawSign();}}
+function mix229Build(parent){
+  var F=MIX229;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* promenade mat + border */
+  box(4.4,0.07,3.4,0,0.035,0,0x6a5a8a);
+  box(4.15,0.03,3.15,0,0.085,0,0xe8ddf2);
+  box(4.15,0.035,0.14,0,0.09,-1.5,0xf2e6b8);
+  box(4.15,0.035,0.14,0,0.09,1.5,0xf2e6b8);
+  /* stall table: top, front panel, legs */
+  box(3.6,0.09,1.3,0,0.80,0.35,0x9a6a44);
+  box(3.6,0.55,0.07,0,0.48,-0.26,0x7a5fd0);
+  box(3.6,0.12,0.09,0,0.72,-0.26,0xf2c83c);
+  [[-1.65,-0.15],[1.65,-0.15],[-1.65,0.85],
+   [1.65,0.85]].forEach(function(c){
+    box(0.1,0.78,0.1,c[0],0.39,c[1],0x6e4a2c);});
+  /* three pigment pots on the table */
+  F.potAt.forEach(function(c,i){
+    cyl(0.30,0.25,0.42,14,c[0],1.06,c[1],0xfdf6e8);
+    cyl(0.31,0.31,0.07,14,c[0],1.29,c[1],
+      F.pots[i].col);
+    cyl(0.24,0.24,0.04,14,c[0],1.31,c[1],
+      F.pots[i].col);
+    /* spoon handle leaning out of the pot */
+    box(0.05,0.5,0.05,c[0]+0.16,1.45,c[1]-0.08,
+      0xc8a06a,0.5,0,0);});
+  /* mixing bowl shell (paint disc is dynamic)
+     and sample cup shell west/east of centre */
+  cyl(0.42,0.26,0.26,16,-0.5,0.98,-0.12,0x4a3480);
+  cyl(0.44,0.44,0.05,16,-0.5,1.12,-0.12,0x7a5fd0);
+  cyl(0.30,0.20,0.22,14,0.62,0.96,-0.12,0x4a3480);
+  cyl(0.32,0.32,0.05,14,0.62,1.08,-0.12,0x7a5fd0);
+  /* wash bucket west on the ground */
+  cyl(0.34,0.27,0.5,14,F.washAt[0],0.25,
+    F.washAt[1],0x2e9db8);
+  cyl(0.30,0.30,0.04,14,F.washAt[0],0.50,
+    F.washAt[1],0xbfe6f2);
+  box(0.05,0.4,0.05,F.washAt[0]+0.3,0.62,
+    F.washAt[1],0x8a8f96,0,0,0.6);
+  /* keeper crate east of the sign + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d8b8);
+  /* spare paint cans south-east of the table */
+  [[1.85,1.05,0xe2543e],[2.15,0.72,0xf2c83c],
+   [1.8,0.55,0x2e6ec8]].forEach(function(c){
+    cyl(0.16,0.16,0.3,12,c[0],0.15,c[1],0xfdf6e8);
+    cyl(0.17,0.17,0.05,12,c[0],0.32,c[1],c[2]);});
+  /* palette board leaning west of the table */
+  box(0.7,0.9,0.05,-1.95,0.48,0.85,0xc8a06a,
+    0,-0.28,0.2);
+  [[-2.08,0.72,0xe2543e],[-1.85,0.62,0xf2c83c],
+   [-1.95,0.42,0x2e6ec8]].forEach(function(c){
+    var blob=new THREE.SphereGeometry(0.11,10,7);
+    blob.scale(1,1,0.35);
+    add(blob,c[0],c[1],0.72,c[2]);});
+  /* corner cones south end */
+  [[-2.0,1.55],[2.0,1.55]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.21,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* sign posts north end (sign faces north,
+     posts behind it) + standing ring */
+  box(0.08,1.46,0.08,-0.55,0.73,-1.05,0x6e4a2c);
+  box(0.08,1.46,0.08,0.55,0.73,-1.05,0x6e4a2c);
+  box(1.36,0.07,0.07,0,1.50,-1.05,0x7a5fd0);
+  var sring=new THREE.TorusGeometry(0.42,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.035,F.ring[1],0xf4b942);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* sign facing north toward the park */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35,0.675),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(0,1.05,-1.13);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  /* keeper cat on the crate, facing north-west */
+  F.keeper=see172CatMesh(0x8a6ad0,0x4a3480);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=Math.PI*0.25;
+  F.grp.add(F.keeper);
+  /* dynamic paint surfaces: bowl + sample cup */
+  F.paint=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36,0.36,0.05,18),
+    new THREE.MeshStandardMaterial({
+      color:0xfdf6e8,roughness:0.35,
+      metalness:0.0}));
+  F.paint.position.set(-0.5,1.13,-0.12);
+  F.grp.add(F.paint);
+  F.sample=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25,0.25,0.05,16),
+    new THREE.MeshStandardMaterial({
+      color:0xe8823d,roughness:0.35,
+      metalness:0.0}));
+  F.sample.position.set(0.62,1.09,-0.12);
+  F.grp.add(F.sample);
+  mix229SyncPaint();
+  /* highlight ring over the nearest station */
+  var hgeo=new THREE.TorusGeometry(0.46,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.14;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*3.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,0.6,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  mix229DrawSign();
+  parent.add(F.grp);}
+function mix229Finish(ok){
+  var F=MIX229,kd=mix229Kind();
+  F.phase='done';F.t=0;
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.mistakes===0&&F.washes===0;
+    if(perfect)F.perfects++;
+    F.msg='🎨 '+kd.name+'調好了!'
+      +(perfect?'・一次到位完美調色!'
+        :'・錯 '+F.mistakes+' 次洗碗 '
+          +F.washes+' 次')
+      +(got?'・顏色圖鑑 '+mix229N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    mix229Save();
+  }else{
+    F.msg='🎨 交錯三次・'+kd.name
+      +'先看好目標色喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  mix229SyncSign();
+  updateRidePrompt();}
+function mix229Reset(){
+  var F=MIX229;
+  F.phase='idle';F.t=0;F.counts=[0,0,0];
+  F.mistakes=0;F.washes=0;F.msgT=0;F.sparkT=0;
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  mix229SyncPaint();
+  mix229SyncSign();}
+function mix229Start(){
+  var F=MIX229;
+  F.kindIdx=mix229Pick();
+  F.counts=[0,0,0];F.mistakes=0;F.washes=0;
+  F.msg='🎨 '+mix229Kind().name
+    +'・照目標色調出共 5 匙喵';
+  F.msgT=3.4;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+mix229Kind().k;
+  mix229SyncPaint();
+  mix229SyncSign();
+  updateRidePrompt();}
+function mix229Scoop(i){
+  var F=MIX229;
+  if(mix229Total()>=8){
+    F.msg='🎨 碗快滿了・先去洗碗桶洗掉喵';
+    F.msgT=1.8;F.lastResult='hint-full';
+    updateRidePrompt();return;}
+  F.counts[i]++;
+  F.lastResult='scoop-'+i;
+  vend123Noise(0.1,'lowpass',700,300,1,0.03,0);
+  vend123Tone('sine',[520,660,440][i],
+    [520,660,440][i]*1.25,0.16,0.026,0);
+  F.msg='🎨 加了一匙'+F.pots[i].name
+    +'・'+mix229Score();
+  F.msgT=1.6;F.catT=0.4;
+  mix229SyncPaint();
+  mix229SyncSign();
+  updateRidePrompt();}
+function mix229Wash(){
+  var F=MIX229;
+  if(mix229Total()===0){
+    F.msg='🎨 碗已經是乾淨的喵';
+    F.msgT=1.4;F.lastResult='hint-clean';
+    updateRidePrompt();return;}
+  F.counts=[0,0,0];F.washes++;
+  F.lastResult='wash-'+F.washes;
+  vend123Noise(0.35,'bandpass',1200,500,1.2,
+    0.035,0);
+  F.msg='🫧 洗乾淨了・重新調喵';
+  F.msgT=1.8;F.catT=0.4;
+  mix229SyncPaint();
+  mix229SyncSign();
+  updateRidePrompt();}
+function mix229Serve(){
+  var F=MIX229,kd=mix229Kind();
+  if(mix229Total()!==5){
+    F.msg='🎨 目標共 5 匙・現在 '
+      +mix229Total()+' 匙喵';
+    F.msgT=1.8;F.lastResult='hint-total';
+    updateRidePrompt();return;}
+  var exact=F.counts[0]===kd.recipe[0]
+    &&F.counts[1]===kd.recipe[1]
+    &&F.counts[2]===kd.recipe[2];
+  if(exact){mix229Finish(true);return;}
+  F.mistakes++;
+  var worst=0,worstD=-99;
+  for(var i=0;i<3;i++){
+    var d=F.counts[i]-kd.recipe[i];
+    if(d>worstD){worstD=d;worst=i;}}
+  F.lastResult='wrong-'+F.mistakes;
+  F.msg='🎨 顏色不對・'+F.pots[worst].name
+    +'太多了喵・錯 '+F.mistakes+'/3';
+  F.msgT=2.4;F.catT=0.5;
+  vend123Tone('sine',330,262,0.35,0.028,0);
+  mix229SyncSign();
+  if(F.mistakes>=3)mix229Finish(false);
+  else updateRidePrompt();}
+function mix229Station(px,pz){
+  /* nearest station: 0-2 pots, 3 wash, 4 ring */
+  var F=MIX229,best=-1,bestD=1e9;
+  var pts=F.potAt.concat([F.washAt,F.ring]);
+  pts.forEach(function(c,i){
+    var d=Math.hypot(px-(F.x+c[0]),
+      pz-(F.z+c[1]));
+    if(d<bestD){bestD=d;best=i;}});
+  return {idx:best,dist:bestD};}
+function mix229Press(){
+  var F=MIX229;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.229: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var rw=mix229RingW();
+  var rd=Math.hypot(px-rw[0],pz-rw[1]);
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(mix229Paused()||dc>8)return false;
+    var st=mix229Station(px,pz);
+    if(st.dist<=1.15){
+      if(st.idx<3)mix229Scoop(st.idx);
+      else if(st.idx===3)mix229Wash();
+      else mix229Serve();
+      return true;}
+    F.msg='🎨 站顏料罐旁加匙・洗碗桶洗碗・'
+      +'金圈交貨喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){mix229Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function mix229Near(){
+  var F=MIX229;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<0||px>10.5||pz<43.5||pz>52.5)return null;
+  var d;
+  if(F.phase==='play'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    var rw=mix229RingW();
+    d=Math.hypot(px-rw[0],pz-rw[1]);
+    if(d>=3.0)return null;}
+  return {kind:'citymix',obj:null,dist:d,
+    label:mix229Label()};}
+function mix229Update(dt){
+  var F=MIX229;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)mix229Reset();}
+    return;}
+  var now=performance.now();
+  var paused=mix229Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    F.t+=dt;
+    if(F.phase==='done'&&F.t>=3.4){
+      mix229Reset();
+      updateRidePrompt();}}
+  /* highlight ring over the nearest station */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var st=mix229Station(px,pz);
+      var pts=F.potAt.concat([F.washAt,F.ring]);
+      F.hi.visible=st.dist<=1.6;
+      if(F.hi.visible)F.hi.position.set(
+        pts[st.idx][0],
+        (st.idx<3?1.38:0.14)
+          +Math.sin(now*0.006)*0.02,
+        pts[st.idx][1]);
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__mix229state=function(){
+  var F=MIX229,rw=mix229RingW();
+  var kd=mix229Kind();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:kd.k,
+    recipe:kd.recipe.slice(),
+    counts:F.counts.slice(),
+    total:mix229Total(),
+    mistakes:F.mistakes,washes:F.washes,
+    paused:mix229Paused(),
+    done:F.done,n:mix229N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:rw[0],z:rw[1]},
+    pots:F.potAt.map(function(c){
+      return {x:F.x+c[0],z:F.z+c[1]};}),
+    wash:{x:F.x+F.washAt[0],z:F.z+F.washAt[1]},
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:mix229Label()};};
+
+
+
+/* ---- v0.10.230 city-island south promenade
+   east end cat tilt-maze table (interaction
+   loop; stacked after v0.10.229 pigment
+   mixing stall; new mechanism is tilt
+   gravity maze: a low-wall maze and one ball
+   on a table, the player walks to the pad on
+   the east/west/south/north side and presses
+   E to tilt the tabletop that way, the ball
+   rolls until a wall stops it, avoid the
+   holes and roll it onto the dried-fish goal
+   cell -- falling in a hole counts a mistake
+   and returns the ball to start, three
+   mistakes end the round, zero mistakes
+   within the par tilt count is perfect. Not
+   pigment proportions, not route planning,
+   not memory pairing, not rotation logic,
+   not signal/gap judgement, not landing
+   prediction, not push-your-luck) ----
+   Site: city south promenade east end,
+   table centre (16.0,48.75), checked first
+   with baseline screenshots (empty pavement
+   east of the SE park, park grass ends
+   x=16.5/z=46.5, island south edge z=51.5):
+   nearest city interactives frisbee223
+   (12.6,44.6) centres 5.4m apart and mix229
+   (5.0,48.6) 11.0m apart, mat x[13.55,18.45]
+   z[46.6,50.9] clear of the park and the
+   NS avenue, sign north-west facing north
+   toward the park approach (single-sided
+   canvas text, not mirrored), keeper cat on
+   a crate north-east facing south-west, four
+   tilt pads around the table, no collider
+   added, no expansion. E (prompt/touch
+   button same path) at the south ring starts
+   a round: six maze layouts (sakura/wave/
+   lemon/matcha/grape/sunset, unseen first),
+   each an 8x6 wall-cell board with two holes
+   and a BFS par tilt count. Atlas/completions/
+   perfects persist in localStorage; walking
+   beyond 11m freezes the round paused (a
+   rolling ball freezes mid-roll), returning
+   resumes; swapping islands resets it (city
+   prop, built into the city group like
+   mix229, never shown on the mute island, E
+   never dispatches it there). The fullscreen
+   map still shows the mute island in the city
+   (v0.10.207 limit), so no map marker is
+   added for a city prop.
+   Purely local visual/sound: judgement/chart/
+   multiplayer protocol/existing collision+
+   layout (no new collider), cabinets/
+   furniture, indoor ~4000K + lights, NPC
+   purple/white pool and tejun untouched,
+   loading lines, opening movie/portal/tunnel
+   untouched, message board/rocks/iron fence/
+   awning stay removed, no fur/tail.
+   Optimisation: mat+table legs+pads+sign
+   posts+ring+crate+cones+spare balls merged
+   to one vertex-colour mesh, six maze boards
+   pre-merged (floor+walls+holes+goal each)
+   with only the current one visible, ball
+   one dynamic mesh, highlight/spark one draw
+   each, sign canvas redrawn only when
+   displayed values change, 7 draws in scene,
+   whole group visible=false beyond 26m (a
+   finished round still resets while far),
+   prompt scan south-east band-gated,
+   sparkles only on completion, no new light,
+   no new assets. */
+var TILT230={x:16.0,z:48.75,gy:0.04,
+  built:false,phase:'idle',t:0,kindIdx:0,
+  ball:[0,0],tilts:0,mistakes:0,rolling:false,
+  roll:null,catT:0,sparkT:0,done:0,perfects:0,
+  seen:{},msg:'',msgT:0,lastResult:'',
+  visible:false,grp:null,body:null,tiltGrp:null,
+  boards:[],ballMesh:null,sign:null,signCv:null,
+  signKey:'',keeper:null,hi:null,
+  spark:null,sparkPos:null,
+  ring:[0,1.85],keeperAt:[1.85,-1.8],
+  signAt:[-1.8,-1.95],
+  pads:[
+   {name:'北',at:[0,-1.8],dir:[0,-1],col:0x3a9ad9},
+   {name:'東',at:[2.1,0],dir:[1,0],col:0xf2783c},
+   {name:'南',at:[0,1.85],dir:[0,1],col:0x7ab648},
+   {name:'西',at:[-2.1,0],dir:[-1,0],col:0x8a5fd0}],
+  kinds:[
+   {k:'sakura',name:'🌸 櫻花迷宮',col:0xd96a9a,
+    par:5,cat:'櫻花版型滾到魚乾了喵',grid:[
+    'S.#..#..','.....#.O','....#..G',
+    '#.#.#...','........','..O.....']},
+   {k:'wave',name:'🌊 海浪迷宮',col:0x2e7ab8,
+    par:5,cat:'海浪版型順著浪滾喵',grid:[
+    'S.#.##..','......O.','..#.#...',
+    '..O#....','.#......','.....#.G']},
+   {k:'lemon',name:'🍋 檸檬迷宮',col:0xd9a82e,
+    par:7,cat:'檸檬版型最繞了喵',grid:[
+    'S.#.O...','..#.#..#','..O.###.',
+    '...#.#..','.#....#.','..##...G']},
+   {k:'matcha',name:'🍵 抹茶迷宮',col:0x5d9440,
+    par:6,cat:'抹茶版型穩穩滾喵',grid:[
+    'S....#..','.#......','...#...G',
+    '.......O','.##.....','.O.....#']},
+   {k:'grape',name:'🍇 葡萄迷宮',col:0x7a4fc0,
+    par:5,cat:'葡萄版型紫紫的喵',grid:[
+    'S...#..#','..#.....','.#......',
+    '....O...','..#...#.','.O.#...G']},
+   {k:'sunset',name:'🌇 夕陽迷宮',col:0xe06a3a,
+    par:6,cat:'夕陽版型在海邊滾喵',grid:[
+    'S..#..#G','........','......#.',
+    '##....#.','.O..#O..','#...#..#']}]};
+try{var _t230=JSON.parse(
+    localStorage.getItem('tilt230')||'{}');
+  TILT230.seen=_t230.seen||{};
+  TILT230.done=_t230.done||0;
+  TILT230.perfects=_t230.perfects||0;
+  }catch(e){}
+window.__tilt230=TILT230;
+function tilt230Save(){
+  try{localStorage.setItem('tilt230',
+    JSON.stringify({seen:TILT230.seen,
+      done:TILT230.done,
+      perfects:TILT230.perfects}));}catch(e){}}
+function tilt230N(){
+  return Object.keys(TILT230.seen).length;}
+function tilt230Kind(){
+  return TILT230.kinds[TILT230.kindIdx];}
+function tilt230Pick(){
+  for(var i=0;i<TILT230.kinds.length;i++)
+    if(!TILT230.seen[TILT230.kinds[i].k])return i;
+  return TILT230.done%TILT230.kinds.length;}
+function tilt230RingW(){
+  var F=TILT230;
+  return [F.x+F.ring[0],F.z+F.ring[1]];}
+function tilt230Cell(ch){
+  var g=tilt230Kind().grid;
+  for(var y=0;y<6;y++)for(var x=0;x<8;x++)
+    if(g[y][x]===ch)return [x,y];
+  return [0,0];}
+function tilt230Paused(){
+  var F=TILT230;
+  if(F.phase==='idle'||F.phase==='done')
+    return false;
+  var dx=X(player.px)-F.x,dz=Z(player.py)-F.z;
+  return dx*dx+dz*dz>11*11;}
+function tilt230Score(){
+  return '傾斜 '+TILT230.tilts+'/'
+    +tilt230Kind().par+'・洞 '
+    +TILT230.mistakes+'/3';}
+function tilt230Label(){
+  var F=TILT230;
+  if(F.msgT>0&&F.phase!=='done')return F.msg;
+  if(tilt230Paused())
+    return '🧭 迷宮球等你回來・守桌貓看著喵';
+  if(F.phase==='play')
+    return '🧭 '+tilt230Kind().name
+      +'・站桌子四邊按(E)往那邊傾斜・'
+      +tilt230Score();
+  if(F.phase==='done')return F.msg;
+  return '🧭 貓咪傾斜迷宮桌・按(E)開始'
+    +'・迷宮圖鑑 '+tilt230N()+'/6';}
+function tilt230BallLocal(cx,cy){
+  return [(cx-3.5)*0.36,(cy-2.5)*0.36];}
+function tilt230SyncBall(){
+  var F=TILT230;
+  if(!F.ballMesh)return;
+  var p=tilt230BallLocal(F.ball[0],F.ball[1]);
+  F.ballMesh.position.set(p[0],0.18,p[1]);}
+function tilt230SyncBoard(){
+  var F=TILT230;
+  F.boards.forEach(function(b,i){
+    b.visible=(i===F.kindIdx);});
+  tilt230SyncBall();}
+function tilt230DrawSign(){
+  var F=TILT230;
+  if(!F.signCv)return;
+  var g=F.signCv.getContext('2d'),kd=tilt230Kind();
+  g.clearRect(0,0,640,320);
+  g.fillStyle='#fdf3e3';g.fillRect(0,0,640,320);
+  g.lineWidth=16;g.strokeStyle='#b85c38';
+  g.strokeRect(8,8,624,304);
+  g.textAlign='center';
+  g.font='bold 46px sans-serif';g.fillStyle='#6e3418';
+  g.fillText('🧭 貓咪傾斜迷宮',320,54);
+  /* live mini maze */
+  var ox=150,oy=78,cw=42,ch=30;
+  for(var y=0;y<6;y++)for(var x=0;x<8;x++){
+    var c=kd.grid[y][x];
+    g.fillStyle=c==='#'?'#8a5a3a'
+      :c==='O'?'#2b2b33'
+      :c==='G'?'#f4b942'
+      :c==='S'?'#bfe6f2':'#f6e8d8';
+    g.fillRect(ox+x*cw+2,oy+y*ch+2,cw-4,ch-4);
+    if(c==='G'||c==='O'){
+      g.font='bold 20px sans-serif';
+      g.fillStyle=c==='G'?'#6e3418':'#f6e8d8';
+      g.fillText(c==='G'?'🐟':'●',
+        ox+x*cw+cw/2,oy+y*ch+22);}}
+  g.beginPath();
+  g.arc(ox+F.ball[0]*cw+cw/2,oy+F.ball[1]*ch+ch/2,
+    11,0,Math.PI*2);
+  g.fillStyle='#e2543e';g.fill();
+  g.lineWidth=3;g.strokeStyle='#6e3418';g.stroke();
+  g.font='bold 29px sans-serif';g.fillStyle='#6e3418';
+  if(F.phase==='idle')
+    g.fillText('站四邊傾斜桌面・把球滾到魚乾・圖鑑 '
+      +tilt230N()+' / 6',320,300);
+  else
+    g.fillText(kd.name+'・'+tilt230Score()
+      +'・圖鑑 '+tilt230N()+' / 6',320,300);}
+function tilt230SyncSign(){
+  var F=TILT230;
+  var key=F.phase+'|'+F.kindIdx+'|'
+    +F.ball.join(',')+'|'+F.tilts+'|'
+    +F.mistakes+'|'+tilt230N();
+  if(key!==F.signKey){F.signKey=key;
+    tilt230DrawSign();}}
+function tilt230Build(parent){
+  var F=TILT230;
+  if(F.built)return;
+  F.built=true;
+  var parts=[];
+  function add(g,dx,dy,dz,col){
+    g.translate(dx,dy,dz);
+    parts.push(umb137Paint(g,col));}
+  function box(w,h,d,dx,dy,dz,col,rz,rx,ry){
+    var g=new THREE.BoxGeometry(w,h,d);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    add(g,dx,dy,dz,col);}
+  function cyl(rt,rb,h,seg,dx,dy,dz,col,rx,rz){
+    var g=new THREE.CylinderGeometry(rt,rb,h,seg);
+    if(rx)g.rotateX(rx);
+    if(rz)g.rotateZ(rz);
+    add(g,dx,dy,dz,col);}
+  /* promenade mat + border */
+  box(4.9,0.07,4.3,0,0.035,0,0x8a5a3a);
+  box(4.65,0.03,4.05,0,0.085,0,0xf2e2cc);
+  box(4.65,0.035,0.14,0,0.09,-1.95,0xf4b942);
+  box(4.65,0.035,0.14,0,0.09,1.95,0xf4b942);
+  /* table base: apron, legs, cross braces
+     (the tilting top is the maze board) */
+  box(3.3,0.16,2.5,0,0.72,0,0x7c5330);
+  [[-1.5,-1.1],[1.5,-1.1],[-1.5,1.1],
+   [1.5,1.1]].forEach(function(c){
+    box(0.12,0.72,0.12,c[0],0.36,c[1],0x6e4a2c);});
+  box(3.0,0.08,0.08,0,0.22,-1.1,0x6e4a2c);
+  box(3.0,0.08,0.08,0,0.22,1.1,0x6e4a2c);
+  /* pivot knobs east/west of the top */
+  cyl(0.09,0.09,0.18,12,-1.72,0.90,0,0xf4b942,
+    0,Math.PI/2);
+  cyl(0.09,0.09,0.18,12,1.72,0.90,0,0xf4b942,
+    0,Math.PI/2);
+  /* four tilt pads with chevrons pointing
+     toward the table */
+  F.pads.forEach(function(pd){
+    cyl(0.42,0.46,0.05,20,pd.at[0],0.115,
+      pd.at[1],pd.col);
+    cyl(0.34,0.34,0.03,20,pd.at[0],0.15,
+      pd.at[1],0xfdf6e8);
+    var ang=Math.atan2(pd.dir[0],pd.dir[1]);
+    box(0.09,0.04,0.34,pd.at[0],0.17,pd.at[1],
+      pd.col,0,0,ang);});
+  /* gold standing ring on the south pad */
+  var sring=new THREE.TorusGeometry(0.5,0.035,8,28);
+  sring.rotateX(Math.PI/2);
+  add(sring,F.ring[0],0.13,F.ring[1],0xf4b942);
+  /* keeper crate north-east + cushion */
+  box(0.52,0.40,0.52,F.keeperAt[0],0.20,
+    F.keeperAt[1],0x9a6a44);
+  box(0.58,0.06,0.58,F.keeperAt[0],0.43,
+    F.keeperAt[1],0x7c5330);
+  cyl(0.30,0.34,0.09,16,F.keeperAt[0],0.50,
+    F.keeperAt[1],0xf6d8b8);
+  /* spare balls in a tray south-west */
+  box(0.8,0.08,0.4,-1.85,0.14,1.75,0x7c5330);
+  [[-2.05,0xe2543e],[-1.85,0x3a9ad9],
+   [-1.65,0xf2c83c]].forEach(function(c){
+    var b=new THREE.SphereGeometry(0.13,12,9);
+    add(b,c[0],0.30,1.75,c[1]);});
+  /* corner cones south corners */
+  [[-2.25,1.95],[2.25,1.95]].forEach(function(c){
+    var cone=new THREE.ConeGeometry(0.17,0.42,10);
+    add(cone,c[0],0.21,c[1],0xf2783c);
+    box(0.34,0.04,0.34,c[0],0.02,c[1],0xd85f2c);});
+  /* sign posts north-west (sign faces north) */
+  box(0.08,1.46,0.08,F.signAt[0]-0.5,0.73,
+    F.signAt[1]+0.08,0x6e4a2c);
+  box(0.08,1.46,0.08,F.signAt[0]+0.5,0.73,
+    F.signAt[1]+0.08,0x6e4a2c);
+  box(1.24,0.07,0.07,F.signAt[0],1.50,
+    F.signAt[1]+0.08,0xb85c38);
+  F.body=new THREE.Mesh(
+    THREE.BufferGeometryUtils.mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,
+      roughness:0.85,metalness:0.02,
+      side:THREE.DoubleSide}));
+  F.body.castShadow=true;F.body.receiveShadow=true;
+  F.grp=new THREE.Group();
+  F.grp.position.set(F.x,F.gy,F.z);
+  F.grp.add(F.body);
+  /* tilting tabletop group at pivot height */
+  F.tiltGrp=new THREE.Group();
+  F.tiltGrp.position.set(0,0.90,0);
+  F.grp.add(F.tiltGrp);
+  F.kinds.forEach(function(kd){
+    var bp=[];
+    function badd(g,dx,dy,dz,col){
+      g.translate(dx,dy,dz);
+      bp.push(umb137Paint(g,col));}
+    function bbox(w,h,d,dx,dy,dz,col,ry){
+      var g=new THREE.BoxGeometry(w,h,d);
+      if(ry)g.rotateY(ry);
+      badd(g,dx,dy,dz,col);}
+    /* floor slab + checker tiles */
+    bbox(3.24,0.09,2.52,0,0,0,0x9a6a44);
+    for(var y=0;y<6;y++)for(var x=0;x<8;x++){
+      var p=tilt230BallLocal(x,y);
+      bbox(0.345,0.025,0.345,p[0],0.055,p[1],
+        (x+y)%2?0xf6e8d8:0xeeddc4);}
+    /* perimeter rim */
+    bbox(3.24,0.24,0.09,0,0.14,-1.215,kd.col);
+    bbox(3.24,0.24,0.09,0,0.14,1.215,kd.col);
+    bbox(0.09,0.24,2.52,-1.575,0.14,0,kd.col);
+    bbox(0.09,0.24,2.52,1.575,0.14,0,kd.col);
+    for(var y2=0;y2<6;y2++)for(var x2=0;x2<8;x2++){
+      var c=kd.grid[y2][x2];
+      var q=tilt230BallLocal(x2,y2);
+      if(c==='#'){
+        bbox(0.33,0.22,0.33,q[0],0.17,q[1],kd.col);
+        bbox(0.26,0.05,0.26,q[0],0.30,q[1],
+          0xfdf6e8);}
+      else if(c==='O'){
+        var hole=new THREE.CylinderGeometry(
+          0.13,0.13,0.03,16);
+        badd(hole,q[0],0.07,q[1],0x1e1e26);
+        var rim=new THREE.TorusGeometry(
+          0.14,0.025,8,20);
+        rim.rotateX(Math.PI/2);
+        badd(rim,q[0],0.075,q[1],0x8a8f96);}
+      else if(c==='G'){
+        var disc=new THREE.CylinderGeometry(
+          0.16,0.16,0.03,16);
+        badd(disc,q[0],0.07,q[1],0xf4b942);
+        var fish=new THREE.SphereGeometry(
+          0.11,10,7);
+        fish.scale(1.5,0.45,0.7);
+        badd(fish,q[0]-0.02,0.11,q[1],0xf2783c);
+        var tail=new THREE.ConeGeometry(
+          0.08,0.14,8);
+        tail.rotateZ(Math.PI/2);
+        badd(tail,q[0]+0.16,0.11,q[1],0xf2783c);}
+      else if(c==='S'){
+        var sd=new THREE.CylinderGeometry(
+          0.15,0.15,0.025,16);
+        badd(sd,q[0],0.07,q[1],0x9fd4e8);}}
+    var board=new THREE.Mesh(
+      THREE.BufferGeometryUtils.mergeGeometries(bp),
+      new THREE.MeshStandardMaterial({
+        vertexColors:true,roughness:0.8,
+        metalness:0.02,side:THREE.DoubleSide}));
+    board.castShadow=true;board.receiveShadow=true;
+    board.visible=false;
+    F.tiltGrp.add(board);
+    F.boards.push(board);});
+  /* the ball: one dynamic mesh */
+  F.ballMesh=new THREE.Mesh(
+    new THREE.SphereGeometry(0.13,16,12),
+    new THREE.MeshStandardMaterial({color:0xe2543e,
+      roughness:0.35,metalness:0.05}));
+  F.ballMesh.castShadow=true;
+  F.tiltGrp.add(F.ballMesh);
+  /* sign facing north toward the park */
+  F.signCv=document.createElement('canvas');
+  F.signCv.width=640;F.signCv.height=320;
+  var stex=new THREE.CanvasTexture(F.signCv);
+  stex.colorSpace=THREE.SRGBColorSpace;
+  F.sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.3,0.65),
+    new THREE.MeshStandardMaterial({map:stex,
+      roughness:0.65,emissive:0xffffff,
+      emissiveMap:stex,emissiveIntensity:0.08}));
+  F.sign.position.set(F.signAt[0],1.05,F.signAt[1]);
+  F.sign.rotation.y=Math.PI;
+  F.grp.add(F.sign);
+  /* keeper cat on the crate, facing south-west */
+  F.keeper=see172CatMesh(0xd98a4a,0x6e3418);
+  F.keeper.position.set(F.keeperAt[0],0.55,
+    F.keeperAt[1]);
+  F.keeper.scale.set(1.4,1.4,1.4);
+  F.keeper.rotation.y=-Math.PI*0.25;
+  F.grp.add(F.keeper);
+  /* highlight ring over the nearest pad */
+  var hgeo=new THREE.TorusGeometry(0.52,0.03,8,32);
+  hgeo.rotateX(Math.PI/2);
+  F.hi=new THREE.Mesh(hgeo,
+    new THREE.MeshBasicMaterial({color:0xf4b942,
+      transparent:true,opacity:0.9,
+      depthWrite:false}));
+  F.hi.position.y=0.16;
+  F.hi.visible=false;
+  F.grp.add(F.hi);
+  /* sparkles on completion */
+  var kgeo=new THREE.BufferGeometry();
+  F.sparkPos=new Float32Array(24*3);
+  for(var k=0;k<24;k++){
+    F.sparkPos[k*3]=(Math.random()-0.5)*3.6;
+    F.sparkPos[k*3+1]=Math.random()*2.2;
+    F.sparkPos[k*3+2]=(Math.random()-0.5)*3.0;}
+  kgeo.setAttribute('position',
+    new THREE.BufferAttribute(F.sparkPos,3));
+  F.spark=new THREE.Points(kgeo,
+    new THREE.PointsMaterial({color:0xf4b942,
+      size:0.06,transparent:true,opacity:0.95,
+      depthWrite:false}));
+  F.spark.position.set(0,0.9,0);
+  F.spark.visible=false;
+  F.grp.add(F.spark);
+  F.ball=tilt230Cell('S');
+  tilt230SyncBoard();
+  tilt230DrawSign();
+  parent.add(F.grp);}
+function tilt230Finish(ok){
+  var F=TILT230,kd=tilt230Kind();
+  F.phase='done';F.t=0;F.rolling=false;F.roll=null;
+  if(F.tiltGrp)F.tiltGrp.rotation.set(0,0,0);
+  if(ok){
+    var got=!F.seen[kd.k];
+    F.seen[kd.k]=1;
+    F.done++;
+    var perfect=F.mistakes===0&&F.tilts<=kd.par;
+    if(perfect)F.perfects++;
+    F.msg='🧭 '+kd.name+'滾到魚乾了!'
+      +(perfect?'・par 內零失誤完美傾斜!'
+        :'・傾斜 '+F.tilts+' 次洞 '
+          +F.mistakes+' 次')
+      +(got?'・迷宮圖鑑 '+tilt230N()+'/6':'')
+      +'・'+kd.cat;
+    F.lastResult='done-'+kd.k;
+    F.sparkT=1.8;
+    [784,988,1175,1568].forEach(function(f,i){
+      vend123Tone('triangle',f,f,0.9,0.03,i*0.18);});
+    tilt230Save();
+  }else{
+    F.msg='🧭 掉洞三次・'+kd.name
+      +'先看好洞口喵';
+    F.lastResult='fail-'+kd.k;
+    vend123Tone('sine',392,330,0.4,0.028,0);
+    vend123Tone('sine',330,262,0.5,0.028,0.3);}
+  F.msgT=5.5;
+  F.catT=0.8;
+  tilt230SyncSign();
+  updateRidePrompt();}
+function tilt230Reset(){
+  var F=TILT230;
+  F.phase='idle';F.t=0;F.tilts=0;F.mistakes=0;
+  F.rolling=false;F.roll=null;
+  F.msgT=0;F.sparkT=0;
+  F.ball=tilt230Cell('S');
+  if(F.tiltGrp)F.tiltGrp.rotation.set(0,0,0);
+  if(F.spark)F.spark.visible=false;
+  if(F.hi)F.hi.visible=false;
+  tilt230SyncBoard();
+  tilt230SyncSign();}
+function tilt230Start(){
+  var F=TILT230;
+  F.kindIdx=tilt230Pick();
+  F.tilts=0;F.mistakes=0;
+  F.rolling=false;F.roll=null;
+  F.ball=tilt230Cell('S');
+  F.msg='🧭 '+tilt230Kind().name
+    +'・站四邊傾斜・par '
+    +tilt230Kind().par+' 次喵';
+  F.msgT=3.4;
+  F.phase='play';F.t=0;
+  F.lastResult='start-'+tilt230Kind().k;
+  tilt230SyncBoard();
+  tilt230SyncSign();
+  updateRidePrompt();}
+function tilt230Slide(dir){
+  var F=TILT230,g=tilt230Kind().grid;
+  var x=F.ball[0],y=F.ball[1],path=[[x,y]];
+  while(true){
+    var nx=x+dir[0],ny=y+dir[1];
+    if(nx<0||nx>7||ny<0||ny>5)break;
+    var c=g[ny][nx];
+    if(c==='#')break;
+    x=nx;y=ny;path.push([x,y]);
+    if(c==='G'||c==='O')break;}
+  return {path:path,end:[x,y],
+    cell:g[y][x],moved:path.length>1};}
+function tilt230Tilt(pd){
+  var F=TILT230;
+  F.tilts++;
+  var sl=tilt230Slide(pd.dir);
+  F.roll={path:sl.path,end:sl.end,cell:sl.cell,
+    dir:pd.dir,t:0,
+    dur:sl.moved?0.35+0.17*(sl.path.length-1):0.4};
+  F.rolling=true;
+  F.lastResult='tilt-'+pd.name;
+  if(sl.moved)
+    vend123Noise(F.roll.dur,'lowpass',600,300,
+      1,0.028,0);
+  F.msg='🧭 往'+pd.name+'傾斜・'+tilt230Score();
+  F.msgT=1.6;F.catT=0.4;
+  tilt230SyncSign();
+  updateRidePrompt();}
+function tilt230RollEnd(){
+  var F=TILT230,r=F.roll;
+  F.rolling=false;F.roll=null;
+  if(F.tiltGrp)F.tiltGrp.rotation.set(0,0,0);
+  if(r.path.length<=1){
+    F.lastResult='bump';
+    F.msg='🧭 撞牆了・球沒動喵・'+tilt230Score();
+    F.msgT=1.8;
+    vend123Tone('sine',180,120,0.22,0.035,0);
+    tilt230SyncBall();tilt230SyncSign();
+    updateRidePrompt();return;}
+  F.ball=r.end.slice();
+  if(r.cell==='O'){
+    F.mistakes++;
+    F.lastResult='hole-'+F.mistakes;
+    vend123Tone('sine',660,220,0.5,0.032,0);
+    F.catT=0.6;
+    if(F.mistakes>=3){tilt230SyncBall();
+      tilt230Finish(false);return;}
+    F.ball=tilt230Cell('S');
+    F.msg='🕳️ 掉進洞了・回起點・洞 '
+      +F.mistakes+'/3 喵';
+    F.msgT=2.4;
+  }else if(r.cell==='G'){
+    tilt230SyncBall();
+    tilt230Finish(true);return;
+  }else{
+    F.lastResult='stop-'+F.ball.join(',');
+    vend123Tone('sine',240,160,0.18,0.03,0);
+    F.msg='🧭 球停住了・'+tilt230Score();
+    F.msgT=1.4;}
+  tilt230SyncBall();
+  tilt230SyncSign();
+  updateRidePrompt();}
+function tilt230Pad(px,pz){
+  var F=TILT230,best=null,bestD=1e9;
+  F.pads.forEach(function(pd){
+    var d=Math.hypot(px-(F.x+pd.at[0]),
+      pz-(F.z+pd.at[1]));
+    if(d<bestD){bestD=d;best=pd;}});
+  return {pad:best,dist:bestD};}
+function tilt230Press(){
+  var F=TILT230;
+  if(typeof CITY207==='undefined'||!CITY207.active)
+    return false; /* v0.10.230: city prop only */
+  if(!F.built)return false;
+  var px=X(player.px),pz=Z(player.py);
+  var rw=tilt230RingW();
+  var rd=Math.hypot(px-rw[0],pz-rw[1]);
+  if(F.phase==='play'){
+    var dc=Math.hypot(px-F.x,pz-F.z);
+    if(tilt230Paused()||dc>8)return false;
+    var pd=tilt230Pad(px,pz);
+    if(pd.dist<=1.05){
+      if(F.rolling){
+        F.msg='🧭 球還在滾・等它停下喵';
+        F.msgT=1.2;F.lastResult='hint-roll';
+        updateRidePrompt();return true;}
+      tilt230Tilt(pd.pad);
+      return true;}
+    F.msg='🧭 站桌子東/西/南/北邊的墊子'
+      +'按(E)往那邊傾斜喵';
+    F.msgT=1.8;F.lastResult='hint-pos';
+    updateRidePrompt();return true;}
+  if(rd>3.2)return false;
+  if(F.phase==='idle'){tilt230Start();return true;}
+  if(F.phase==='done')return true;
+  return false;}
+function tilt230Near(){
+  var F=TILT230;
+  if(!F.built)return null;
+  var px=X(player.px),pz=Z(player.py);
+  if(px<11.5||px>20.5||pz<43.5||pz>53.5)return null;
+  var d;
+  if(F.phase==='play'){
+    d=Math.hypot(px-F.x,pz-F.z);
+    if(d>=7.5)return null;
+  }else{
+    var rw=tilt230RingW();
+    d=Math.hypot(px-rw[0],pz-rw[1]);
+    if(d>=3.0)return null;}
+  return {kind:'citytilt',obj:null,dist:d,
+    label:tilt230Label()};}
+function tilt230Update(dt){
+  var F=TILT230;
+  if(!F.built||typeof CITY207==='undefined'
+      ||!CITY207.active)return;
+  var px=X(player.px),pz=Z(player.py);
+  var dx=px-F.x,dz=pz-F.z;
+  var d2=dx*dx+dz*dz;
+  F.visible=d2<26*26;
+  if(F.grp)F.grp.visible=F.visible;
+  if(!F.visible){
+    /* a finished round still resets while far */
+    if(F.phase==='done'){
+      F.t+=dt;
+      if(F.t>=3.4)tilt230Reset();}
+    return;}
+  var now=performance.now();
+  var paused=tilt230Paused();
+  if(!paused){
+    if(F.msgT>0)F.msgT-=dt;
+    if(F.catT>0)F.catT-=dt;
+    F.t+=dt;
+    if(F.phase==='done'&&F.t>=3.4){
+      tilt230Reset();
+      updateRidePrompt();}
+    /* rolling ball + tabletop tilt animation */
+    if(F.rolling&&F.roll){
+      var r=F.roll;
+      r.t+=dt;
+      var pr=Math.min(1,r.t/r.dur);
+      var lean=Math.sin(pr*Math.PI)*0.055;
+      if(F.tiltGrp){
+        F.tiltGrp.rotation.z=-r.dir[0]*lean;
+        F.tiltGrp.rotation.x=r.dir[1]*lean;}
+      if(r.path.length>1&&F.ballMesh){
+        var seg=(r.path.length-1)*pr;
+        var i=Math.min(r.path.length-2,
+          Math.floor(seg));
+        var fr=seg-i;
+        var a=tilt230BallLocal(
+          r.path[i][0],r.path[i][1]);
+        var b=tilt230BallLocal(
+          r.path[i+1][0],r.path[i+1][1]);
+        var bx=a[0]+(b[0]-a[0])*fr;
+        var bz=a[1]+(b[1]-a[1])*fr;
+        var sink=(r.cell==='O'&&pr>0.85)
+          ?(pr-0.85)/0.15*0.12:0;
+        F.ballMesh.position.set(bx,0.18-sink,bz);
+        F.ballMesh.rotation.z=-bx/0.13;
+        F.ballMesh.rotation.x=bz/0.13;}
+      if(pr>=1)tilt230RollEnd();}}
+  /* highlight ring over the nearest pad */
+  if(F.hi){
+    if(F.phase==='play'&&!paused){
+      var pd=tilt230Pad(px,pz);
+      F.hi.visible=pd.dist<=1.6;
+      if(F.hi.visible)F.hi.position.set(
+        pd.pad.at[0],
+        0.16+Math.sin(now*0.006)*0.02,
+        pd.pad.at[1]);
+    }else F.hi.visible=false;}
+  /* keeper hop on events, idle bob */
+  if(F.keeper){
+    var hop=F.catT>0
+      ?Math.abs(Math.sin(now*0.014))*0.08:0;
+    F.keeper.position.y=0.55+hop
+      +Math.abs(Math.sin(now*0.0022))*0.012;}
+  if(F.sparkT>0&&!paused){
+    F.sparkT-=dt;
+    if(F.spark){
+      F.spark.visible=true;
+      var spos=F.sparkPos;
+      for(var k2=0;k2<24;k2++){
+        spos[k2*3+1]+=dt*0.5;
+        if(spos[k2*3+1]>2.2)spos[k2*3+1]=0;}
+      F.spark.geometry.attributes.position
+        .needsUpdate=true;}
+  }else if(F.spark)F.spark.visible=false;}
+window.__tilt230state=function(){
+  var F=TILT230,rw=tilt230RingW();
+  var kd=tilt230Kind();
+  return {phase:F.phase,built:F.built,
+    visible:F.visible,
+    kind:F.phase==='idle'?null:kd.k,
+    grid:kd.grid.slice(),par:kd.par,
+    ball:F.ball.slice(),
+    start:tilt230Cell('S'),goal:tilt230Cell('G'),
+    tilts:F.tilts,mistakes:F.mistakes,
+    rolling:F.rolling,paused:tilt230Paused(),
+    done:F.done,n:tilt230N(),
+    perfects:F.perfects,
+    lastResult:F.lastResult,
+    ring:{x:rw[0],z:rw[1]},
+    pads:F.pads.map(function(pd){
+      return {name:pd.name,x:F.x+pd.at[0],
+        z:F.z+pd.at[1],dir:pd.dir.slice()};}),
+    player:{x:Math.round(X(player.px)*100)/100,
+      z:Math.round(Z(player.py)*100)/100},
+    label:tilt230Label()};};
+
+
 function nearInteract(){
   if(typeof CITY207!=='undefined'&&CITY207.active)
     return city207Near(); /* v0.10.207 */
@@ -66742,6 +70152,11 @@ function frame(now){
   fris223Update(dt); /* v0.10.223 */
   cross224Update(dt); /* v0.10.224 */
   bowl225Update(dt); /* v0.10.225 */
+  pipe226Update(dt); /* v0.10.226 */
+  match227Update(dt); /* v0.10.227 */
+  route228Update(dt); /* v0.10.228 */
+  mix229Update(dt); /* v0.10.229 */
+  tilt230Update(dt); /* v0.10.230 */
   shell131Update(dt); /* v0.10.131 */
   gacha133Update(dt); /* v0.10.133 */
   fish136Update(dt); /* v0.10.136 */
@@ -66915,7 +70330,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.225',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.230',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
