@@ -25076,7 +25076,10 @@ function vend123Build(){
   VEND123.flash.renderOrder=5;}
 function vend123PaintCan(f){
   var attr=VEND123.can.geometry.attributes.color;
-  for(var i=0;i<VEND123.bodyTo;i++)
+  var white=VEND123.can.userData.b2white; /* v0.10.243 */
+  if(white)white.forEach(function(i){
+    attr.setXYZ(i,f.col[0],f.col[1],f.col[2]);});
+  else for(var i=0;i<VEND123.bodyTo;i++)
     attr.setXYZ(i,f.col[0],f.col[1],f.col[2]);
   attr.needsUpdate=true;
   /* faint self-glow so the can reads in the dark slot */
@@ -27513,11 +27516,19 @@ function city207Build(){
   rect(17.0,28.82,20.2,29.18);
   rect(15.10,16.05,17.0,16.38);
   rect(15.10,19.62,17.0,19.95);
-  /* busker stage on the north sidewalk */
+  /* busker stage on the north sidewalk; v0.10.249:
+     stage/store/tower boxes go to separate fallback
+     arrays so the Blender bodies can replace them
+     (hidden once interact-b8.glb lands) */
+  var fbStagePos,fbStageNor,fbStageCol;
+  var keepPos=pos,keepNor=nor,keepCol=col;
+  pos=[];nor=[];col=[];
   box(-10.5,0.09,14.2,2.4,0.18,1.7,0x7a5a3c);
   box(-9.7,0.85,14.9,0.07,1.5,0.07,0x3c444a);
   box(-9.7,1.62,14.9,0.22,0.22,0.22,0x22262b);
   box(-11.4,0.24,15.1,0.5,0.12,0.5,0xe2543e);
+  fbStagePos=pos;fbStageNor=nor;fbStageCol=col;
+  pos=keepPos;nor=keepNor;col=keepCol;
   /* v0.10.239: buildings are the Blender city239.glb
      (blender/city239.py, same plots/heights/palette/
      sign bands/colliders).  The old procedural boxes
@@ -27572,10 +27583,15 @@ function city207Build(){
   pos=mainPos;nor=mainNor;col=mainCol;
   /* convenience store west of platform, north of the
      park (r4 shot: at z34 it covered the tower spot) */
+  var fbStorePos,fbStoreNor,fbStoreCol;
+  keepPos=pos;keepNor=nor;keepCol=col;
+  pos=[];nor=[];col=[];
   box(12,2.1,26.5,7,4.2,6,0xf0ead8);
   box(12,4.45,26.5,7.6,0.5,6.6,0x2e9db8);
   box(12,3.1,23.35,6.4,1.0,0.25,0xe2543e);
   box(12,1.2,23.4,5.6,2.4,0.18,0xbfe6f2);
+  fbStorePos=pos;fbStoreNor=nor;fbStoreCol=col;
+  pos=keepPos;nor=keepNor;col=keepCol;
   collider(12,26.5,7,6);
   /* SE park + lookout tower */
   box(9,0.07,38,15,0.05,17,0x5d8a4e);
@@ -27585,9 +27601,14 @@ function city207Build(){
     if(tx===9&&tz===33)continue; /* tower approach */
     box(tx,1.1,tz,0.35,2.2,0.35,0x6b4a33);
     box(tx,3.1,tz,2.0,2.2,2.0,0x4a7a42);}
+  var fbTowerPos,fbTowerNor,fbTowerCol;
+  keepPos=pos;keepNor=nor;keepCol=col;
+  pos=[];nor=[];col=[];
   box(10,5.5,38,1.6,11,1.6,0xd8cfbc);
   box(10,11.6,38,4.2,1.4,4.2,0x3f6d7a);
   box(10,12.7,38,4.8,0.5,4.8,0xe2543e);
+  fbTowerPos=pos;fbTowerNor=nor;fbTowerCol=col;
+  pos=keepPos;nor=keepNor;col=keepCol;
   collider(10,38,1.8,1.8);
   /* SW harbour: quay + boats */
   box(-21,0.25,40,15,0.5,9,0x8d9299);
@@ -27617,6 +27638,26 @@ function city207Build(){
       roughness:0.85,metalness:0.02}));
   cityMesh.castShadow=true;cityMesh.receiveShadow=true;
   grp.add(cityMesh);
+  /* v0.10.249 fallback bodies (stage/store/tower),
+     hidden once interact-b8.glb lands */
+  function fb249Mesh(P,N,Cl){
+    var g2=new THREE.BufferGeometry();
+    g2.setAttribute('position',
+      new THREE.Float32BufferAttribute(P,3));
+    g2.setAttribute('normal',
+      new THREE.Float32BufferAttribute(N,3));
+    g2.setAttribute('color',
+      new THREE.Float32BufferAttribute(Cl,3));
+    var m2=new THREE.Mesh(g2,
+      new THREE.MeshStandardMaterial({vertexColors:true,
+        roughness:0.85,metalness:0.02}));
+    m2.castShadow=true;m2.receiveShadow=true;
+    m2.visible=(typeof B8249==='undefined'
+      ||B8249.state!=='ready');
+    grp.add(m2);return m2;}
+  C.fbStage=fb249Mesh(fbStagePos,fbStageNor,fbStageCol);
+  C.fbStore=fb249Mesh(fbStorePos,fbStoreNor,fbStoreCol);
+  C.fbTower=fb249Mesh(fbTowerPos,fbTowerNor,fbTowerCol);
   var wgeo=new THREE.BufferGeometry();
   wgeo.setAttribute('position',
     new THREE.Float32BufferAttribute(winPos,3));
@@ -27722,7 +27763,10 @@ function city239Load(){
   C.b239='loading';
   var attempt=0;
   function tryOnce(){
-    fetch(OUTDOOR_BASE+'city239.glb').then(function(r){
+    /* v0.10.242: ?v=242 busts caches of the washed-out
+       v239-v241 city239.glb (same filename, fixed
+       COLOR_0 quantisation; geometry unchanged) */
+    fetch(OUTDOOR_BASE+'city239.glb?v=242').then(function(r){
       if(!r.ok)throw new Error('HTTP '+r.status);
       return r.arrayBuffer();
     }).then(function(buf){
@@ -27750,6 +27794,1766 @@ function city239Load(){
           e&&e.message||e);}});}
   tryOnce();}
 window.__city239Load=city239Load;
+
+/* v0.10.241 Blender-isation batch B1 (user: all loop-made
+   interactive models to Blender, then reposition; this is
+   the modelling half for the indoor lobby/counter ten:
+   photo142/juke144/wand145/jar146/doll148/feed151/
+   rec153/wheel176/vinyl180/tip182).  Static bodies are
+   assets/outdoor/interact-b1.glb (blender/interact_b1.py,
+   world coords baked, same footprint/centre/facing,
+   zone x material buckets).  Dynamic parts, sign/state
+   canvases and keeper cats stay JS meshes untouched;
+   gameplay/prompts/atlas/localStorage untouched.  Own
+   fetch like city239Load: never joins the loading gate,
+   starts once the gate is entered, retries 3x, and the
+   old procedural bodies are hidden only once the GLB
+   lands -- if it fails they stay, nothing goes missing. */
+var B1241={state:'idle',grp:null,tris:0,meshes:0};
+function b1241OldBodies(){
+  return [[typeof PHOTO142!=='undefined'?PHOTO142:null,'body'],
+    [typeof JUKE144!=='undefined'?JUKE144:null,'body'],
+    [typeof WAND145!=='undefined'?WAND145:null,'rack'],
+    [typeof JAR146!=='undefined'?JAR146:null,'stand'],
+    [typeof DOLL148!=='undefined'?DOLL148:null,'stand'],
+    [typeof FEED151!=='undefined'?FEED151:null,'body'],
+    [typeof REC153!=='undefined'?REC153:null,'base'],
+    [typeof REC153!=='undefined'?REC153:null,'body'],
+    [typeof WHEEL176!=='undefined'?WHEEL176:null,'body'],
+    [typeof VINYL180!=='undefined'?VINYL180:null,'body'],
+    [typeof TIP182!=='undefined'?TIP182:null,'body']];}
+function interact241Load(){
+  if(B1241.state!=='idle')return;
+  B1241.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b1.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;});
+      B1241.tris=tris;B1241.meshes=meshes;
+      B1241.grp=g;B1241.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B1241.state='failed';
+        console.warn('interact-b1 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact241Update(){
+  if(B1241.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact241Load(); /* v0.10.241 preload, off the gate */
+  if(B1241.state!=='ready'||!B1241.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B1241.grp.parent)scene.remove(B1241.grp);
+    return;}
+  if(!B1241.grp.parent)scene.add(B1241.grp);
+  b1241OldBodies().forEach(function(pair){
+    var o=pair[0]&&pair[0][pair[1]];
+    if(o&&o.visible)o.visible=false;});}
+window.__interact241Load=interact241Load;
+window.__b1241state=function(){
+  var hidden=0,built=0;
+  b1241OldBodies().forEach(function(pair){
+    var o=pair[0]&&pair[0][pair[1]];
+    if(o){built++;if(!o.visible)hidden++;}});
+  return {state:B1241.state,tris:B1241.tris,
+    meshes:B1241.meshes,
+    inScene:!!(B1241.grp&&B1241.grp.parent),
+    oldBuilt:built,oldHidden:hidden};};
+
+/* v0.10.243 Blender-isation batch B2 (storefront
+   forecourt + attached-host confirmation, 12 items:
+   c vend123/bell124/sign125/mama126/bench127/can129/
+   flower130, b gacha133/umb137/rec140/chime141/
+   crane164).  Static bodies + sign125 paper frames are
+   assets/outdoor/interact-b2.glb (blender/interact_b2.py,
+   world coords baked, same footprint/centre/facing);
+   c hosts (vending/mamachari/bench/bin/flower-bed kits)
+   confirmed unchanged.  Small dynamic pieces are named
+   dyn_* template nodes in the GLB, cloned onto the JS
+   logic objects (vend can, bell dome, throw can,
+   watering can).  Other dynamic parts, sign canvases
+   and keeper cats stay JS; gameplay/prompts/atlas/
+   localStorage untouched.  Own fetch like interact241:
+   never joins the loading gate, starts once the gate
+   is entered, retries 3x, old procedural bodies hidden
+   only once the GLB lands -- failure keeps them. */
+var B2243={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{}};
+function b2243OldBodies(){
+  var out=[];
+  if(typeof GACHA133!=='undefined'&&GACHA133.group)
+    out.push(GACHA133.group.children[0],
+      GACHA133.group.children[1],
+      GACHA133.group.children[2]);
+  if(typeof UMB137!=='undefined'&&UMB137.stand)
+    out.push(UMB137.stand);
+  if(typeof REC140!=='undefined'&&REC140.prop)
+    out.push(REC140.prop);
+  if(typeof CHIME141!=='undefined'&&CHIME141.post)
+    out.push(CHIME141.post);
+  if(typeof CRANE164!=='undefined'){
+    if(CRANE164.body)out.push(CRANE164.body);
+    if(CRANE164.glass)out.push(CRANE164.glass);}
+  return out.filter(Boolean);}
+function b2243Template(name){
+  var src=B2243.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b2243ApplyTemplates(){
+  if(B2243.state!=='ready')return;
+  var A=B2243.applied,m;
+  if(!A.vendcan&&typeof VEND123!=='undefined'
+     &&VEND123.can&&(m=b2243Template('dyn_vendcan'))){
+    VEND123.can.geometry=m.geometry;
+    VEND123.can.material=m.material;
+    VEND123.can.material.roughness=0.34;
+    VEND123.can.material.metalness=0.55;
+    VEND123.can.material.envMapIntensity=0.7;
+    var ca=m.geometry.attributes.color,white=[];
+    for(var i=0;i<ca.count;i++)
+      if(ca.getX(i)>0.87&&ca.getY(i)>0.87
+         &&ca.getZ(i)>0.87)white.push(i);
+    VEND123.can.userData.b2white=white;
+    if(VEND123.flavour)vend123PaintCan(VEND123.flavour);
+    A.vendcan=true;}
+  if(!A.belldome&&typeof BELL124!=='undefined'
+     &&BELL124.dome&&(m=b2243Template('dyn_belldome'))){
+    BELL124.dome.geometry=m.geometry;
+    BELL124.dome.material=m.material;
+    BELL124.dome.material.roughness=0.22;
+    BELL124.dome.material.metalness=0.92;
+    BELL124.dome.material.envMapIntensity=1.1;
+    A.belldome=true;}
+  if(!A.throwcan&&typeof CAN129!=='undefined'
+     &&CAN129.can&&(m=b2243Template('dyn_throwcan'))){
+    while(CAN129.can.children.length)
+      CAN129.can.remove(CAN129.can.children[0]);
+    m.material.transparent=true;
+    CAN129.can.add(m);A.throwcan=true;}
+  if(!A.watercan&&typeof FLOWER130!=='undefined'
+     &&FLOWER130.tilt&&(m=b2243Template('dyn_watercan'))){
+    while(FLOWER130.tilt.children.length)
+      FLOWER130.tilt.remove(FLOWER130.tilt.children[0]);
+    m.material.transparent=true;
+    FLOWER130.tilt.add(m);A.watercan=true;}}
+function interact243Load(){
+  if(B2243.state!=='idle')return;
+  B2243.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b2.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B2243.tpl['dyn_'+dm[1]]=o;o.visible=false;}});
+      B2243.tris=tris;B2243.meshes=meshes;
+      B2243.grp=g;B2243.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B2243.state='failed';
+        console.warn('interact-b2 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact243Update(){
+  if(B2243.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact243Load(); /* v0.10.243 preload, off the gate */
+  if(B2243.state!=='ready'||!B2243.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B2243.grp.parent)scene.remove(B2243.grp);
+    return;}
+  if(!B2243.grp.parent)scene.add(B2243.grp);
+  b2243OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b2243ApplyTemplates();}
+window.__interact243Load=interact243Load;
+window.__b2243state=function(){
+  var old=b2243OldBodies();
+  return {state:B2243.state,tris:B2243.tris,
+    meshes:B2243.meshes,
+    inScene:!!(B2243.grp&&B2243.grp.parent),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B2243.tpl),
+    applied:Object.keys(B2243.applied)};};
+
+/* v0.10.244 Blender-isation batch B3 (east platform
+   deck + east side, 13 items: lh128 signal point,
+   ticket139, kiosk150, mail161, rope162, bell163,
+   stamp165 x3, lock170, cart179, scale193, lost197,
+   clock203, freight216).  Static bodies are
+   assets/outdoor/interact-b3.glb (blender/interact_b3.py,
+   world coords baked, same footprint/centre/facing;
+   lh128 had no old body, its signal lantern stand is
+   new small prop at the existing prompt point).
+   Moving/dynamic pieces are named dyn_* template nodes
+   cloned onto the JS logic meshes: cart179 whole cart
+   (vehicle, follows the delivery logic), bell163 bell,
+   freight216 beam+pans, ticket139 stamp arm, lock170
+   doors x6 (white panel repainted per door), stamp165
+   handles x3 (white knob repainted per stand),
+   scale193 needle.  Other dynamic parts (noren,
+   lantern, postcard, rope, flag, parcels, bags, held
+   cup, lost item, clock hands), sign canvases and
+   keeper cats stay JS; gameplay/prompts/atlas/
+   localStorage untouched, deck east boarding lane
+   unchanged.  Own fetch like interact243: never joins
+   the loading gate, starts once the gate is entered,
+   retries 3x, old procedural bodies hidden only once
+   the GLB lands -- failure keeps them. */
+var B3244={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{}};
+function b3244OldBodies(){
+  var out=[];
+  if(typeof TICKET139!=='undefined'&&TICKET139.prop)
+    out.push(TICKET139.prop);
+  if(typeof KIOSK150!=='undefined'&&KIOSK150.body)
+    out.push(KIOSK150.body);
+  if(typeof MAIL161!=='undefined'&&MAIL161.body)
+    out.push(MAIL161.body);
+  if(typeof ROPE162!=='undefined'&&ROPE162.body)
+    out.push(ROPE162.body);
+  if(typeof BELL163!=='undefined'&&BELL163.body)
+    out.push(BELL163.body);
+  if(typeof STAMP165!=='undefined')
+    STAMP165.stands.forEach(function(s){
+      if(s.group&&s.group.children[0])
+        out.push(s.group.children[0]);});
+  if(typeof LOCK170!=='undefined'&&LOCK170.body)
+    out.push(LOCK170.body);
+  if(typeof SCALE193!=='undefined'&&SCALE193.body)
+    out.push(SCALE193.body);
+  if(typeof LOST197!=='undefined'&&LOST197.body)
+    out.push(LOST197.body);
+  if(typeof CLOCK203!=='undefined'&&CLOCK203.body)
+    out.push(CLOCK203.body);
+  if(typeof FREIGHT216!=='undefined'&&FREIGHT216.body)
+    out.push(FREIGHT216.body);
+  return out.filter(Boolean);}
+function b3244Template(name){
+  var src=B3244.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b3244Swap(target,name,rough,metal){
+  var m=b3244Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material=m.material;
+  if(rough!=null)target.material.roughness=rough;
+  if(metal!=null)target.material.metalness=metal;
+  target.material.envMapIntensity=0.5;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b3244RepaintWhite(mesh,hex){
+  var ca=mesh.geometry&&mesh.geometry.attributes.color;
+  if(!ca)return;
+  var c=new THREE.Color(hex);
+  for(var i=0;i<ca.count;i++)
+    if(ca.getX(i)>0.87&&ca.getY(i)>0.87
+       &&ca.getZ(i)>0.87)
+      ca.setXYZ(i,c.r,c.g,c.b);
+  ca.needsUpdate=true;}
+function b3244ApplyTemplates(){
+  if(B3244.state!=='ready')return;
+  var A=B3244.applied;
+  if(!A.cart&&typeof CART179!=='undefined'
+     &&CART179.cart&&CART179.cart.children[0]
+     &&b3244Swap(CART179.cart.children[0],'dyn_cart',0.55,0.12))
+    A.cart=true;
+  if(!A.bell&&typeof BELL163!=='undefined'&&BELL163.bell
+     &&b3244Swap(BELL163.bell,'dyn_bell',0.34,0.62))
+    A.bell=true;
+  if(!A.arm&&typeof TICKET139!=='undefined'&&TICKET139.arm
+     &&b3244Swap(TICKET139.arm,'dyn_arm',0.55,0.15))
+    A.arm=true;
+  if(!A.beam&&typeof FREIGHT216!=='undefined'
+     &&FREIGHT216.beam
+     &&b3244Swap(FREIGHT216.beam,'dyn_beam',0.7,0.05))
+    A.beam=true;
+  if(!A.pann&&typeof FREIGHT216!=='undefined'
+     &&FREIGHT216.panN
+     &&b3244Swap(FREIGHT216.panN,'dyn_pann',0.45,0.35))
+    A.pann=true;
+  if(!A.pans&&typeof FREIGHT216!=='undefined'
+     &&FREIGHT216.panS
+     &&b3244Swap(FREIGHT216.panS,'dyn_pans',0.45,0.35))
+    A.pans=true;
+  if(!A.needle&&typeof SCALE193!=='undefined'
+     &&SCALE193.needle
+     &&b3244Swap(SCALE193.needle,'dyn_needle',0.5,0.1))
+    A.needle=true;
+  if(!A.doors&&typeof LOCK170!=='undefined'
+     &&LOCK170.doors&&LOCK170.doors.length===6){
+    var cols=[0xe85d8a,0x7fc4e8,0xf4b942,
+      0x8fe388,0xb79ced,0xf27059],ok=true;
+    LOCK170.doors.forEach(function(d,i){
+      if(b3244Swap(d,'dyn_lockdoor',0.45,0.25))
+        b3244RepaintWhite(d,cols[i]);
+      else ok=false;});
+    if(ok)A.doors=true;}
+  if(!A.handles&&typeof STAMP165!=='undefined'
+     &&STAMP165.stands.every(function(s){return s.handle;})){
+    var ok2=true;
+    STAMP165.stands.forEach(function(s){
+      if(b3244Swap(s.handle,'dyn_stamphandle',0.5,0.05))
+        b3244RepaintWhite(s.handle,s.col);
+      else ok2=false;});
+    if(ok2)A.handles=true;}}
+function interact244Load(){
+  if(B3244.state!=='idle')return;
+  B3244.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b3.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B3244.tpl['dyn_'+dm[1]]=o;o.visible=false;}});
+      B3244.tris=tris;B3244.meshes=meshes;
+      B3244.grp=g;B3244.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B3244.state='failed';
+        console.warn('interact-b3 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact244Update(){
+  if(B3244.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact244Load(); /* v0.10.244 preload, off the gate */
+  if(B3244.state!=='ready'||!B3244.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B3244.grp.parent)scene.remove(B3244.grp);
+    return;}
+  if(!B3244.grp.parent)scene.add(B3244.grp);
+  b3244OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b3244ApplyTemplates();}
+window.__interact244Load=interact244Load;
+window.__b3244state=function(){
+  var old=b3244OldBodies();
+  return {state:B3244.state,tris:B3244.tris,
+    meshes:B3244.meshes,
+    inScene:!!(B3244.grp&&B3244.grp.parent),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B3244.tpl),
+    applied:Object.keys(B3244.applied)};};
+
+
+/* v0.10.245 Blender-isation batch B4 (south shore
+   east/centre, 10 items: shell131 scatter x6,
+   scope138, sand154, swing157, skip160, ice178,
+   boat190, score202, bubble213, umb218).  Static
+   bodies are assets/outdoor/interact-b4.glb
+   (blender/interact_b4.py, world coords baked, same
+   footprint/centre/facing).  Moving/dynamic pieces
+   are named dyn_* template nodes cloned onto the JS
+   logic meshes: shell131 four shell kinds, scope138
+   tube, sand154 three layers+bucket+deco, swing157
+   seat+chains, skip160 thrown stone, ice178 scoop
+   arm+cone+scoops, boat190 paper boat, score202
+   rally ball, umb218 umbrella pole+ribs.  Other
+   dynamic parts (flag cloth, canopy canvas, flip
+   cards, bubbles, soap tank), sign canvases and
+   keeper cats stay JS; gameplay/prompts/atlas/
+   localStorage untouched, south promenade unchanged.
+   Own fetch like interact244: never joins the
+   loading gate, starts once the gate is entered,
+   retries 3x, old procedural bodies hidden only once
+   the GLB lands -- failure keeps them.  v178 sign
+   canvas is single-sided now (was DoubleSide, so
+   the north-facing text read mirrored from behind). */
+var B4245={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{}};
+function b4245OldBodies(){
+  var out=[];
+  if(typeof SCOPE138!=='undefined'&&SCOPE138.base)
+    out.push(SCOPE138.base);
+  if(typeof SAND154!=='undefined'&&SAND154.base)
+    out.push(SAND154.base);
+  if(typeof SWING157!=='undefined'&&SWING157.frame)
+    out.push(SWING157.frame);
+  if(typeof SKIP160!=='undefined'&&SKIP160.pile)
+    out.push(SKIP160.pile);
+  if(typeof ICE178!=='undefined'&&ICE178.body)
+    out.push(ICE178.body);
+  if(typeof BOAT190!=='undefined'&&BOAT190.body)
+    out.push(BOAT190.body);
+  if(typeof SCORE202!=='undefined'&&SCORE202.body)
+    out.push(SCORE202.body);
+  if(typeof BUBBLE213!=='undefined'&&BUBBLE213.body)
+    out.push(BUBBLE213.body);
+  if(typeof UMB218!=='undefined'&&UMB218.body)
+    out.push(UMB218.body);
+  return out.filter(Boolean);}
+function b4245Template(name){
+  var src=B4245.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b4245Swap(target,name,rough,metal){
+  var m=b4245Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material=m.material;
+  if(rough!=null)target.material.roughness=rough;
+  if(metal!=null)target.material.metalness=metal;
+  target.material.envMapIntensity=0.5;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b4245SwapGeo(target,name){
+  /* geometry only: JS recolours these (flavour/paper/
+     emissive), template vertex colours are near-white
+     shading multiplied by the material colour */
+  var m=b4245Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material.vertexColors=true;
+  target.material.needsUpdate=true;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b4245ApplyTemplates(){
+  if(B4245.state!=='ready')return;
+  var A=B4245.applied;
+  if(!A.shell&&typeof SHELL131!=='undefined'
+     &&typeof shell131Build==='function'){
+    shell131Build();
+    var ok=true;
+    for(var i=0;i<4;i++){
+      var m=b4245Template('dyn_shell'+i);
+      if(m)SHELL131.geos[i]=m.geometry;else ok=false;}
+    if(ok){A.shell=true;
+      if(SHELL131.mesh&&SHELL131.shown>=0)
+        SHELL131.mesh.geometry=
+          SHELL131.geos[SHELL131.kind];}}
+  if(!A.scope&&typeof SCOPE138!=='undefined'
+     &&SCOPE138.tube
+     &&b4245Swap(SCOPE138.tube,'dyn_scope',0.42,0.45))
+    A.scope=true;
+  if(!A.sand&&typeof SAND154!=='undefined'
+     &&SAND154.layerMesh&&SAND154.layerMesh.length===3
+     &&SAND154.bucket&&SAND154.deco){
+    var ok2=true;
+    for(var j=0;j<3;j++)
+      if(!b4245Swap(SAND154.layerMesh[j],
+         'dyn_sand'+j,0.95,0))ok2=false;
+    if(!b4245Swap(SAND154.bucket,'dyn_bucket',0.55,0.03))
+      ok2=false;
+    if(!b4245Swap(SAND154.deco,'dyn_deco',0.6,0))
+      ok2=false;
+    if(ok2)A.sand=true;}
+  if(!A.swing&&typeof SWING157!=='undefined'
+     &&SWING157.pivot&&SWING157.pivot.children[0]
+     &&b4245Swap(SWING157.pivot.children[0],
+        'dyn_swing',0.7,0.15))
+    A.swing=true;
+  if(!A.stone&&typeof SKIP160!=='undefined'
+     &&SKIP160.stone
+     &&b4245SwapGeo(SKIP160.stone,'dyn_stone'))
+    A.stone=true;
+  if(!A.ice&&typeof ICE178!=='undefined'
+     &&ICE178.arm&&ICE178.cone
+     &&ICE178.cone.children[0]
+     &&ICE178.scoops&&ICE178.scoops.length===3){
+    var ok3=b4245Swap(ICE178.arm,'dyn_arm',0.5,0.25)
+      &&b4245Swap(ICE178.cone.children[0],
+         'dyn_cone',0.85,0);
+    ICE178.scoops.forEach(function(sc,i){
+      if(!b4245SwapGeo(sc,'dyn_scoop'))ok3=false;
+      var s=(0.145-i*0.018)/0.145;
+      sc.scale.set(s,0.86*s,s);});
+    if(ok3)A.ice=true;}
+  if(!A.boat&&typeof BOAT190!=='undefined'
+     &&BOAT190.boat
+     &&b4245SwapGeo(BOAT190.boat,'dyn_boat'))
+    A.boat=true;
+  if(!A.ball&&typeof SCORE202!=='undefined'
+     &&SCORE202.ball
+     &&b4245SwapGeo(SCORE202.ball,'dyn_ball'))
+    A.ball=true;
+  if(!A.pole&&typeof UMB218!=='undefined'
+     &&UMB218.pole
+     &&b4245Swap(UMB218.pole,'dyn_pole',0.6,0.08))
+    A.pole=true;}
+function interact245Load(){
+  if(B4245.state!=='idle')return;
+  B4245.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b4.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B4245.tpl['dyn_'+dm[1]]=o;o.visible=false;}});
+      B4245.tris=tris;B4245.meshes=meshes;
+      B4245.grp=g;B4245.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B4245.state='failed';
+        console.warn('interact-b4 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact245Update(){
+  if(B4245.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact245Load(); /* v0.10.245 preload, off the gate */
+  if(B4245.state!=='ready'||!B4245.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B4245.grp.parent)scene.remove(B4245.grp);
+    return;}
+  if(!B4245.grp.parent)scene.add(B4245.grp);
+  b4245OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b4245ApplyTemplates();}
+window.__interact245Load=interact245Load;
+window.__b4245state=function(){
+  var old=b4245OldBodies();
+  return {state:B4245.state,tris:B4245.tris,
+    meshes:B4245.meshes,
+    inScene:!!(B4245.grp&&B4245.grp.parent),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B4245.tpl),
+    applied:Object.keys(B4245.applied)};};
+
+/* v0.10.246 Blender-isation batch B5 (south shore
+   west/southwest, 9 items: bottle152, kite158,
+   vol167, surf183, sand184, phone191, map198,
+   piano210, roll214).  Static bodies are
+   assets/outdoor/interact-b5.glb
+   (blender/interact_b5.py, world coords baked, same
+   footprint/centre/facing; roll214 arena baked in
+   its PI-rotated world frame, vol167 court styled
+   to match the B4 v202 scoreboard).  Moving pieces
+   are named dyn_* template nodes cloned onto the JS
+   logic meshes: bottle glass/paper/cork, kite spars
+   +bow tail, volleyball, balance board, shell
+   cursor, rotary dial+receiver, red X+treasure,
+   piano white keys+paw prints (cloned x8, sink
+   follows PIANO210.keyOff), sand ball+ears+collect
+   shells.  Sail/net/sign/board canvases, note
+   plane, lamp and keeper cats stay JS; gameplay/
+   prompts/atlas/localStorage untouched, south
+   promenade unchanged, this batch does not relocate.
+   Own fetch like interact245: never joins the
+   loading gate, starts once the gate is entered,
+   retries 3x, old procedural bodies hidden only once
+   the GLB lands -- failure keeps them.  Sign
+   canvases vol167/surf183/sand184/phone191/map198
+   are single-sided now (were DoubleSide, so the
+   text read mirrored from behind).  All nine sign/
+   board canvases get flip-U: in this scene a canvas
+   plane viewed from its front reads mirrored
+   (phone191 already carried the fix).
+   bottle152 near-gate fixed to its current shore
+   position (was x[-21,-2], so base/sign/bottle
+   never entered the scene inside its prompt band). */
+var B5246={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{},keys:null,paws:null};
+function b5246OldBodies(){
+  var out=[];
+  if(typeof BOTTLE152!=='undefined'&&BOTTLE152.base)
+    out.push(BOTTLE152.base);
+  if(typeof KITE158!=='undefined'&&KITE158.crate)
+    out.push(KITE158.crate);
+  if(typeof VOL167!=='undefined'&&VOL167.body)
+    out.push(VOL167.body);
+  if(typeof SURF183!=='undefined'&&SURF183.body)
+    out.push(SURF183.body);
+  if(typeof SAND184!=='undefined'&&SAND184.body)
+    out.push(SAND184.body);
+  if(typeof PHONE191!=='undefined'&&PHONE191.body)
+    out.push(PHONE191.body);
+  if(typeof MAP198!=='undefined'&&MAP198.body)
+    out.push(MAP198.body);
+  if(typeof PIANO210!=='undefined'&&PIANO210.body)
+    out.push(PIANO210.body);
+  if(typeof ROLL214!=='undefined'&&ROLL214.body)
+    out.push(ROLL214.body);
+  return out.filter(Boolean);}
+function b5246Template(name){
+  var src=B5246.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b5246Swap(target,name,rough,metal){
+  var m=b5246Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material=m.material;
+  if(rough!=null)target.material.roughness=rough;
+  if(metal!=null)target.material.metalness=metal;
+  target.material.envMapIntensity=0.5;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b5246SwapGeo(target,name){
+  /* geometry only: JS recolours/textures these,
+     template vertex colours are near-white shading
+     multiplied by the material colour/map */
+  var m=b5246Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material.vertexColors=true;
+  target.material.needsUpdate=true;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b5246ApplyTemplates(){
+  if(B5246.state!=='ready')return;
+  var A=B5246.applied;
+  if(!A.bottle&&typeof BOTTLE152!=='undefined'
+     &&BOTTLE152.glass&&BOTTLE152.paper
+     &&BOTTLE152.cork){
+    var ok=b5246SwapGeo(BOTTLE152.glass,'dyn_bglass')
+      &&b5246Swap(BOTTLE152.paper,'dyn_bpaper',0.8,0)
+      &&b5246Swap(BOTTLE152.cork,'dyn_bcork',0.9,0);
+    if(ok)A.bottle=true;}
+  if(!A.kite&&typeof KITE158!=='undefined'
+     &&KITE158.kite&&KITE158.kite.children[1]
+     &&KITE158.tail){
+    var ok2=b5246Swap(KITE158.kite.children[1],
+        'dyn_spar',0.8,0)
+      &&b5246Swap(KITE158.tail,'dyn_ktail',0.7,0);
+    if(ok2){A.kite=true;
+      KITE158.tail.material.side=THREE.DoubleSide;}}
+  if(!A.vol&&typeof VOL167!=='undefined'&&VOL167.ball
+     &&b5246SwapGeo(VOL167.ball,'dyn_vball'))
+    A.vol=true;
+  if(!A.surf&&typeof SURF183!=='undefined'
+     &&SURF183.group&&SURF183.group.children[0]
+     &&b5246Swap(SURF183.group.children[0],
+        'dyn_sboard',0.55,0.03))
+    A.surf=true;
+  if(!A.cursor&&typeof SAND184!=='undefined'
+     &&SAND184.cursor
+     &&b5246Swap(SAND184.cursor,'dyn_cursor',0.45,0.05)){
+    SAND184.cursor.material.emissive=
+      new THREE.Color(0xff5f8f);
+    SAND184.cursor.material.emissiveIntensity=0.25;
+    A.cursor=true;}
+  if(!A.phone&&typeof PHONE191!=='undefined'
+     &&PHONE191.dial&&PHONE191.receiver){
+    var dm=b5246Template('dyn_dial');
+    var ok3=false;
+    if(dm){
+      dm.geometry.rotateX(Math.PI/2);
+      PHONE191.dial.geometry=dm.geometry;
+      PHONE191.dial.material=dm.material;
+      PHONE191.dial.material.roughness=0.6;
+      PHONE191.dial.material.metalness=0.05;
+      PHONE191.dial.material.envMapIntensity=0.5;
+      PHONE191.dial.castShadow=true;
+      ok3=b5246Swap(PHONE191.receiver,'dyn_recv',
+        0.55,0.05);}
+    if(ok3)A.phone=true;}
+  if(!A.map&&typeof MAP198!=='undefined'
+     &&MAP198.xmark&&MAP198.treasure
+     &&MAP198.treasure.children[0]){
+    var ok4=b5246Swap(MAP198.xmark,'dyn_xmark',0.7,0)
+      &&b5246SwapGeo(MAP198.treasure.children[0],
+        'dyn_treasure');
+    if(ok4)A.map=true;}
+  if(!A.piano&&typeof PIANO210!=='undefined'){
+    var km=b5246Template('dyn_key');
+    var pm=b5246Template('dyn_paw');
+    if(km&&pm){
+      B5246.keys=[];B5246.paws=[];
+      for(var i=0;i<8;i++){
+        var key=new THREE.Mesh(km.geometry.clone(),
+          km.material.clone());
+        key.material.roughness=0.6;
+        key.material.envMapIntensity=0.5;
+        key.castShadow=true;key.receiveShadow=true;
+        key.position.set(piano210KeyX(i),
+          PIANO210.gy+0.055,PIANO210.z+0.10);
+        key.visible=false;scene.add(key);
+        B5246.keys.push(key);
+        var paw=new THREE.Mesh(pm.geometry.clone(),
+          pm.material.clone());
+        paw.material.color.setHex(PIANO210.pawCols[i]);
+        paw.material.roughness=0.55;
+        paw.material.envMapIntensity=0.5;
+        paw.receiveShadow=true;
+        paw.position.set(piano210KeyX(i),
+          PIANO210.gy+0.104,PIANO210.z+0.34);
+        paw.visible=false;scene.add(paw);
+        B5246.paws.push(paw);}
+      A.piano=true;}}
+  if(!A.roll&&typeof ROLL214!=='undefined'
+     &&ROLL214.ballMesh&&ROLL214.ears&&ROLL214.inst){
+    var sm=b5246Template('dyn_rshell');
+    var ok5=b5246SwapGeo(ROLL214.ballMesh,'dyn_rball')
+      &&b5246Swap(ROLL214.ears,'dyn_ears',0.85,0);
+    if(ok5&&sm){
+      ROLL214.inst.geometry=sm.geometry;
+      ROLL214.inst.material.vertexColors=true;
+      ROLL214.inst.material.needsUpdate=true;
+      A.roll=true;}}}
+function interact246Load(){
+  if(B5246.state!=='idle')return;
+  B5246.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b5.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B5246.tpl['dyn_'+dm[1]]=o;o.visible=false;}});
+      B5246.tris=tris;B5246.meshes=meshes;
+      B5246.grp=g;B5246.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B5246.state='failed';
+        console.warn('interact-b5 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact246Update(){
+  if(B5246.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact246Load(); /* v0.10.246 preload, off the gate */
+  if(B5246.state!=='ready'||!B5246.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B5246.grp.parent)scene.remove(B5246.grp);
+    if(B5246.keys)B5246.keys.forEach(function(k){
+      k.visible=false;});
+    if(B5246.paws)B5246.paws.forEach(function(k){
+      k.visible=false;});
+    return;}
+  if(!B5246.grp.parent)scene.add(B5246.grp);
+  b5246OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b5246ApplyTemplates();
+  /* piano keys ride the JS sink offsets, and only
+     show while the piano group is in the scene */
+  if(B5246.keys&&typeof PIANO210!=='undefined'){
+    var show=!!PIANO210.inScene;
+    for(var i=0;i<8;i++){
+      var off=PIANO210.keyOff[i]||0;
+      B5246.keys[i].visible=show;
+      B5246.keys[i].position.y=PIANO210.gy+0.055+off;
+      B5246.paws[i].visible=show;
+      B5246.paws[i].position.y=PIANO210.gy+0.104+off;}}}
+window.__interact246Load=interact246Load;
+window.__b5246state=function(){
+  var old=b5246OldBodies();
+  return {state:B5246.state,tris:B5246.tris,
+    meshes:B5246.meshes,
+    inScene:!!(B5246.grp&&B5246.grp.parent),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B5246.tpl),
+    applied:Object.keys(B5246.applied)};};
+
+/* v0.10.247 Blender-isation batch B6 (west shore /
+   west lawn / southwest lawn, 14 items: fish136,
+   grill155, pa168, see172, tug173, taiko174,
+   surf196, bead201, tide205, bento209, hide219,
+   sort232, code236, slide238).  Static bodies are
+   assets/outdoor/interact-b6.glb
+   (blender/interact_b6.py, world coords baked, same
+   footprint/centre/facing; sort232/code236/slide238
+   baked in their group-rotated world frames).
+   Moving pieces are named dyn_* template nodes
+   cloned onto the JS logic meshes: rod butt+tip+
+   bobber, coals+flames+skewer, PA lamp, seesaw
+   plank, tug rope+flag, taiko drum+sticks, hero
+   surfboard+fin+stripe, bead needle+beads, tide
+   buoy+pointer, bento ring+fill, hide ears+paw
+   markers, sort items x9, code orbs, slide
+   tiles+pips.  Sign/board canvases, fish species
+   geos, keeper/actor cats stay JS; gameplay/
+   prompts/atlas/localStorage untouched, west path
+   unchanged, this batch does not relocate.  Own
+   fetch like interact246: never joins the loading
+   gate, starts once the gate is entered, retries
+   3x, old procedural bodies hidden only once the
+   GLB lands -- failure keeps them.  DoubleSide
+   sign canvases (pa168/see172/tug173/taiko174/
+   surf196/bead201/tide205) are single-sided now,
+   so the text no longer reads mirrored from
+   behind; front faces verified un-mirrored in the
+   v0.10.247 sign sweep (see README). */
+var B6247={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{}};
+function b6247OldBodies(){
+  var out=[];
+  if(typeof FISH136!=='undefined'&&FISH136.props)
+    out.push(FISH136.props);
+  if(typeof GRILL155!=='undefined'&&GRILL155.base)
+    out.push(GRILL155.base);
+  if(typeof PA168!=='undefined'&&PA168.body)
+    out.push(PA168.body);
+  if(typeof SEE172!=='undefined'&&SEE172.body)
+    out.push(SEE172.body);
+  if(typeof TUG173!=='undefined'&&TUG173.body)
+    out.push(TUG173.body);
+  if(typeof TAIKO174!=='undefined'&&TAIKO174.body)
+    out.push(TAIKO174.body);
+  if(typeof SURF196!=='undefined'&&SURF196.body)
+    out.push(SURF196.body);
+  if(typeof BEAD201!=='undefined'&&BEAD201.body)
+    out.push(BEAD201.body);
+  if(typeof TIDE205!=='undefined'&&TIDE205.body)
+    out.push(TIDE205.body);
+  if(typeof BENTO209!=='undefined'&&BENTO209.body)
+    out.push(BENTO209.body);
+  if(typeof HIDE219!=='undefined'&&HIDE219.body)
+    out.push(HIDE219.body);
+  if(typeof SORT232!=='undefined'&&SORT232.body)
+    out.push(SORT232.body);
+  if(typeof CODE236!=='undefined'&&CODE236.body)
+    out.push(CODE236.body);
+  if(typeof SLIDE238!=='undefined'&&SLIDE238.body)
+    out.push(SLIDE238.body);
+  return out.filter(Boolean);}
+function b6247Template(name){
+  var src=B6247.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b6247Swap(target,name,rough,metal){
+  var m=b6247Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material=m.material;
+  if(rough!=null)target.material.roughness=rough;
+  if(metal!=null)target.material.metalness=metal;
+  target.material.envMapIntensity=0.5;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b6247SwapGeo(target,name){
+  /* geometry only: JS recolours/textures these,
+     template vertex colours are near-white shading
+     multiplied by the material colour/map */
+  var m=b6247Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material.vertexColors=true;
+  target.material.needsUpdate=true;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b6247ApplyTemplates(){
+  if(B6247.state!=='ready')return;
+  var A=B6247.applied;
+  if(!A.fish&&typeof FISH136!=='undefined'
+     &&FISH136.rodPitch&&FISH136.rodPitch.children[0]
+     &&FISH136.rodTip&&FISH136.rodTip.children[0]
+     &&FISH136.bobber){
+    var ok=b6247Swap(FISH136.rodPitch.children[0],
+        'dyn_rodbutt',0.55,0.15)
+      &&b6247Swap(FISH136.rodTip.children[0],
+        'dyn_rodtip',0.55,0.15)
+      &&b6247Swap(FISH136.bobber,'dyn_bobber',0.4,0);
+    if(ok)A.fish=true;}
+  if(!A.grill&&typeof GRILL155!=='undefined'
+     &&GRILL155.coals&&GRILL155.flames
+     &&GRILL155.fishGrp&&GRILL155.fishGrp.children[1]){
+    var ok2=b6247SwapGeo(GRILL155.coals,'dyn_coals')
+      &&b6247SwapGeo(GRILL155.flames,'dyn_flames')
+      &&b6247Swap(GRILL155.fishGrp.children[1],
+        'dyn_skewer',0.7,0);
+    if(ok2)A.grill=true;}
+  if(!A.pa&&typeof PA168!=='undefined'&&PA168.lamp
+     &&b6247SwapGeo(PA168.lamp,'dyn_lamp'))
+    A.pa=true;
+  if(!A.see&&typeof SEE172!=='undefined'&&SEE172.plank
+     &&b6247Swap(SEE172.plank,'dyn_plank',0.75,0.02))
+    A.see=true;
+  if(!A.tug&&typeof TUG173!=='undefined'&&TUG173.rope
+     &&b6247Swap(TUG173.rope,'dyn_rope',0.9,0))
+    A.tug=true;
+  if(!A.taiko&&typeof TAIKO174!=='undefined'
+     &&TAIKO174.drum&&TAIKO174.sticks
+     &&TAIKO174.sticks.length===2){
+    var ok3=b6247Swap(TAIKO174.drum,'dyn_drum',0.62,0.02)
+      &&b6247Swap(TAIKO174.sticks[0],'dyn_stick',0.8,0)
+      &&b6247Swap(TAIKO174.sticks[1],'dyn_stick',0.8,0);
+    if(ok3)A.taiko=true;}
+  if(!A.surf&&typeof SURF196!=='undefined'
+     &&SURF196.board&&SURF196.board.children.length>=3){
+    var ok4=b6247SwapGeo(SURF196.board.children[0],
+        'dyn_surfboard')
+      &&b6247SwapGeo(SURF196.board.children[1],'dyn_sfin')
+      &&b6247Swap(SURF196.board.children[2],
+        'dyn_sstripe',0.5,0);
+    if(ok4)A.surf=true;}
+  if(!A.bead&&typeof BEAD201!=='undefined'
+     &&BEAD201.needle&&BEAD201.beads
+     &&BEAD201.beads.length===5){
+    var ok5=b6247Swap(BEAD201.needle,'dyn_needle',0.4,0.4);
+    for(var i=0;i<5&&ok5;i++)
+      ok5=b6247SwapGeo(BEAD201.beads[i],'dyn_bead');
+    if(ok5)A.bead=true;}
+  if(!A.tide&&typeof TIDE205!=='undefined'
+     &&TIDE205.buoy&&TIDE205.pointer){
+    var ok6=b6247Swap(TIDE205.buoy,'dyn_buoy',0.6,0.05)
+      &&b6247SwapGeo(TIDE205.pointer,'dyn_pointer');
+    if(ok6)A.tide=true;}
+  if(!A.bento&&typeof BENTO209!=='undefined'
+     &&BENTO209.ring&&BENTO209.fill){
+    var ok7=b6247SwapGeo(BENTO209.ring,'dyn_bring')
+      &&b6247SwapGeo(BENTO209.fill,'dyn_bfill');
+    if(ok7)A.bento=true;}
+  if(!A.hide&&typeof HIDE219!=='undefined'
+     &&HIDE219.ears&&HIDE219.paws){
+    var pm=b6247Template('dyn_pawmark');
+    var ok8=!!pm&&b6247SwapGeo(HIDE219.ears,'dyn_ears');
+    if(ok8){HIDE219.paws.geometry=pm.geometry;
+      HIDE219.paws.material.vertexColors=true;
+      HIDE219.paws.material.needsUpdate=true;
+      A.hide=true;}}
+  if(!A.sort&&typeof SORT232!=='undefined'
+     &&SORT232.items&&SORT232.items.length===9){
+    var ok9=true;
+    for(var ci=0;ci<3&&ok9;ci++)
+      for(var si=0;si<3&&ok9;si++)
+        ok9=b6247Swap(SORT232.items[ci*3+si],
+          'dyn_item'+ci+si,0.55,0.02);
+    if(ok9)A.sort=true;}
+  if(!A.code&&typeof CODE236!=='undefined'&&CODE236.orbs){
+    var om=b6247Template('dyn_orb');
+    if(om){CODE236.orbs.geometry=om.geometry;
+      CODE236.orbs.material.vertexColors=true;
+      CODE236.orbs.material.needsUpdate=true;
+      A.code=true;}}
+  if(!A.slide&&typeof SLIDE238!=='undefined'
+     &&SLIDE238.tiles&&SLIDE238.pips){
+    var tm=b6247Template('dyn_tile');
+    var qm=b6247Template('dyn_pip');
+    if(tm&&qm){SLIDE238.tiles.geometry=tm.geometry;
+      SLIDE238.tiles.material.vertexColors=true;
+      SLIDE238.tiles.material.needsUpdate=true;
+      SLIDE238.pips.geometry=qm.geometry;
+      SLIDE238.pips.material.vertexColors=true;
+      SLIDE238.pips.material.needsUpdate=true;
+      A.slide=true;}}}
+function interact247Load(){
+  if(B6247.state!=='idle')return;
+  B6247.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b6.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B6247.tpl['dyn_'+dm[1]]=o;o.visible=false;}});
+      B6247.tris=tris;B6247.meshes=meshes;
+      B6247.grp=g;B6247.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B6247.state='failed';
+        console.warn('interact-b6 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact247Update(){
+  if(B6247.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact247Load(); /* v0.10.247 preload, off the gate */
+  if(B6247.state!=='ready'||!B6247.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B6247.grp.parent)scene.remove(B6247.grp);
+    return;}
+  if(!B6247.grp.parent)scene.add(B6247.grp);
+  b6247OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b6247ApplyTemplates();}
+window.__interact247Load=interact247Load;
+window.__b6247state=function(){
+  var old=b6247OldBodies();
+  return {state:B6247.state,tris:B6247.tris,
+    meshes:B6247.meshes,
+    inScene:!!(B6247.grp&&B6247.grp.parent),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B6247.tpl),
+    applied:Object.keys(B6247.applied)};};
+
+
+/* v0.10.248 Blender-isation batch B7 (north shore /
+   backyard / northeast, 14 items: laun169, ham171,
+   radio181, cairn185, yarn194, wind195, star199,
+   puzzle200, sundial212, spool220, bug221, bal222,
+   lant234, pin240).  Static bodies are
+   assets/outdoor/interact-b7.glb
+   (blender/interact_b7.py, world coords baked, same
+   footprint/centre/facing; pin240 playfield baked
+   with its pf tilt).  Moving pieces are named dyn_*
+   template nodes cloned onto the JS logic meshes:
+   laundry stack, hammock ropes, radio needle,
+   cairn stone, yarn ball, windsock, telescope tube,
+   puzzle glow, sundial needle+marker, bobbins+
+   spool+kite tail, insect+wings+net frame+jar,
+   pump handle+balloon, lantern glow+highlight,
+   pinball bumpers+lamps+flippers+gate+plunger+ball.
+   Sign/dial/cloth/kite canvases, keeper/actor cats
+   stay JS; gameplay/prompts/atlas/localStorage
+   untouched, north path unchanged, this batch does
+   not relocate.  Own fetch like interact247: never
+   joins the loading gate, starts once the gate is
+   entered, retries 3x, old procedural bodies hidden
+   only once the GLB lands -- failure keeps them.
+   DoubleSide sign canvases (laun169/ham171/
+   radio181/cairn185/yarn194/wind195/star199/
+   puzzle200) are single-sided now, so the text no
+   longer reads mirrored from behind; front faces
+   read correctly without flip-U (v0.10.247 sweep). */
+var B7248={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{}};
+function b7248OldBodies(){
+  var out=[];
+  if(typeof LAUN169!=='undefined'&&LAUN169.body)
+    out.push(LAUN169.body);
+  if(typeof HAM171!=='undefined'&&HAM171.body)
+    out.push(HAM171.body);
+  if(typeof RADIO181!=='undefined'&&RADIO181.body)
+    out.push(RADIO181.body);
+  if(typeof CAIRN185!=='undefined'&&CAIRN185.body)
+    out.push(CAIRN185.body);
+  if(typeof YARN194!=='undefined'&&YARN194.body)
+    out.push(YARN194.body);
+  if(typeof WIND195!=='undefined'&&WIND195.body)
+    out.push(WIND195.body);
+  if(typeof STAR199!=='undefined'&&STAR199.body)
+    out.push(STAR199.body);
+  if(typeof PUZZLE200!=='undefined'&&PUZZLE200.body)
+    out.push(PUZZLE200.body);
+  if(typeof SUNDIAL212!=='undefined'&&SUNDIAL212.body)
+    out.push(SUNDIAL212.body);
+  if(typeof SPOOL220!=='undefined'&&SPOOL220.body)
+    out.push(SPOOL220.body);
+  if(typeof BUG221!=='undefined'&&BUG221.body)
+    out.push(BUG221.body);
+  if(typeof BAL222!=='undefined'&&BAL222.body)
+    out.push(BAL222.body);
+  if(typeof LANT234!=='undefined'&&LANT234.body)
+    out.push(LANT234.body);
+  if(typeof PIN240!=='undefined'&&PIN240.body)
+    out.push(PIN240.body);
+  if(typeof PIN240!=='undefined'&&PIN240.pfBody)
+    out.push(PIN240.pfBody);
+  return out.filter(Boolean);}
+function b7248Template(name){
+  var src=B7248.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b7248Swap(target,name,rough,metal){
+  var m=b7248Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material=m.material;
+  if(rough!=null)target.material.roughness=rough;
+  if(metal!=null)target.material.metalness=metal;
+  target.material.envMapIntensity=0.5;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b7248SwapGeo(target,name){
+  /* geometry only: JS recolours/textures these,
+     template vertex colours are near-white shading
+     multiplied by the material colour/map */
+  var m=b7248Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material.vertexColors=true;
+  target.material.needsUpdate=true;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b7248ApplyTemplates(){
+  if(B7248.state!=='ready')return;
+  var A=B7248.applied;
+  if(!A.laun&&typeof LAUN169!=='undefined'
+     &&LAUN169.stack
+     &&b7248Swap(LAUN169.stack,'dyn_stack',0.9,0))
+    A.laun=true;
+  if(!A.ham&&typeof HAM171!=='undefined'&&HAM171.ropes
+     &&b7248Swap(HAM171.ropes,'dyn_ropes',0.9,0))
+    A.ham=true;
+  if(!A.radio&&typeof RADIO181!=='undefined'
+     &&RADIO181.needle
+     &&b7248SwapGeo(RADIO181.needle,'dyn_rneedle'))
+    A.radio=true;
+  if(!A.cairn&&typeof CAIRN185!=='undefined'
+     &&CAIRN185.stone
+     &&b7248Swap(CAIRN185.stone,'dyn_cairnstone',0.7,0.03))
+    A.cairn=true;
+  if(!A.yarn&&typeof YARN194!=='undefined'&&YARN194.ball
+     &&b7248SwapGeo(YARN194.ball,'dyn_yarnball'))
+    A.yarn=true;
+  if(!A.wind&&typeof WIND195!=='undefined'&&WIND195.sock
+     &&b7248SwapGeo(WIND195.sock,'dyn_sock'))
+    A.wind=true;
+  if(!A.star&&typeof STAR199!=='undefined'&&STAR199.tube
+     &&b7248Swap(STAR199.tube,'dyn_tube',0.45,0.35))
+    A.star=true;
+  if(!A.puzzle&&typeof PUZZLE200!=='undefined'
+     &&PUZZLE200.glow
+     &&b7248SwapGeo(PUZZLE200.glow,'dyn_pglow'))
+    A.puzzle=true;
+  if(!A.sundial&&typeof SUNDIAL212!=='undefined'
+     &&SUNDIAL212.needle&&SUNDIAL212.marker){
+    var ok=b7248SwapGeo(SUNDIAL212.needle,'dyn_sneedle')
+      &&b7248SwapGeo(SUNDIAL212.marker,'dyn_smarker');
+    if(ok)A.sundial=true;}
+  if(!A.spool&&typeof SPOOL220!=='undefined'
+     &&SPOOL220.bobbins&&SPOOL220.bobbins.length===3
+     &&SPOOL220.spool&&SPOOL220.kite
+     &&SPOOL220.kite.children[1]){
+    var ok2=true;
+    for(var i=0;i<3&&ok2;i++)
+      ok2=b7248SwapGeo(SPOOL220.bobbins[i],
+        'dyn_bobbin'+i);
+    ok2=ok2&&b7248Swap(SPOOL220.spool,'dyn_spool',0.75,0.03)
+      &&b7248Swap(SPOOL220.kite.children[1],
+        'dyn_kitetail',0.8,0);
+    if(ok2)A.spool=true;}
+  if(!A.bug&&typeof BUG221!=='undefined'&&BUG221.insect
+     &&BUG221.wings&&BUG221.net
+     &&BUG221.net.children[0]&&BUG221.jar){
+    var ok3=b7248SwapGeo(BUG221.insect,'dyn_insect')
+      &&b7248SwapGeo(BUG221.wings,'dyn_wings')
+      &&b7248Swap(BUG221.net.children[0],
+        'dyn_netframe',0.7,0.02)
+      &&b7248SwapGeo(BUG221.jar,'dyn_jar');
+    if(ok3)A.bug=true;}
+  if(!A.bal&&typeof BAL222!=='undefined'&&BAL222.handle
+     &&BAL222.balloon){
+    var ok4=b7248Swap(BAL222.handle,'dyn_handle',0.7,0.05)
+      &&b7248SwapGeo(BAL222.balloon,'dyn_balloon');
+    if(ok4)A.bal=true;}
+  if(!A.lant&&typeof LANT234!=='undefined'&&LANT234.glow
+     &&LANT234.hi){
+    var ok5=b7248SwapGeo(LANT234.glow,'dyn_lantglow')
+      &&b7248SwapGeo(LANT234.hi,'dyn_lanthi');
+    if(ok5)A.lant=true;}
+  if(!A.pin&&typeof PIN240!=='undefined'&&PIN240.bumpers
+     &&PIN240.lamps&&PIN240.flipMeshL&&PIN240.flipMeshR
+     &&PIN240.gateMesh&&PIN240.plunger&&PIN240.ballMesh){
+    var ok6=b7248SwapGeo(PIN240.bumpers,'dyn_bumper')
+      &&b7248SwapGeo(PIN240.lamps,'dyn_pinlamp')
+      &&b7248Swap(PIN240.flipMeshL,'dyn_flipL',0.5,0.03)
+      &&b7248Swap(PIN240.flipMeshR,'dyn_flipR',0.5,0.03)
+      &&b7248SwapGeo(PIN240.gateMesh,'dyn_gate')
+      &&b7248SwapGeo(PIN240.plunger,'dyn_plunger')
+      &&b7248SwapGeo(PIN240.ballMesh,'dyn_pinball');
+    if(ok6)A.pin=true;}}
+function interact248Load(){
+  if(B7248.state!=='idle')return;
+  B7248.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b7.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B7248.tpl['dyn_'+dm[1]]=o;o.visible=false;}});
+      B7248.tris=tris;B7248.meshes=meshes;
+      B7248.grp=g;B7248.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B7248.state='failed';
+        console.warn('interact-b7 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact248Update(){
+  if(B7248.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact248Load(); /* v0.10.248 preload, off the gate */
+  if(B7248.state!=='ready'||!B7248.grp)return;
+  if(typeof CITY207!=='undefined'&&CITY207.active){
+    if(B7248.grp.parent)scene.remove(B7248.grp);
+    return;}
+  if(!B7248.grp.parent)scene.add(B7248.grp);
+  b7248OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b7248ApplyTemplates();}
+window.__interact248Load=interact248Load;
+window.__b7248state=function(){
+  var old=b7248OldBodies();
+  return {state:B7248.state,tris:B7248.tris,
+    meshes:B7248.meshes,
+    inScene:!!(B7248.grp&&B7248.grp.parent),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B7248.tpl),
+    applied:Object.keys(B7248.applied)};};
+
+
+
+/* v0.10.249 Blender-isation batch B8 (city avenue /
+   park / harbour, 9 items: v207 store/tower/busker
+   stage, v208 bus stop + double-decker bus, v211
+   ferry board + ferry, v215 picnic, v217 dock
+   sorting, v223 frisbee, v224 crossing).  Static
+   bodies are assets/outdoor/interact-b8.glb
+   (blender/interact_b8.py, world coords baked, same
+   footprint/centre/facing, zone x material buckets)
+   added to the CITY group only, so the v207 island
+   unload detaches them with the city and they never
+   leak onto the mute island.  The bus and ferry are
+   multi-material dyn_bus/dyn_ferry node groups cloned
+   into the JS vehicle groups (whole-vehicle motion
+   stays logic-driven: bus driving/door/wheels, ferry
+   sailing/plank); other moving pieces are dyn_*
+   template nodes cloned onto the JS logic meshes:
+   bus door/wheels, gangplank, captain hat, picnic
+   lid/food/ants/crumbs/sugar, dock trolley/net/
+   catch items/sorted pile, frisbee disc, signal
+   lamps, mini cars.  Sign/route canvases and keeper/
+   passenger/actor cats stay JS; gameplay/prompts/
+   atlas/localStorage untouched, avenue/crosswalk
+   clear, this batch does not relocate.  Own fetch
+   like city239Load: never joins the loading gate,
+   starts once the gate is entered or the tunnel is
+   running, retries 3x, old procedural bodies hidden
+   only once the GLB lands -- failure keeps them.
+   Sign canvases are single-sided already, fronts
+   read correctly without flip-U (v0.10.247 sweep);
+   the GLB only adds frames. */
+var B8249={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},tplBus:[],tplFerry:[],applied:{}};
+function b8249OldBodies(){
+  var out=[];
+  if(typeof CITY207!=='undefined'){
+    if(CITY207.fbStage)out.push(CITY207.fbStage);
+    if(CITY207.fbStore)out.push(CITY207.fbStore);
+    if(CITY207.fbTower)out.push(CITY207.fbTower);}
+  if(typeof BUS208!=='undefined'&&BUS208.body)
+    out.push(BUS208.body);
+  if(typeof BUS208!=='undefined'&&BUS208.busBody)
+    out.push(BUS208.busBody);
+  if(typeof FERRY211!=='undefined'&&FERRY211.body)
+    out.push(FERRY211.body);
+  if(typeof FERRY211!=='undefined'&&FERRY211.ferryBody)
+    out.push(FERRY211.ferryBody);
+  if(typeof PICNIC215!=='undefined'&&PICNIC215.body)
+    out.push(PICNIC215.body);
+  if(typeof DOCK217!=='undefined'&&DOCK217.body)
+    out.push(DOCK217.body);
+  if(typeof FRIS223!=='undefined'&&FRIS223.body)
+    out.push(FRIS223.body);
+  if(typeof CROSS224!=='undefined'&&CROSS224.body)
+    out.push(CROSS224.body);
+  return out.filter(Boolean);}
+function b8249Template(name){
+  var src=B8249.tpl[name];
+  if(!src)return null;
+  var m=new THREE.Mesh(src.geometry.clone(),
+    src.material.clone());
+  m.geometry.translate(0,10,0); /* templates park y=-10 */
+  m.castShadow=true;m.receiveShadow=true;
+  return m;}
+function b8249Swap(target,name,rough,metal){
+  var m=b8249Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material=m.material;
+  if(rough!=null)target.material.roughness=rough;
+  if(metal!=null)target.material.metalness=metal;
+  target.material.envMapIntensity=0.5;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b8249SwapGeo(target,name){
+  /* geometry only: JS recolours/tints these, template
+     vertex colours multiply the material colour */
+  var m=b8249Template(name);
+  if(!target||!m)return false;
+  target.geometry=m.geometry;
+  target.material.vertexColors=true;
+  target.material.needsUpdate=true;
+  target.castShadow=true;target.receiveShadow=true;
+  return true;}
+function b8249CloneGroup(list,parent){
+  var g=new THREE.Group();
+  list.forEach(function(src){
+    var m=new THREE.Mesh(src.geometry,src.material);
+    m.castShadow=true;m.receiveShadow=true;
+    g.add(m);});
+  parent.add(g);return g;}
+function b8249ApplyTemplates(){
+  if(B8249.state!=='ready')return;
+  var A=B8249.applied;
+  if(!A.bus&&typeof BUS208!=='undefined'&&BUS208.built
+     &&BUS208.bus&&B8249.tplBus.length
+     &&BUS208.doorMesh&&BUS208.wheels.length===2){
+    b8249CloneGroup(B8249.tplBus,BUS208.bus);
+    var ok=b8249Swap(BUS208.doorMesh,'dyn_busdoor',
+      0.55,0.05);
+    BUS208.wheels.forEach(function(ax){
+      ax.children.forEach(function(wh){
+        ok=b8249SwapGeo(wh,'dyn_buswheel')&&ok;});});
+    if(ok)A.bus=true;}
+  if(!A.ferry&&typeof FERRY211!=='undefined'
+     &&FERRY211.built&&FERRY211.ferryInner
+     &&B8249.tplFerry.length&&FERRY211.plankMesh
+     &&FERRY211.plankMesh.children[0]
+     &&FERRY211.captainHat){
+    b8249CloneGroup(B8249.tplFerry,FERRY211.ferryInner);
+    var ok2=b8249Swap(FERRY211.plankMesh.children[0],
+        'dyn_plank',0.85,0)
+      &&b8249SwapGeo(FERRY211.captainHat,'dyn_hat');
+    if(ok2)A.ferry=true;}
+  if(!A.picnic&&typeof PICNIC215!=='undefined'
+     &&PICNIC215.built&&PICNIC215.lidMesh
+     &&PICNIC215.food&&PICNIC215.antInst
+     &&PICNIC215.crumbInst&&PICNIC215.sugarInst){
+    var ok3=b8249Swap(PICNIC215.lidMesh,'dyn_lid',
+        0.8,0.02)
+      &&b8249SwapGeo(PICNIC215.food,'dyn_food')
+      &&b8249SwapGeo(PICNIC215.antInst,'dyn_ant')
+      &&b8249SwapGeo(PICNIC215.crumbInst,'dyn_crumb')
+      &&b8249SwapGeo(PICNIC215.sugarInst,'dyn_sugar');
+    if(ok3)A.picnic=true;}
+  if(!A.dock&&typeof DOCK217!=='undefined'
+     &&DOCK217.built&&DOCK217.trolley&&DOCK217.net
+     &&DOCK217.itemFish&&DOCK217.itemShell
+     &&DOCK217.itemCan&&DOCK217.sortedInst){
+    var ok4=b8249Swap(DOCK217.trolley,'dyn_trolley',
+        0.7,0.05)
+      &&b8249Swap(DOCK217.net,'dyn_net',0.9,0)
+      &&b8249Swap(DOCK217.itemFish,'dyn_itemfish',
+        0.5,0.05)
+      &&b8249Swap(DOCK217.itemShell,'dyn_itemshell',
+        0.55,0.02)
+      &&b8249Swap(DOCK217.itemCan,'dyn_itemcan',
+        0.5,0.2)
+      &&b8249SwapGeo(DOCK217.sortedInst,'dyn_sorted');
+    if(ok4)A.dock=true;}
+  if(!A.fris&&typeof FRIS223!=='undefined'
+     &&FRIS223.built&&FRIS223.disc
+     &&b8249SwapGeo(FRIS223.disc,'dyn_disc'))
+    A.fris=true;
+  if(!A.cross&&typeof CROSS224!=='undefined'
+     &&CROSS224.built&&CROSS224.lamps.red
+     &&CROSS224.cars.length===6){
+    var ok5=b8249SwapGeo(CROSS224.lamps.red,'dyn_lamp0')
+      &&b8249SwapGeo(CROSS224.lamps.yellow,'dyn_lamp1')
+      &&b8249SwapGeo(CROSS224.lamps.green,'dyn_lamp2');
+    CROSS224.cars.forEach(function(c){
+      ok5=b8249SwapGeo(c.mesh,'dyn_car')&&ok5;});
+    if(ok5)A.cross=true;}}
+function interact249Load(){
+  if(B8249.state!=='idle')return;
+  B8249.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b8.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){
+          if(dm[1]==='bus')B8249.tplBus.push(o);
+          else if(dm[1]==='ferry')B8249.tplFerry.push(o);
+          else B8249.tpl['dyn_'+dm[1]]=o;
+          o.visible=false;}});
+      B8249.tris=tris;B8249.meshes=meshes;
+      B8249.grp=g;B8249.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B8249.state='failed';
+        console.warn('interact-b8 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact249Update(){
+  if(B8249.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact249Load(); /* v0.10.249 preload, off the gate */
+  if(B8249.state!=='ready'||!B8249.grp)return;
+  if(typeof CITY207==='undefined'||!CITY207.grp)return;
+  /* city group only: never added to the scene root,
+     so the mute island never shows city props */
+  if(B8249.grp.parent!==CITY207.grp)
+    CITY207.grp.add(B8249.grp);
+  b8249OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b8249ApplyTemplates();}
+window.__interact249Load=interact249Load;
+window.__b8249state=function(){
+  var old=b8249OldBodies();
+  return {state:B8249.state,tris:B8249.tris,
+    meshes:B8249.meshes,
+    inCityGroup:!!(B8249.grp&&typeof CITY207!=='undefined'
+      &&B8249.grp.parent===CITY207.grp),
+    inScene:!!(B8249.grp&&typeof CITY207!=='undefined'
+      &&CITY207.active&&B8249.grp.parent===CITY207.grp),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    tplBus:B8249.tplBus.length,
+    tplFerry:B8249.tplFerry.length,
+    templates:Object.keys(B8249.tpl),
+    applied:Object.keys(B8249.applied)};};
+
+
+/* v0.10.250 Blender-isation batch B9 (city north rim
+   / south promenade / east avenue, 10 items: v225
+   bowling, v226 pipe workshop, v227 match cards,
+   v228 post route, v229 paint mix, v230 tilt maze,
+   v231 elevator, v233 water jugs, v235 hanoi, v237
+   coin balance -- last batch, all 101 interactions
+   now Blender-bodied).  Static bodies are
+   assets/outdoor/interact-b9.glb
+   (blender/interact_b9.py, world coords baked, same
+   footprint/centre/facing, zone x material buckets)
+   added to the CITY group only, so the v207 island
+   unload detaches them with the city and they never
+   leak onto the mute island.  Moving pieces are
+   dyn_* template nodes cloned onto the JS logic
+   meshes (geometry only; JS materials keep their
+   tints/instance colours): pins/ball/aim arrow,
+   valve wheel/pipe tiles/jets, match cards, route
+   stones, paint discs, maze boards/ball, elevator
+   glass/cabin/parcels/lamps, water glass/columns,
+   hanoi discs, coins/beam/piles.  Sign canvases and
+   keeper cats stay JS; gameplay/prompts/atlas/
+   localStorage untouched, avenue/promenade clear,
+   this batch does not relocate (north-rim crowding
+   waits for the repositioning phase).  Own fetch
+   like city239Load: never joins the loading gate,
+   starts once the gate is entered or the tunnel is
+   running, retries 3x, old procedural bodies hidden
+   only once the GLB lands -- failure keeps them.
+   Sign canvases are single-sided already, fronts
+   read correctly without flip-U (v0.10.247 sweep);
+   the GLB only adds frames. */
+var B9250={state:'idle',grp:null,tris:0,meshes:0,
+  tpl:{},applied:{}};
+function b9250OldBodies(){
+  var out=[];
+  [typeof BOWL225!=='undefined'?BOWL225:null,
+   typeof PIPE226!=='undefined'?PIPE226:null,
+   typeof MATCH227!=='undefined'?MATCH227:null,
+   typeof ROUTE228!=='undefined'?ROUTE228:null,
+   typeof MIX229!=='undefined'?MIX229:null,
+   typeof TILT230!=='undefined'?TILT230:null,
+   typeof ELEV231!=='undefined'?ELEV231:null,
+   typeof WATER233!=='undefined'?WATER233:null,
+   typeof HANOI235!=='undefined'?HANOI235:null,
+   typeof COIN237!=='undefined'?COIN237:null]
+  .forEach(function(F){if(F&&F.body)out.push(F.body);});
+  return out;}
+function b9250Geo(name){
+  var src=B9250.tpl[name];
+  if(!src)return null;
+  var g=src.geometry.clone();
+  g.translate(0,10,0); /* templates park y=-10 */
+  return g;}
+function b9250SwapGeo(target,name,keepShadow){
+  /* geometry only: JS recolours/tints these, template
+     vertex colours multiply the material colour */
+  var g=b9250Geo(name);
+  if(!target||!g)return false;
+  target.geometry=g;
+  target.material.vertexColors=true;
+  target.material.needsUpdate=true;
+  if(!keepShadow){
+    target.castShadow=true;target.receiveShadow=true;}
+  return true;}
+function b9250ApplyTemplates(){
+  if(B9250.state!=='ready')return;
+  var A=B9250.applied;
+  if(!A.bowl&&typeof BOWL225!=='undefined'
+     &&BOWL225.built&&BOWL225.pins.length===10
+     &&BOWL225.ballMesh&&BOWL225.arrow){
+    var ok=true;
+    BOWL225.pins.forEach(function(m){
+      ok=b9250SwapGeo(m,'dyn_pin')&&ok;});
+    ok=b9250SwapGeo(BOWL225.ballMesh,'dyn_bball')&&ok;
+    ok=b9250SwapGeo(BOWL225.arrow,'dyn_arrow',true)&&ok;
+    if(ok)A.bowl=true;}
+  if(!A.pipe&&typeof PIPE226!=='undefined'
+     &&PIPE226.built&&PIPE226.wheel&&PIPE226.jets
+     &&PIPE226.tiles.length===9){
+    var gs=b9250Geo('dyn_tileS'),ge=b9250Geo('dyn_tileE');
+    var ok2=!!(gs&&ge)
+      &&b9250SwapGeo(PIPE226.wheel,'dyn_wheel')
+      &&b9250SwapGeo(PIPE226.jets,'dyn_jets',true);
+    if(ok2){PIPE226.geoS=gs;PIPE226.geoE=ge;
+      PIPE226.tiles.forEach(function(t){
+        if(t.mesh)t.mesh.geometry=
+          t.type==='S'?gs:ge;});
+      A.pipe=true;}}
+  if(!A.match&&typeof MATCH227!=='undefined'
+     &&MATCH227.built&&MATCH227.cards.length===12){
+    var geos=[],ok3=true;
+    for(var i=0;i<6;i++){
+      var g=b9250Geo('dyn_card'+i);
+      if(!g)ok3=false;geos.push(g);}
+    if(ok3){MATCH227.geos=geos;
+      MATCH227.cards.forEach(function(c){
+        if(c.mesh)c.mesh.geometry=geos[c.sym];});
+      A.match=true;}}
+  if(!A.route&&typeof ROUTE228!=='undefined'
+     &&ROUTE228.built&&ROUTE228.stones.length===20){
+    var geos2=[],ok4=true;
+    for(var j=0;j<6;j++){
+      var g2=b9250Geo('dyn_stone'+j);
+      if(!g2)ok4=false;geos2.push(g2);}
+    if(ok4){ROUTE228.geos=geos2;
+      if(typeof route228SyncStones==='function')
+        route228SyncStones();
+      A.route=true;}}
+  if(!A.mix&&typeof MIX229!=='undefined'
+     &&MIX229.built&&MIX229.paint&&MIX229.sample){
+    if(b9250SwapGeo(MIX229.paint,'dyn_paint')
+       &&b9250SwapGeo(MIX229.sample,'dyn_sample'))
+      A.mix=true;}
+  if(!A.tilt&&typeof TILT230!=='undefined'
+     &&TILT230.built&&TILT230.boards.length===6
+     &&TILT230.ballMesh){
+    var ok5=b9250SwapGeo(TILT230.ballMesh,'dyn_tball');
+    TILT230.boards.forEach(function(b,i){
+      ok5=b9250SwapGeo(b,'dyn_board'+i)&&ok5;});
+    if(ok5)A.tilt=true;}
+  if(!A.elev&&typeof ELEV231!=='undefined'
+     &&ELEV231.built&&ELEV231.cabin&&ELEV231.lamps
+     &&ELEV231.pkgMeshes.length===5){
+    var ok6=b9250SwapGeo(ELEV231.cabin,'dyn_cabin')
+      &&b9250SwapGeo(ELEV231.lamps,'dyn_elamp');
+    ELEV231.pkgMeshes.forEach(function(m){
+      ok6=b9250SwapGeo(m,'dyn_pkg')&&ok6;});
+    if(ELEV231.glass)
+      ok6=b9250SwapGeo(ELEV231.glass,'dyn_eglass',true)
+        &&ok6;
+    if(ok6)A.elev=true;}
+  if(!A.water&&typeof WATER233!=='undefined'
+     &&WATER233.built&&WATER233.glass
+     &&WATER233.waterA&&WATER233.waterB){
+    if(b9250SwapGeo(WATER233.glass,'dyn_wglass',true)
+       &&b9250SwapGeo(WATER233.waterA,'dyn_waterA',true)
+       &&b9250SwapGeo(WATER233.waterB,'dyn_waterB',true))
+      A.water=true;}
+  if(!A.hanoi&&typeof HANOI235!=='undefined'
+     &&HANOI235.built&&HANOI235.discs.length===4){
+    var ok7=true;
+    HANOI235.discs.forEach(function(m,i){
+      ok7=b9250SwapGeo(m,'dyn_disc'+i)&&ok7;});
+    if(ok7)A.hanoi=true;}
+  if(!A.coin&&typeof COIN237!=='undefined'
+     &&COIN237.built&&COIN237.coins&&COIN237.beam
+     &&COIN237.pileL&&COIN237.pileR){
+    if(b9250SwapGeo(COIN237.coins,'dyn_coin')
+       &&b9250SwapGeo(COIN237.beam,'dyn_beam')
+       &&b9250SwapGeo(COIN237.pileL,'dyn_pile')
+       &&b9250SwapGeo(COIN237.pileR,'dyn_pile'))
+      A.coin=true;}}
+function interact250Load(){
+  if(B9250.state!=='idle')return;
+  B9250.state='loading';
+  var attempt=0;
+  function tryOnce(){
+    fetch(OUTDOOR_BASE+'interact-b9.glb').then(function(r){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(resolve,reject){
+        new THREE.GLTFLoader().parse(buf,'',resolve,reject);});
+    }).then(function(gltf){
+      var g=gltf.scene,tris=0,meshes=0;
+      g.traverse(function(o){
+        if(!o.isMesh)return;
+        meshes++;
+        var geo=o.geometry;
+        tris+=Math.round((geo.index?geo.index.count:
+          geo.attributes.position.count)/3);
+        var mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(function(m){
+          m.envMapIntensity=/Glass/.test(m.name)?1.0:0.5;});
+        o.castShadow=true;o.receiveShadow=true;
+        var dm=/dyn_(\w+)_/.exec(o.name||'');
+        if(dm){B9250.tpl['dyn_'+dm[1]]=o;
+          o.visible=false;}});
+      B9250.tris=tris;B9250.meshes=meshes;
+      B9250.grp=g;B9250.state='ready';
+    }).catch(function(e){
+      if(++attempt<3){
+        setTimeout(tryOnce,700*Math.pow(2,attempt-1));}
+      else{B9250.state='failed';
+        console.warn('interact-b9 failed, old bodies kept',
+          e&&e.message||e);}});}
+  tryOnce();}
+function interact250Update(){
+  if(B9250.state==='idle'&&
+     typeof loadGateEntered==='function'&&loadGateEntered())
+    interact250Load(); /* v0.10.250 preload, off the gate */
+  if(B9250.state!=='ready'||!B9250.grp)return;
+  if(typeof CITY207==='undefined'||!CITY207.grp)return;
+  /* city group only: never added to the scene root,
+     so the mute island never shows city props */
+  if(B9250.grp.parent!==CITY207.grp)
+    CITY207.grp.add(B9250.grp);
+  b9250OldBodies().forEach(function(o){
+    if(o&&o.visible)o.visible=false;});
+  b9250ApplyTemplates();}
+window.__interact250Load=interact250Load;
+window.__b9250state=function(){
+  var old=b9250OldBodies();
+  return {state:B9250.state,tris:B9250.tris,
+    meshes:B9250.meshes,
+    inCityGroup:!!(B9250.grp&&typeof CITY207!=='undefined'
+      &&B9250.grp.parent===CITY207.grp),
+    inScene:!!(B9250.grp&&typeof CITY207!=='undefined'
+      &&CITY207.active&&B9250.grp.parent===CITY207.grp),
+    oldBuilt:old.length,
+    oldHidden:old.filter(function(o){
+      return !o.visible;}).length,
+    templates:Object.keys(B9250.tpl),
+    applied:Object.keys(B9250.applied)};};
+
 function city207Swap(){
   var C=CITY207;
   city207Build();
@@ -27944,6 +29748,8 @@ function city207Update(dt){
   if(C.b239==='idle'&&(U.active||
      (typeof loadGateEntered==='function'&&loadGateEntered())))
     city239Load(); /* v0.10.239 preload, off the gate */
+    interact249Load(); /* v0.10.249 preload, off the gate */
+    interact250Load(); /* v0.10.250 preload, off the gate */
   if(C.msgEl&&performance.now()>C.msgUntil)
     C.msgEl.style.opacity='0';
   /* swap islands mid-tunnel, curtain opaque */
@@ -28154,7 +29960,7 @@ function bus208Build(grp){
   [[3.55,12.35],[3.95,12.6],[3.6,12.9]].forEach(
     function(p){
       bx.push([p[0],0.045,p[1],0.2,0.03,0.26,0xe2543e]);});
-  grp.add(bus208Mesh(bx));
+  B.body=bus208Mesh(bx);grp.add(B.body);
   function rect(x0,z0,x1,z1){
     CITY207.cityColliders.push([50+x0/SX,50+z0/SZ,
       50+x1/SX,50+z1/SZ]);}
@@ -28232,7 +30038,7 @@ function bus208Build(grp){
   [-1.03,1.03].forEach(function(px2){
     bb.push([px2,0.62,-1.6,0.03,0.3,0.36,0xe2543e]);
     bb.push([px2,0.62,0.9,0.03,0.3,0.36,0xe2543e]);});
-  bus.add(bus208Mesh(bb));
+  B.busBody=bus208Mesh(bb);bus.add(B.busBody);
   B.doorMesh=new THREE.Mesh(
     new THREE.BoxGeometry(0.06,1.05,0.95),
     new THREE.MeshStandardMaterial({color:0x247a8f,
@@ -28808,7 +30614,7 @@ function ferry211Build(grp){
   /* gangplank hinge posts */
   [39.45,40.55].forEach(function(pz){
     bx.push([-28.55,0.85,pz,0.14,0.7,0.14,0x5a3f2a]);});
-  grp.add(bus208Mesh(bx));
+  F.body=bus208Mesh(bx);grp.add(F.body);
   function rect(x0,z0,x1,z1){
     CITY207.cityColliders.push([50+x0/SX,50+z0/SZ,
       50+x1/SX,50+z1/SZ]);}
@@ -28923,7 +30729,7 @@ function ferry211Build(grp){
   [[-1.63,0.15,2.6],[-1.63,0.15,0.6],[-1.63,0.15,-1.6]
   ].forEach(function(p){
     fb.push([p[0],p[1],p[2],0.03,0.34,0.4,0xf2e3c2]);});
-  inner.add(bus208Mesh(fb));
+  F.ferryBody=bus208Mesh(fb);inner.add(F.ferryBody);
   F.routeCv=document.createElement('canvas');
   F.routeCv.width=512;F.routeCv.height=128;
   F.routeTex=new THREE.CanvasTexture(F.routeCv);
@@ -35535,6 +37341,7 @@ function bottle152Build(){
       emissiveMap:tex,emissiveIntensity:0.16}));
   F.sign.rotation.y=Math.PI;
   F.sign.position.set(x-0.95,1.55,z-0.585);
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   /* the bottle itself: glass + cork + paper roll */
   F.bottle=new THREE.Group();
   var gp=[];
@@ -35684,7 +37491,7 @@ function bottle152Update(dt){
   var F=BOTTLE152;
   if(F.msgT>0)F.msgT-=dt;
   var px=X(player.px),pz=Z(player.py);
-  var near=pz>22&&px>-21&&px<-2;
+  var near=pz>26&&pz<50&&px>-32&&px<-18; /* v0.10.246 gate at current shore spot */
   if(!near&&F.state==='shore'&&!F.inScene
       &&!F.bottleInScene)return;
   if(F.state==='gone'){
@@ -37865,6 +39672,7 @@ function kite158Build(){
       emissiveMap:F.signTex,emissiveIntensity:0.15}));
   F.sign.rotation.y=Math.PI;
   F.sign.position.set(x-0.85,0.92+F.gy,z-0.325);
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   kite158Sign();
   /* the flying kite: sail + spars + bow tail */
   F.kite=new THREE.Group();
@@ -40139,8 +41947,7 @@ function stamp165Build(){
       new THREE.PlaneGeometry(0.80,0.40),
       new THREE.MeshStandardMaterial({map:tex,
         roughness:0.7,emissive:0xffffff,
-        emissiveMap:tex,emissiveIntensity:0.20,
-        side:THREE.DoubleSide}));
+        emissiveMap:tex,emissiveIntensity:0.20}));
     sign.position.set(0,1.62,-0.20);
     /* stamp handle: face disc + stem + knob */
     var hp=[];
@@ -40490,9 +42297,9 @@ function vol167Build(){
     new THREE.PlaneGeometry(0.95,0.475),
     new THREE.MeshStandardMaterial({map:tex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:tex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:tex,emissiveIntensity:0.20}));
   F.sign.position.set(x-3.30,F.gy+0.95,z+1.35);
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   /* the ball: white with coloured panels via canvas */
   var bcv=document.createElement('canvas');
   bcv.width=128;bcv.height=64;
@@ -40824,8 +42631,7 @@ function pa168Build(){
     new THREE.PlaneGeometry(0.92,0.46),
     new THREE.MeshStandardMaterial({map:tex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:tex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:tex,emissiveIntensity:0.20}));
   F.sign.rotation.y=-Math.PI/2+0.55;
   F.sign.position.set(x-0.28,F.gy+1.82,z+0.10);
   /* song lamp above the box, colour = current song */
@@ -41164,8 +42970,7 @@ function laun169Build(){
     new THREE.PlaneGeometry(0.92,0.46),
     new THREE.MeshStandardMaterial({map:tex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:tex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:tex,emissiveIntensity:0.20}));
   F.sign.position.set(x+2.25,F.gy+1.45,z-0.34);
   F.sign.rotation.y=Math.PI-0.50;
   /* cloth planes, pivot on the top edge */
@@ -41574,8 +43379,7 @@ function lock170Build(){
     new THREE.PlaneGeometry(1.35,0.51),
     new THREE.MeshStandardMaterial({map:tex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:tex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:tex,emissiveIntensity:0.20}));
   F.sign.position.set(x,F.gy+1.98,z-0.10);
   F.sign.rotation.y=Math.PI;
   /* completion sparkles, preallocated */
@@ -41999,8 +43803,7 @@ function ham171Build(){
     new THREE.PlaneGeometry(1.15,0.43),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.20}));
   F.sign.position.set(x+2.45,F.gy+1.32,z-1.35);
   F.sign.rotation.y=Math.PI;
   /* completion sparkles, preallocated */
@@ -42387,8 +44190,7 @@ function see172Build(){
     new THREE.PlaneGeometry(1.15,0.43),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.20}));
   F.sign.position.set(x+1.35,F.gy+1.32,z-2.15);
   F.sign.rotation.y=Math.PI/2;
   /* completion sparkles, preallocated */
@@ -42742,8 +44544,7 @@ function tug173Build(){
     new THREE.PlaneGeometry(1.15,0.43),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.20}));
   F.sign.position.set(x-1.35,F.gy+1.32,z-2.55);
   F.sign.rotation.y=-Math.PI/2;
   /* completion sparkles, preallocated */
@@ -43149,8 +44950,7 @@ function taiko174Build(){
     new THREE.PlaneGeometry(1.45,0.45),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.20}));
   F.sign.position.set(x,F.gy+1.78,z-0.35);
   /* completion sparkles, preallocated */
   var sgeo=new THREE.BufferGeometry();
@@ -43644,8 +45444,7 @@ function wheel176Build(){
     new THREE.PlaneGeometry(1.30,0.41),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.20,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.20}));
   F.sign.position.set(x,F.gy+2.58,z-0.05);
   /* win sparkles, preallocated */
   var sgeo=new THREE.BufferGeometry();
@@ -44124,8 +45923,7 @@ function ice178Build(){
     new THREE.PlaneGeometry(1.66,0.44),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.18,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.18}));
   F.sign.position.set(x,F.gy+1.90,z-0.50);
   F.sign.rotation.y=Math.PI;
   /* perfect-serve sparkles, preallocated */
@@ -44596,8 +46394,7 @@ function cart179Build(){
     new THREE.PlaneGeometry(0.72,0.21),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.16,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.16}));
   F.sign.position.set(0,0.62,0.545);
   F.cart.add(F.sign);
   F.cart.position.set(F.cartX,F.gy,F.cartZ);
@@ -45205,8 +47002,7 @@ function vinyl180Build(){
     new THREE.PlaneGeometry(1.15,0.315),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.22,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.22}));
   F.sign.position.set(F.x+0.10,1.78,F.z);
   F.sign.rotation.y=-Math.PI/2;
   /* now-playing cover leaning on the cabinet front */
@@ -45219,8 +47015,7 @@ function vinyl180Build(){
     new THREE.PlaneGeometry(0.40,0.40),
     new THREE.MeshStandardMaterial({map:F.coverTex,
       roughness:0.65,emissive:0xffffff,
-      emissiveMap:F.coverTex,emissiveIntensity:0.14,
-      side:THREE.DoubleSide}));
+      emissiveMap:F.coverTex,emissiveIntensity:0.14}));
   F.cover.position.set(F.x-0.42,0.30,F.z+0.42);
   F.cover.rotation.y=-Math.PI/2;
   F.cover.rotation.x=0;F.cover.rotation.z=0.10;
@@ -45801,8 +47596,7 @@ function radio181Build(){
     new THREE.PlaneGeometry(1.15,0.315),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.38,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.38}));
   F.sign.position.set(F.x-0.22,F.gy+1.32,F.z);
   F.sign.rotation.y=Math.PI/2;
   /* speech bubble sprite over the bench */
@@ -46269,8 +48063,7 @@ function tip182Build(){
     new THREE.PlaneGeometry(0.92,0.25),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x,0.60,F.z+0.345);
   /* glass jar */
   F.glass=new THREE.Mesh(
@@ -46676,10 +48469,10 @@ function surf183Build(){
     new THREE.PlaneGeometry(0.95,0.28),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x-1.50,0.92,F.z-1.05);
   F.sign.rotation.y=Math.PI;
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   /* tilting group: board + stripes + coach cat.
      Pivot at the roller top. */
   F.group=new THREE.Group();
@@ -47176,10 +48969,10 @@ function sand184Build(){
     new THREE.PlaneGeometry(0.95,0.28),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x+0.85,0.92,F.z+1.95);
   F.sign.rotation.y=0;
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   /* artist cat north-east, facing the canvas */
   F.cat=see172CatMesh(0xf7e8d0,0xd97b2f);
   F.cat.position.set(F.x+1.58,F.gy+0.02,F.z-1.28);
@@ -47597,8 +49390,7 @@ function cairn185Build(){
     new THREE.PlaneGeometry(0.95,0.28),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x+1.80,0.92,F.z-0.95);
   F.sign.rotation.y=0;
   /* mason cat west, facing the plinth */
@@ -47993,8 +49785,7 @@ function boat190Build(){
     new THREE.PlaneGeometry(0.95,0.28),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x-1.15,0.92,F.z-0.75);
   F.sign.rotation.y=Math.PI;
   /* folder cat east of the table, facing it */
@@ -48466,17 +50257,14 @@ function phone191Build(){
   sg.fillText('聽聽海那邊的聲音',300,102);
   var stex=new THREE.CanvasTexture(sc2);
   stex.colorSpace=THREE.SRGBColorSpace;
-  /* north-facing sign planes render mirrored in this
-     scene (r2 close-up vs the ice-stall sign), flip U */
-  stex.wrapS=THREE.RepeatWrapping;stex.repeat.x=-1;
   F.sign=new THREE.Mesh(
     new THREE.PlaneGeometry(1.05,0.27),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x,2.02,F.z-0.62);
   F.sign.rotation.y=Math.PI;
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   /* rotary dial disc, spins while dialling */
   var dp=[];
   var disc=new THREE.CylinderGeometry(0.13,0.13,0.03,20);
@@ -48900,8 +50688,7 @@ function scale193Build(){
     new THREE.PlaneGeometry(1.05,0.27),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x-0.42,F.gy+2.02,F.z);
   F.sign.rotation.y=Math.PI/2;
   /* needle: pivot at dial centre, points up at 10kg */
@@ -49361,8 +51148,7 @@ function yarn194Build(){
     new THREE.PlaneGeometry(1.15,0.34),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x-0.95,F.gy+1.02,F.z+0.95);
   /* yarn ball: sphere + wrap tori, tinted per kind;
      white base so material colour tints it */
@@ -49781,8 +51567,7 @@ function wind195Build(){
     new THREE.PlaneGeometry(1.15,0.34),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x+1.15,F.gy+1.02,F.z+0.95);
   /* striped sock: five tapering cone bands along +x,
      orange/white, open mouth at the ring end */
@@ -50160,8 +51945,7 @@ function surf196Build(){
     new THREE.PlaneGeometry(1.5,0.44),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x+0.85,F.gy+1.42,F.z);
   F.sign.rotation.y=Math.PI/2;
   /* hero board: flattened ellipsoid + fin, plain
@@ -50576,8 +52360,7 @@ function lost197Build(){
     new THREE.PlaneGeometry(1.35,0.40),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x+0.72,F.gy+1.32,F.z);
   F.sign.rotation.y=Math.PI/2;
   /* hero item lifted out of the box, recoloured per
@@ -50927,10 +52710,10 @@ function map198Build(){
     new THREE.PlaneGeometry(1.35,0.40),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x,F.gy+1.32,F.z-0.85);
   F.sign.rotation.y=Math.PI;
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   /* red X mark on the sand at the dig spot */
   var xp=[];
   function xbox(rz){
@@ -51279,8 +53062,7 @@ function star199Build(){
     new THREE.PlaneGeometry(1.35,0.40),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.position.set(F.x-1.80,F.gy+1.32,F.z+1.05);
   /* telescope tube: merged brass/painted parts in a
      group that yaws with the sweep, tilted up north */
@@ -51645,8 +53427,7 @@ function puzzle200Build(){
     new THREE.PlaneGeometry(1.10,0.34),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.rotation.y=Math.PI/2;
   F.sign.position.set(F.x,F.gy+1.30,F.z-1.05);
   /* glow frame that hops between tiles */
@@ -52019,8 +53800,7 @@ function bead201Build(){
     new THREE.PlaneGeometry(1.35,0.40),
     new THREE.MeshStandardMaterial({map:stex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:stex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:stex,emissiveIntensity:0.35}));
   F.sign.rotation.y=Math.PI/2;
   F.sign.position.set(F.x+0.95,F.gy+1.32,F.z-0.95);
   /* swinging needle on its string over the bowls */
@@ -52409,8 +54189,7 @@ function score202Build(){
     new THREE.PlaneGeometry(2.30,1.30),
     new THREE.MeshStandardMaterial({map:ftex,
       roughness:0.7,emissive:0xffffff,
-      emissiveMap:ftex,emissiveIntensity:0.35,
-      side:THREE.DoubleSide}));
+      emissiveMap:ftex,emissiveIntensity:0.35}));
   F.face.rotation.y=Math.PI/2;
   F.face.position.set(F.x+0.015,F.gy+1.62,F.z);
   /* two digit flip cards on the face; group turns
@@ -52425,8 +54204,7 @@ function score202Build(){
       new THREE.PlaneGeometry(0.66,0.74),
       new THREE.MeshStandardMaterial({map:ctex,
         roughness:0.6,emissive:0xffffff,
-        emissiveMap:ctex,emissiveIntensity:0.30,
-        side:THREE.DoubleSide}));
+        emissiveMap:ctex,emissiveIntensity:0.30}));
     var grp=new THREE.Group();
     grp.add(cm);
     grp.rotation.y=Math.PI/2;
@@ -52863,8 +54641,7 @@ function clock203Build(){
     new THREE.CircleGeometry(0.64,40),
     new THREE.MeshStandardMaterial({map:ftex,
       roughness:0.6,emissive:0xffffff,
-      emissiveMap:ftex,emissiveIntensity:0.32,
-      side:THREE.DoubleSide}));
+      emissiveMap:ftex,emissiveIntensity:0.32}));
   F.face.position.set(F.x,F.gy+2.05,F.z+0.005);
   clock203DrawFace();
   /* physical hands, rotated, never redraw canvas */
@@ -53263,8 +55040,7 @@ function tide205Build(){
     new THREE.PlaneGeometry(1.32,1.65),
     new THREE.MeshStandardMaterial({map:btex,
       roughness:0.65,emissive:0xffffff,
-      emissiveMap:btex,emissiveIntensity:0.30,
-      side:THREE.DoubleSide}));
+      emissiveMap:btex,emissiveIntensity:0.30}));
   F.board.rotation.y=Math.PI/2;
   F.board.position.set(F.x+0.40,F.gy+1.28,F.z);
   tide205DrawBoard();
@@ -54159,6 +55935,7 @@ function piano210Build(){
       emissiveMap:btex,emissiveIntensity:0.18}));
   F.board.rotation.y=Math.PI/2;
   F.board.position.set(F.x+2.71,F.gy+1.52,F.z);
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   piano210DrawBoard();
   /* keeper cat on the west perch */
   F.cat=see172CatMesh(0xfdf6e8,0x8a4a8e);
@@ -55699,6 +57476,7 @@ function roll214Build(){
       roughness:0.65,emissive:0xffffff,
       emissiveMap:stex,emissiveIntensity:0.05}));
   F.sign.position.set(0,0.72,F.R+0.41);
+  /* v0.10.247 front text verified un-mirrored; v246 flip-U removed */
   F.group.add(F.sign);
   roll214DrawSign();
   /* sand ball: canvas texture, speckles + paw prints */
@@ -67492,7 +69270,7 @@ function elev231Build(parent){
       transparent:true,opacity:0.22,roughness:0.15,
       metalness:0.05,depthWrite:false}));
   glass.position.set(sx,3.3,sz);
-  F.grp.add(glass);
+  F.glass=glass;F.grp.add(glass);
   /* cabin: one merged dynamic mesh */
   var cp=[];
   function cadd(g,dx,dy,dz,col){
@@ -76315,6 +78093,15 @@ function frame(now){
   ticket139Update(dt); /* v0.10.139 */
   rec140Update(dt); /* v0.10.140 */
   chime141Update(dt); /* v0.10.141 */
+  interact241Update(); /* v0.10.241 */
+  interact243Update(); /* v0.10.243 */
+  interact244Update(); /* v0.10.244 */
+  interact245Update(); /* v0.10.245 */
+  interact246Update(); /* v0.10.246 */
+  interact247Update(); /* v0.10.247 */
+  interact248Update(); /* v0.10.248 */
+  interact249Update(); /* v0.10.249 */
+  interact250Update(); /* v0.10.250 */
   photo142Update(dt); /* v0.10.142 */
   juke144Update(dt); /* v0.10.144 */
   wand145Update(dt); /* v0.10.145 */
@@ -76482,7 +78269,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.240',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.250',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
