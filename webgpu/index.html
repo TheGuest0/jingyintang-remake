@@ -2482,7 +2482,8 @@ scene.add(seaMesh);
     [-25,45],[-11,44.5],[-25,9],[-26,15.5],[-20,33.5],
     [-25,-3],[-26,-10],[-24,-17],[-28,3],[-24,26],
     [-23,21],[-20,-23],[-12,-20],[-4,-24],[4,-20],
-    [11,-24],[15,-21.5],[14.8,-5],[15.5,-12.5]];
+    [10.2,-25.2],[15,-21.5],[14.8,-5],[15.8,-10.5],
+    [12.5,33.3],[-9.8,-25.2]];
   function clearOf(x,z){
     var adx222=x+17.2,adz222=z+14.2;
     if(adx222*adx222+adz222*adz222<11.6)
@@ -2490,7 +2491,7 @@ scene.add(seaMesh);
     var adx221=x-14.2,adz221=z+16.4;
     if(adx221*adx221+adz221*adz221<8.4)
       return false; /* v0.10.221 bug-net patch */
-    var adx220=x-9.5,adz220=z+15.3;
+    var adx220=x-9.0,adz220=z+15.0;
     if(adx220*adx220+adz220*adz220<10.3)
       return false; /* v0.10.220 kite-spool bench */
     var adx219=x+17.2,adz219=z+6;
@@ -17194,7 +17195,7 @@ var MAP149_MARKERS=[
   [4.6,14.95,null,'#ffd166',0,0],
   [2.05,14.85,null,'#8fe388',0,0],
   [-5.05,14.45,'☂ 借傘','#7fc4e8',-14,24],
-  [0.95,14.55,'🎐 風鈴','#ffd166',0,24],
+  [0.95,16.90,'🎐 風鈴','#ffd166',0,24],
   [11.6,15.45,'🚲 自行車','#8fe388',6,18],
   [-13.2,15.6,null,'#cfd3da',0,0],
   [13.4,28.9,null,'#cfd3da',0,0],
@@ -17203,12 +17204,12 @@ var MAP149_MARKERS=[
   [-13.5,29.2,null,'#ffb7d5',0,0],[-9.8,30.2,null,'#ffb7d5',0,0],
   [-6.2,29,null,'#ffb7d5',0,0],[7.8,29,null,'#ffb7d5',0,0],
   [11.4,29.8,null,'#ffb7d5',0,0],[14.6,28.6,null,'#ffb7d5',0,0],
-  [0.7,12.95,'🐚 貝殼罐','#ffb7d5',-22,14],
+  [-0.7,12.95,'🐚 貝殼罐','#ffb7d5',-22,14],
   [7.4,12.75,'☀ 晴天娃娃','#ffe9b8',14,14],
   [14.25,28.7,'☕ 小賣部','#ffc98a',-4,18],
   [-11.5,12.55,'🐾 餵食機','#ffb7d5',16,-12],
   [-25,38,'🍾 漂流瓶','#7fc4e8',-18,16],
-  [4.3,12.95,'🎙 雨聲錄音機','#9fd8ff',-10,-14],
+  [4.3,12.25,'🎙 雨聲錄音機','#9fd8ff',-10,-14],
   [2,38.5,'🏰 堆沙堡','#e8d09a',0,18],
   [-25,9,'🔥 烤魚架','#ffb35c',-14,16],
   [15,38.5,'🎠 海邊鞦韆','#ffb7d5',10,16],
@@ -17241,12 +17242,12 @@ var MAP149_MARKERS=[
    [7,40.5,'⛵ 紙船放流','#7fc4e8',10,14],
    [-18,43,'☎ 貝殼電話亭','#e85d8a',-6,14],
    [17.55,25.5,'⚖ 行李秤重','#2e8f86',14,14],
-   [15.5,-12.5,'🧶 毛線球','#e85d8a',13,-12],
+   [15.8,-10.5,'🧶 毛線球','#e85d8a',13,-12],
    [-20,-23,'🧦 風向袋','#f28b3c',-13,-18],
    [-26,15.5,'🏄 衝浪板出租','#2e8f86',-14,10],
    [17.55,15.5,'🧳 失物招領','#2e8f86',14,-14],
    [-11,37.5,'🗺️ 沙灘尋寶圖','#d9a441',-14,14],
-   [11,-24,'🔭 星空望遠台','#7fe8e0',14,-14],
+   [10.2,-25.2,'🔭 星空望遠台','#7fe8e0',14,-14],
    [15,-21.5,'🧩 候車拼圖','#e85d8a',14,14],
    [-25,-3,'📿 貝殼串珠台','#f28bb4',-14,-10],
    [-4,43,'🏐 排球計分板','#2e8b8b',12,12],
@@ -17255,16 +17256,17 @@ var MAP149_MARKERS=[
    [-25.00,3.00,'🍱 月台便當攤','#b85c1e',-14,-12],
    [-25.30,31.30,'🎹 貓爪鋼琴','#e8a0b4',-14,14],
    [-14.80,-24.50,'☀️ 貓咪日晷','#d9a441',-14,-14],
+   [-9.80,-25.20,'🐾 貓掌彈珠檯','#e85d8a',0,-14],
    [8.00,34.50,'🫧 貓咪泡泡機','#7fd4e8',12,10],
    [-16.00,29.70,'🐚 貓咪滾沙球','#f6b8cc',10,-12],
-   [16.20,21.50,'⚖️ 貨運天平車','#b85c1e',-16,14],
+   [12.50,33.30,'⚖️ 貨運天平車','#b85c1e',-16,14],
    [2.00,44.00,'⛱️ 遮陽傘租賃','#3e9db8',0,16],
    [-17.20,-6.00,'🙀 躲貓貓','#e85d8a',-14,-12],
-   [9.50,-15.30,'🪁 風箏維修','#3e7ea6',12,-12],
+   [9.00,-15.00,'🪁 風箏維修','#3e7ea6',12,-12],
    [14.20,-16.40,'🦋 捕蟲網','#6fae4e',14,-12],
    [-17.20,-14.20,'🎈 氣球打氣','#e85d8a',-14,-12],
   [12.45,9.6,'📸 拍貼機','#ffb7d5',-24,-12],
-  [12.35,10.8,'🪶 逗貓棒','#8fe388',-26,2],
+  [9.8,12.2,'🪶 逗貓棒','#8fe388',-26,2],
   [12.2,11.95,'🎵 點唱機','#7fc4e8',-22,16],
   [0,24.5,'🅿 停車場','#cfd3da',0,0]
 ].map(function(m){return {x:m[0],z:m[1],label:m[2],col:m[3],
@@ -27827,7 +27829,7 @@ function interact241Load(){
   B1241.state='loading';
   var attempt=0;
   function tryOnce(){
-    fetch(OUTDOOR_BASE+'interact-b1.glb').then(function(r){
+    fetch(OUTDOOR_BASE+'interact-b1.glb?v=251').then(function(r){
       if(!r.ok)throw new Error('HTTP '+r.status);
       return r.arrayBuffer();
     }).then(function(buf){
@@ -27962,7 +27964,7 @@ function interact243Load(){
   B2243.state='loading';
   var attempt=0;
   function tryOnce(){
-    fetch(OUTDOOR_BASE+'interact-b2.glb').then(function(r){
+    fetch(OUTDOOR_BASE+'interact-b2.glb?v=251').then(function(r){
       if(!r.ok)throw new Error('HTTP '+r.status);
       return r.arrayBuffer();
     }).then(function(buf){
@@ -28146,7 +28148,7 @@ function interact244Load(){
   B3244.state='loading';
   var attempt=0;
   function tryOnce(){
-    fetch(OUTDOOR_BASE+'interact-b3.glb').then(function(r){
+    fetch(OUTDOOR_BASE+'interact-b3.glb?v=251').then(function(r){
       if(!r.ok)throw new Error('HTTP '+r.status);
       return r.arrayBuffer();
     }).then(function(buf){
@@ -29063,7 +29065,7 @@ function interact248Load(){
   B7248.state='loading';
   var attempt=0;
   function tryOnce(){
-    fetch(OUTDOOR_BASE+'interact-b7.glb').then(function(r){
+    fetch(OUTDOOR_BASE+'interact-b7.glb?v=251').then(function(r){
       if(!r.ok)throw new Error('HTTP '+r.status);
       return r.arrayBuffer();
     }).then(function(buf){
@@ -33927,7 +33929,7 @@ window.__rec140state=function(){
    drawn once, sparkle buffer preallocated, update
    early-returns away, prompt scan gated to the door
    band, self-chime checks only while in scene. */
-var CHIME141={x:0.95,z:14.55,gy:0.12,px:0,py:0,
+var CHIME141={x:0.95,z:16.90,gy:0.12,px:0,py:0,
   wishes:0,chimes:0,ax:0,az:0,vx:0,vz:0,t:0,
   cool:0,clinkCd:0,patT:0,tagSpin:0,sparkT:0,
   msg:'',msgT:0,catCd:0,pressCd:0,
@@ -35036,7 +35038,7 @@ window.__juke144state=function(){
    while holding indoors, update early-returns away
    and not holding, prompt scan gated to the lobby
    band. */
-var WAND145={x:12.35,z:10.80,px:0,py:0,
+var WAND145={x:9.80,z:12.20,px:0,py:0,
   holding:false,colour:0,next:0,takes:0,pounces:0,
   cats:[],scanT:0,autoT:4,flickAmp:0,msgT:0,catCd:0,
   rack:null,sign:null,slot:null,slotFeatherN:0,
@@ -35501,7 +35503,7 @@ setInterval(function(){
    preallocated, sea sound scheduled only on press/
    shake, update early-returns away and not
    listening, prompt scan gated to the counter band. */
-var JAR146={x:0.70,z:12.95,px:0,py:0,
+var JAR146={x:-0.70,z:12.95,px:0,py:0,
   listening:false,t:0,cond:'day',listens:0,heard:{},
   msg:'',msgT:0,lidT:0,jiggle:0,shakeN:0,
   stand:null,glass:null,lid:null,sign:null,
@@ -37690,7 +37692,7 @@ window.__bottle152state=function(){
    preallocated, update early-returns away from the
    window with the recorder idle, prompt scan gated
    to the window band. */
-var REC153={x:4.30,z:12.95,px:0,py:0,
+var REC153={x:4.30,z:12.25,px:0,py:0,
   state:'empty',t:0,tape:'',tapeTime:'',
   recs:0,plays:0,seen:{},yuDone:0,
   msg:'',msgT:0,catCd:0,level:0,panelT:0,
@@ -50980,7 +50982,7 @@ window.__scale193state=function(){
    idle draws (sparkles only on a basket landing);
    lazy-built and scene-removed beyond 26m; prompt scan
    gated to the north-east lawn band; no new light. */
-var YARN194={x:15.5,z:-12.5,gy:0,px:0,py:0,
+var YARN194={x:15.8,z:-10.5,gy:0,px:0,py:0,
   phase:'idle',t:0,meter:0,meterDir:1,paused:false,
   wet:false,idx:0,zone:'',dist:0,landed:false,
   kicks:0,perfects:0,streak:0,bestStreak:0,
@@ -52930,7 +52932,7 @@ window.__map198state=function(){
    observing, sparkles only on a perfect/complete);
    lazy-built and scene-removed beyond 26m; prompt
    scan gated to the north-shore band; no new light. */
-var STAR199={x:11.0,z:-24.0,gy:0.10,px:0,py:0,
+var STAR199={x:10.2,z:-25.2,gy:0.10,px:0,py:0,
   phase:'idle',t:0,sweep:0,cloudy:false,kindIdx:0,
   stars:0,shakes:0,locks:0,perfects:0,seen:{},
   msg:'',msgT:0,catCd:0,lastResult:'',inScene:false,
@@ -58595,7 +58597,7 @@ window.__picnic215state=function(){
    band-gated to the east apron, sparkles only
    on completion; 7 draws in scene, no new
    light, no new assets. */
-var FREIGHT216={x:16.20,z:21.50,gy:0.02,
+var FREIGHT216={x:12.50,z:33.30,gy:0.02,
   built:false,inScene:false,phase:'idle',t:0,
   billIdx:0,queue:[],parcels:[],loaded:0,
   northKg:0,southKg:0,misses:0,tilt:0,
@@ -61406,7 +61408,7 @@ window.__hide219state=function(){
    still resets while far), prompt scan
    north-east band-gated, sparkles only on
    completion, no new light, no new assets. */
-var SPOOL220={x:9.5,z:-15.3,gy:0.02,px:0,py:0,
+var SPOOL220={x:9.0,z:-15.0,gy:0.02,px:0,py:0,
   spx:0,spy:0,built:false,inScene:false,
   phase:'idle',t:0,kindIdx:0,seq:[],seqIdx:0,
   watchIdx:0,watchT:0,flash:-1,flashT:0,
@@ -74201,7 +74203,7 @@ window.__slide238state=function(){
    north-shore band-gated, sparkles only on
    a new best, about 12 draws in scene, no
    new light, no new assets. */
-var PIN240={x:-9.2,z:-23.6,gy:0.02,
+var PIN240={x:-9.8,z:-25.2,gy:0.02,
   built:false,inScene:false,phase:'idle',t:0,
   score:0,balls:3,best:0,games:0,lit:0,
   combo:0,comboT:0,meter:0,meterDir:1,
@@ -75491,8 +75493,8 @@ function nearInteract(){
       :distM(player.px,player.py,ROLL214.spx,ROLL214.spy);
     if(dr2<(ROLL214.phase==='play'?6.5:3.4))
       consider('roll214',0,dr2-0.35,roll214Label());}
-  if(X(player.px)>12&&X(player.px)<19.5
-      &&Z(player.py)>17&&Z(player.py)<25.5){
+  if(X(player.px)>8.5&&X(player.px)<16.5
+      &&Z(player.py)>29.5&&Z(player.py)<37){
     var dfr=distM(player.px,player.py,
       FREIGHT216.px,FREIGHT216.py);
     if(dfr<(FREIGHT216.phase==='play'?3.4:3.2))
@@ -78269,7 +78271,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.250',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.251',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
