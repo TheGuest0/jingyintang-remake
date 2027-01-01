@@ -9894,7 +9894,19 @@ scene.add(ceil66Kit()); /* v0.10.66 ceiling fixture kit */
    (freesound 106395, nine slots, speed-scaled), wet
    footprints that dry out, vehicle spray. Local visuals
    only; judgement/multiplayer untouched. */
-var OUTDOOR_BASE=window.__OUTDOOR_BASE||'assets/outdoor/';
+/* v0.10.252 Space asset path: the Space copy has no
+   __OUTDOOR_BASE injection and no <base>, so a relative
+   assets/outdoor/ 404s there and every outdoor GLB
+   silently fell back to the old procedural body. Use the
+   relative path only where the assets actually sit next
+   to the page (local dev, remake GitHub Pages); anywhere
+   else (Space, upstream Pages) load from the remake repo
+   raw. An injected __OUTDOOR_BASE still wins. */
+var OUTDOOR_BASE=window.__OUTDOOR_BASE||(
+  (location.hostname==='localhost'||location.hostname==='127.0.0.1'||
+   location.pathname.indexOf('jingyintang-remake')>=0)
+  ?'assets/outdoor/'
+  :'https://raw.githubusercontent.com/TheGuest0/jingyintang-remake/main/assets/outdoor/');
 var outdoorHiGroup=new THREE.Group();scene.add(outdoorHiGroup);
 var outdoorGrassUni={value:0};
 /* v0.10.47 user: 「樹重新設計」-- leaf-card canopy shader
@@ -78584,7 +78596,7 @@ function frame(now){
   perfTick(now);
 }
 requestAnimationFrame(frame);
-window.__store1={version:'v0.10.251',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
+window.__store1={version:'v0.10.252',mirrorState:mirrorState,weather:WX,player:player,OBJECTS:OBJECTS,MODELS:MODELS,
   autoDoor:autoDoor,mpRemotes:mpRemotes,get indoorCulled(){return indoorCulled;},
   get objectsLoaded(){return objectsLoaded;},
   get objectsFailed(){return objectsFailed;},loadGate:function(){return loadGateState();},enterGate:loadGateEnter,
